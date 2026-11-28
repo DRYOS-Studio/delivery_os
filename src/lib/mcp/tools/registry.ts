@@ -555,11 +555,28 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "update_task",
     access: "write",
     idempotent: true,
-    description: "Atualiza tarefa.",
+    description:
+      "Atualiza tarefa (campos parciais). Entrega: frente_id move na mesma operação. Campos desconhecidos são rejeitados.",
     inputSchema: {
       type: "object",
       properties: { task_id: { type: "string" }, ...idem },
       required: ["task_id"],
+    },
+  },
+  {
+    name: "delete_task",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Exclui tarefa permanentemente (hard delete, como a UI). Subtarefas em cascata. Exige confirm: true e admin.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string" },
+        confirm: { type: "boolean", const: true },
+        ...idem,
+      },
+      required: ["task_id", "confirm"],
     },
   },
   {

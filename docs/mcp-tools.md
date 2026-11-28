@@ -52,7 +52,7 @@ Contratos: `create_client_contract` / `update_client_contract` expõem `status` 
 | `createTaskAction` | `create_task` | entrega (frente) |
 | `createAreaTaskAction` | `create_area_task` | `list_tasks` + `area_tasks_only: true` |
 | `updateTaskAction` / `changeTaskStatusAction` | `update_task` / `change_task_status` | |
-| `deleteTaskAction` | — | **Excluído** |
+| `deleteTaskAction` | `delete_task` | admin + `confirm: true`; hard delete + cascata de subtarefas |
 | `create/updateTaskCommentAction` | `add_task_comment` | update/delete comment não exposto |
 | `create/updateOperationCommentAction` | `list/add/update_operation_comment` | sem delete |
 | `assign/updateOperationVillainAction` | `assign_operation_villain` / `update_operation_villain` | `list_operation_villains` |

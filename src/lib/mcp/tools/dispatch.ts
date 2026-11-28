@@ -169,6 +169,7 @@ import { mcpToolAccess } from "@/lib/mcp/tools/registry";
 import { idempotencyKeyFromArgs, type McpHandlerContext } from "@/lib/mcp/tools/shared";
 import {
   mcpAddTaskComment,
+  mcpDeleteTask,
   mcpChangeTaskStatus,
   mcpCreateAreaTask,
   mcpCreateDeliveryTask,
@@ -495,6 +496,9 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     case "update_task": {
       const r = await mcpUpdateTask(ctx.supabase, args);
       return r;
+    }
+    case "delete_task": {
+      return flattenResult(await mcpDeleteTask(ctx, args));
     }
     case "change_task_status": {
       const r = await mcpChangeTaskStatus(ctx.supabase, args);

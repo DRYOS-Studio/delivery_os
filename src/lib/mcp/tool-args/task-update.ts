@@ -21,6 +21,7 @@ export const mcpUpdateTaskSchema = z
     description: mcpClearableText(5000),
     status: taskStatusEnum.optional(),
     area_id: mcpClearableUuid(),
+    frente_id: z.string().uuid().optional(),
     parent_task_id: mcpClearableUuid(),
     start_date: mcpClearableDate(),
     due_date: mcpClearableDate(),
@@ -30,6 +31,7 @@ export const mcpUpdateTaskSchema = z
     assignee_person_ids: mcpClearableUuidList(),
     idempotency_key: z.string().min(8).max(200).optional(),
   })
+  .strict()
   .refine(
     (d) => {
       if (d.start_date === undefined || d.due_date === undefined) return true;
@@ -39,4 +41,13 @@ export const mcpUpdateTaskSchema = z
     taskDateOrderMessage,
   );
 
+export const mcpDeleteTaskSchema = z
+  .object({
+    task_id: z.string().uuid(),
+    confirm: z.literal(true),
+    idempotency_key: z.string().min(8).max(200).optional(),
+  })
+  .strict();
+
 export type McpUpdateTaskInput = z.infer<typeof mcpUpdateTaskSchema>;
+export type McpDeleteTaskInput = z.infer<typeof mcpDeleteTaskSchema>;

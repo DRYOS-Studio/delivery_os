@@ -1,7 +1,7 @@
 import { CATALOG_OFFER_GROUPS } from "@/lib/catalog/catalog-offer";
 import { describe, expect, it } from "vitest";
 import { MCP_TOOL_DEFINITIONS } from "@/lib/mcp/tools/registry";
-import { MCP_TOOL_ZOD_ARGS } from "@/lib/mcp/tool-args/bindings";
+import { applyZodInputSchemas, MCP_TOOL_ZOD_ARGS } from "@/lib/mcp/tool-args/bindings";
 import { mcpInputSchemaFromZod } from "@/lib/mcp/tool-args/mcp-json-schema";
 import {
   createClientContractMcpSchema,
@@ -19,12 +19,15 @@ function toolSchema(name: string) {
 
 describe("MCP tools/list schema parity (Zod-derived)", () => {
   it("generates JSON Schema for every bound write tool without throwing", () => {
+    const withSchemas = applyZodInputSchemas(MCP_TOOL_DEFINITIONS);
     for (const [name, zod] of Object.entries(MCP_TOOL_ZOD_ARGS)) {
       expect(() => mcpInputSchemaFromZod(zod), name).not.toThrow();
-      const def = MCP_TOOL_DEFINITIONS.find((d) => d.name === name);
+      const def = withSchemas.find((d) => d.name === name);
       expect(def, `registry missing tool ${name}`).toBeDefined();
-      if (def) {
-        expect(def.inputSchema).toEqual(mcpInputSchemaFromZod(zod));
+      const published = MCP_TOOL_DEFINITIONS.find((d) => d.name === name);
+      expect(published, `registry missing tool ${name}`).toBeDefined();
+      if (def && published) {
+        expect(published.inputSchema).toEqual(def.inputSchema);
       }
     }
   });
