@@ -19,7 +19,7 @@ import {
   assignVillainSchema,
   editOperationVillainSchema,
 } from "@/lib/validators/operation-villain";
-import { mcpUpdateTaskSchema } from "@/lib/mcp/tool-args/task-update";
+import { mcpDeleteTaskSchema, mcpUpdateTaskSchema } from "@/lib/mcp/tool-args/task-update";
 import { mcpDecisionUpdateSchema } from "@/lib/mcp/tool-args/decision-update";
 import {
   mcpCreateOperationRiskBlockerSchema,
@@ -125,6 +125,7 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   archive_frente: z.object({ frente_id: uuid, confirm: z.literal(true) }),
   create_task: taskFieldsSchema.extend({ frente_id: uuid }),
   update_task: mcpUpdateTaskSchema,
+  delete_task: mcpDeleteTaskSchema,
   change_task_status: z.object({ task_id: uuid, status: taskStatusEnum }),
   add_task_comment: z.object({ task_id: uuid, body: z.string().min(1).max(8000) }),
   create_area_task: taskFieldsSchema
@@ -245,10 +246,20 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   }),
 };
 
+/** Ferramentas com schema Zod `.strict()` — catálogo publica additionalProperties: false. */
+const MCP_STRICT_INPUT_TOOLS = new Set(["update_task", "delete_task"]);
+
 export function applyZodInputSchemas(definitions: McpToolDefinition[]): McpToolDefinition[] {
   return definitions.map((d) => {
     const zod = MCP_TOOL_ZOD_ARGS[d.name];
     if (!zod) return d;
-    return { ...d, inputSchema: mcpInputSchemaFromZod(zod) };
+    const strict = MCP_STRICT_INPUT_TOOLS.has(d.name);
+    return {
+      ...d,
+      inputSchema: mcpInputSchemaFromZod(
+        zod,
+        strict ? { additionalProperties: false } : {},
+      ),
+    };
   });
 }

@@ -2,8 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 
 type TaskUpdate = Database["public"]["Tables"]["tasks"]["Update"];
-import { mcpUpdateTaskSchema } from "@/lib/mcp/tool-args/task-update";
+import { mcpDeleteTaskSchema, mcpUpdateTaskSchema } from "@/lib/mcp/tool-args/task-update";
 import { applyClearable } from "@/lib/mcp/tool-args/clearable";
+import {
+  mcpRequireAdmin,
+  type McpHandlerContext,
+  type McpToolResult,
+} from "@/lib/mcp/tools/shared";
 import { taskSchema, taskStatusEnum } from "@/lib/validators/task";
 import { z } from "zod";
 
@@ -226,14 +231,20 @@ export async function mcpUpdateTask(
 ): Promise<{ ok: true; id: string } | { ok: false; message: string; notFound?: boolean }> {
   const parsed = mcpUpdateTaskSchema.safeParse(rawArgs);
   if (!parsed.success) {
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+    const issue = parsed.error.issues[0];
+    const message =
+      issue?.code === "unrecognized_keys"
+        ? `Campo desconhecido: ${issue.keys.join(", ")}.`
+        : (issue?.message ?? "Dados inválidos.");
+    return { ok: false, message };
   }
-  const { task_id: taskId, idempotency_key: _ik, assignee_person_ids, ...rest } = parsed.data;
+  const { task_id: taskId, idempotency_key: _ik, assignee_person_ids, frente_id, ...rest } =
+    parsed.data;
   void _ik;
 
   const { data: existing, error: exErr } = await supabase
     .from("tasks")
-    .select("id")
+    .select("id, area_id, frente_id, operation_id, parent_task_id")
     .eq("id", taskId)
     .maybeSingle();
   if (exErr) return { ok: false, message: exErr.message };
@@ -251,9 +262,66 @@ export async function mcpUpdateTask(
   applyClearable(patch, "quick_win_id", rest.quick_win_id);
   applyClearable(patch, "sla_incident_id", rest.sla_incident_id);
 
+  if (frente_id !== undefined) {
+    if (existing.area_id !== null) {
+      return {
+        ok: false,
+        message: "Tarefa de área não pode mudar de frente (use tarefa de entrega).",
+      };
+    }
+    if (frente_id === existing.frente_id) {
+      // no-op: já na frente
+    } else {
+      const { data: frenteRow, error: frenteErr } = await supabase
+        .from("frentes")
+        .select("id, operation_id")
+        .eq("id", frente_id)
+        .maybeSingle();
+      if (frenteErr) return { ok: false, message: frenteErr.message };
+      if (!frenteRow) return { ok: false, message: "Frente não encontrada ou sem acesso." };
+      if (frenteRow.operation_id !== existing.operation_id) {
+        return {
+          ok: false,
+          message: "A frente destino precisa pertencer à mesma operação da tarefa.",
+        };
+      }
+      if (existing.parent_task_id) {
+        const { data: parent, error: parentErr } = await supabase
+          .from("tasks")
+          .select("frente_id")
+          .eq("id", existing.parent_task_id)
+          .maybeSingle();
+        if (parentErr) return { ok: false, message: parentErr.message };
+        if (!parent) {
+          return { ok: false, message: "Tarefa-pai não encontrada." };
+        }
+        if (parent.frente_id !== frente_id) {
+          return {
+            ok: false,
+            message: "Subtarefa precisa permanecer na mesma frente da tarefa-pai.",
+          };
+        }
+      }
+      patch.frente_id = frente_id;
+      patch.operation_id = frenteRow.operation_id;
+    }
+  }
+
+  const movedFrenteId =
+    patch.frente_id !== undefined && patch.frente_id !== null ? patch.frente_id : null;
+  const movedOperationId =
+    movedFrenteId !== null && patch.operation_id !== undefined ? patch.operation_id : null;
+
   if (Object.keys(patch).length > 0) {
     const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
     if (error) return { ok: false, message: error.message };
+    if (movedFrenteId !== null && movedOperationId !== null) {
+      const { error: childErr } = await supabase
+        .from("tasks")
+        .update({ frente_id: movedFrenteId, operation_id: movedOperationId })
+        .eq("parent_task_id", taskId);
+      if (childErr) return { ok: false, message: childErr.message };
+    }
   }
 
   if (assignee_person_ids !== undefined) {
@@ -262,7 +330,54 @@ export async function mcpUpdateTask(
     if (syncErr) return { ok: false, message: syncErr };
   }
 
+  if (
+    Object.keys(patch).length === 0 &&
+    assignee_person_ids === undefined
+  ) {
+    return { ok: false, message: "Nenhum campo para atualizar." };
+  }
+
   return { ok: true, id: taskId };
+}
+
+export async function mcpDeleteTask(
+  ctx: McpHandlerContext,
+  rawArgs: Record<string, unknown>,
+): Promise<McpToolResult<{ id: string }>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+
+  const parsed = mcpDeleteTaskSchema.safeParse(rawArgs);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const message =
+      issue?.code === "unrecognized_keys"
+        ? `Campo desconhecido: ${issue.keys.join(", ")}.`
+        : (issue?.message ?? "Dados inválidos.");
+    return { ok: false, message };
+  }
+  void parsed.data.idempotency_key;
+
+  const taskId = parsed.data.task_id;
+  const { data: existing, error: exErr } = await ctx.supabase
+    .from("tasks")
+    .select("id")
+    .eq("id", taskId)
+    .maybeSingle();
+  if (exErr) return { ok: false, message: exErr.message };
+  if (!existing) {
+    return { ok: false, message: "Tarefa não encontrada.", notFound: true };
+  }
+
+  const { error: delErr } = await ctx.supabase.from("tasks").delete().eq("id", taskId);
+  if (delErr) {
+    if (delErr.code === "42501" || delErr.message.includes("violates row-level security")) {
+      return { ok: false, message: "Sem permissão para excluir esta tarefa.", forbidden: true };
+    }
+    return { ok: false, message: delErr.message };
+  }
+
+  return { ok: true, data: { id: taskId } };
 }
 
 const statusArgs = z.object({
