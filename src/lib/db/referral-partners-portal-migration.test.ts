@@ -20,6 +20,20 @@ describe("migration 20261129155900_add_partner_role", () => {
   });
 });
 
+const adminSnapshotSql = readFileSync(
+  join(migrations, "20261129180000_partner_portal_snapshot_admin.sql"),
+  "utf8",
+);
+
+describe("migration 20261129180000_partner_portal_snapshot_admin", () => {
+  it("expõe RPC admin com is_admin e delega ao núcleo", () => {
+    expect(adminSnapshotSql).toContain("partner_portal_snapshot_for_admin");
+    expect(adminSnapshotSql).toContain("public.is_admin()");
+    expect(adminSnapshotSql).toContain("_partner_portal_snapshot_impl");
+    expect(adminSnapshotSql).not.toContain("ALTER TYPE");
+  });
+});
+
 describe("migration 20261129160000_referral_partners_portal", () => {
   it("isola can_see_operation para parceiros", () => {
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.is_partner()");

@@ -3180,6 +3180,10 @@ export type Database = {
         Args: { p_months_back?: number }
         Returns: Json
       }
+      partner_portal_snapshot_for_admin: {
+        Args: { p_partner_id: string; p_months_back?: number }
+        Returns: Json
+      }
       can_see_task: { Args: { t_id: string }; Returns: boolean }
       can_read_activity_subject: {
         Args: {
