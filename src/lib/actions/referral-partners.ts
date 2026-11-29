@@ -9,6 +9,7 @@ import {
   partnerPayoutFormSchema,
   partnerReferralFormSchema,
   referralPartnerFormSchema,
+  updateReferralPartnerFormSchema,
 } from "@/lib/validators/referral-partner";
 import { isDuplicateUserError } from "@/lib/utils/supabase-auth-errors";
 
@@ -41,6 +42,7 @@ export async function createReferralPartnerAction(
     name: String(formData.get("name") ?? ""),
     email: String(formData.get("email") ?? ""),
     notes: String(formData.get("notes") ?? ""),
+    commission_payment_day: formData.get("commission_payment_day") ?? undefined,
   });
   if (!parsed.success) {
     return err(parsed.error.issues[0]?.message ?? "Dados inválidos.", "validation_failed");
@@ -54,11 +56,51 @@ export async function createReferralPartnerAction(
       name: parsed.data.name,
       email: parsed.data.email || null,
       notes: parsed.data.notes || null,
+      commission_payment_day: parsed.data.commission_payment_day ?? null,
     })
     .select("id")
     .single();
   if (error) return dbErr(error, "createReferralPartner");
   revalidatePath("/admin/parceiros");
+  return ok({ id: data.id });
+}
+
+export async function updateReferralPartnerAction(
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const guard = await requireAdminAction();
+  if (!guard.ok) return guard;
+
+  const parsed = updateReferralPartnerFormSchema.safeParse({
+    partner_id: String(formData.get("partner_id") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? ""),
+    notes: String(formData.get("notes") ?? ""),
+    commission_payment_day: formData.get("commission_payment_day") ?? undefined,
+  });
+  if (!parsed.success) {
+    return err(parsed.error.issues[0]?.message ?? "Dados inválidos.", "validation_failed");
+  }
+
+  const { createServer } = await import("@/lib/db/client");
+  const db = await createServer();
+  const { data, error } = await db
+    .from("referral_partners")
+    .update({
+      name: parsed.data.name,
+      email: parsed.data.email || null,
+      notes: parsed.data.notes || null,
+      commission_payment_day: parsed.data.commission_payment_day ?? null,
+    })
+    .eq("id", parsed.data.partner_id)
+    .is("archived_at", null)
+    .select("id")
+    .maybeSingle();
+  if (error) return dbErr(error, "updateReferralPartner");
+  if (!data) return err("Parceiro não encontrado.", "not_found");
+
+  revalidatePath("/admin/parceiros");
+  revalidatePath(`/admin/parceiros/${parsed.data.partner_id}`);
   return ok({ id: data.id });
 }
 

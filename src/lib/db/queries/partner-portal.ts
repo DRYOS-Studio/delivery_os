@@ -8,6 +8,7 @@ export type PartnerPortalLine = {
   dueAmount: number;
   paidAmount: number;
   pendingAmount: number;
+  dueDate: string | null;
 };
 
 export type PartnerPortalReferral = {
@@ -19,14 +20,24 @@ export type PartnerPortalReferral = {
 };
 
 export type PartnerPortalSnapshot = {
-  partner: { id: string; name: string } | null;
+  partner: {
+    id: string;
+    name: string;
+    commissionPaymentDay: number | null;
+  } | null;
   totals: { due: number; paid: number; pending: number };
+  nextPayment: { date: string | null; total: number };
   referrals: PartnerPortalReferral[];
 };
 
 type RpcPayload = {
-  partner: { id: string; name: string } | null;
+  partner: {
+    id: string;
+    name: string;
+    commissionPaymentDay?: number | null;
+  } | null;
   totals: { due: number; paid: number; pending: number };
+  nextPayment?: { date: string | null; total: number };
   referrals: Array<{
     referralId: string;
     clientId: string;
@@ -39,9 +50,15 @@ type RpcPayload = {
       dueAmount: number;
       paidAmount: number;
       pendingAmount: number;
+      dueDate?: string | null;
     }>;
   }>;
 };
+
+function isoDate(v: unknown): string | null {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  return v;
+}
 
 function num(v: unknown): number {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -50,6 +67,46 @@ function num(v: unknown): number {
     return Number.isFinite(n) ? n : 0;
   }
   return 0;
+}
+
+function mapPartnerPortalPayload(raw: RpcPayload): PartnerPortalSnapshot {
+  return {
+    partner: raw.partner
+      ? {
+          id: raw.partner.id,
+          name: raw.partner.name,
+          commissionPaymentDay:
+            raw.partner.commissionPaymentDay === null ||
+            raw.partner.commissionPaymentDay === undefined
+              ? null
+              : Number(raw.partner.commissionPaymentDay),
+        }
+      : null,
+    totals: {
+      due: num(raw.totals?.due),
+      paid: num(raw.totals?.paid),
+      pending: num(raw.totals?.pending),
+    },
+    nextPayment: {
+      date: isoDate(raw.nextPayment?.date),
+      total: num(raw.nextPayment?.total),
+    },
+    referrals: (raw.referrals ?? []).map((r) => ({
+      referralId: r.referralId,
+      clientId: r.clientId,
+      clientName: r.clientName,
+      journeyStatus: r.journeyStatus as ClientJourneyStatus,
+      lines: (r.lines ?? []).map((l) => ({
+        kind: l.kind,
+        label: l.label,
+        period: l.period,
+        dueAmount: num(l.dueAmount),
+        paidAmount: num(l.paidAmount),
+        pendingAmount: num(l.pendingAmount),
+        dueDate: isoDate(l.dueDate),
+      })),
+    })),
+  };
 }
 
 export async function fetchPartnerPortalSnapshot(
@@ -65,27 +122,23 @@ export async function fetchPartnerPortalSnapshot(
   if (!data || typeof data !== "object") {
     return null;
   }
-  const raw = data as RpcPayload;
-  return {
-    partner: raw.partner,
-    totals: {
-      due: num(raw.totals?.due),
-      paid: num(raw.totals?.paid),
-      pending: num(raw.totals?.pending),
-    },
-    referrals: (raw.referrals ?? []).map((r) => ({
-      referralId: r.referralId,
-      clientId: r.clientId,
-      clientName: r.clientName,
-      journeyStatus: r.journeyStatus as ClientJourneyStatus,
-      lines: (r.lines ?? []).map((l) => ({
-        kind: l.kind,
-        label: l.label,
-        period: l.period,
-        dueAmount: num(l.dueAmount),
-        paidAmount: num(l.paidAmount),
-        pendingAmount: num(l.pendingAmount),
-      })),
-    })),
-  };
+  return mapPartnerPortalPayload(data as RpcPayload);
+}
+
+export async function fetchPartnerPortalSnapshotForAdmin(
+  partnerId: string,
+  monthsBack = 12,
+): Promise<PartnerPortalSnapshot | null> {
+  const supabase = await createServer();
+  const { data, error } = await supabase.rpc("partner_portal_snapshot_for_admin", {
+    p_partner_id: partnerId,
+    p_months_back: monthsBack,
+  });
+  if (error) {
+    throw new Error(`partner_portal_snapshot_for_admin: ${error.message}`);
+  }
+  if (!data || typeof data !== "object") {
+    return null;
+  }
+  return mapPartnerPortalPayload(data as RpcPayload);
 }
