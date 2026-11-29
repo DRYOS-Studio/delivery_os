@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-11-30 (financeiro admin + company_payables)
+**Última análise**: 2026-11-30 (parceiro vencimento comissão + financeiro admin + company_payables)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -1159,9 +1159,9 @@ cross-tenant.
 | 20261129155900 | add_partner_role | repo — enum `user_role` + valor `partner` (transação separada, evita 55P04) |
 | 20261129160000 | referral_partners_portal | repo — portal `/parceiro`, RPC `partner_portal_snapshot` (requer `add_partner_role`) |
 | 20261130120000 | client_charge_disbursements | repo — despesas do recebimento; comissão → parceiro |
-| 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
 | 20261130120100 | partner_portal_charge_disbursements | repo — RPC snapshot prioriza recebimento; `source_charge_disbursement_id` anti-duplicação |
 | 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
+| 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 
