@@ -13,6 +13,7 @@ type Params = Promise<{ id: string }>;
 const emptySnapshot: PartnerPortalSnapshot = {
   partner: null,
   totals: { due: 0, paid: 0, pending: 0 },
+  nextPayment: { date: null, total: 0 },
   referrals: [],
 };
 

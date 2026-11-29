@@ -794,6 +794,139 @@ export type Database = {
           },
         ]
       }
+      client_charge_disbursements: {
+        Row: {
+          amount: number
+          category: Database["public"]["Enums"]["client_charge_disbursement_category"]
+          client_charge_id: string
+          client_id: string
+          created_at: string
+          description: string | null
+          due_date: string | null
+          id: string
+          paid_at: string | null
+          referral_partner_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          category: Database["public"]["Enums"]["client_charge_disbursement_category"]
+          client_charge_id: string
+          client_id: string
+          created_at?: string
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          paid_at?: string | null
+          referral_partner_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: Database["public"]["Enums"]["client_charge_disbursement_category"]
+          client_charge_id?: string
+          client_id?: string
+          created_at?: string
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          paid_at?: string | null
+          referral_partner_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_ccd_client"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_ccd_client_charge"
+            columns: ["client_charge_id"]
+            isOneToOne: false
+            referencedRelation: "client_charges"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_ccd_referral_partner"
+            columns: ["referral_partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      company_payables: {
+        Row: {
+          amount: number
+          category: Database["public"]["Enums"]["company_payable_category"]
+          client_id: string | null
+          created_at: string
+          description: string
+          due_date: string
+          id: string
+          notes: string | null
+          operation_id: string | null
+          paid_amount: number | null
+          paid_at: string | null
+          payment_method: string | null
+          recurrence_monthly: boolean
+          updated_at: string
+          voided_at: string | null
+        }
+        Insert: {
+          amount: number
+          category: Database["public"]["Enums"]["company_payable_category"]
+          client_id?: string | null
+          created_at?: string
+          description: string
+          due_date: string
+          id?: string
+          notes?: string | null
+          operation_id?: string | null
+          paid_amount?: number | null
+          paid_at?: string | null
+          payment_method?: string | null
+          recurrence_monthly?: boolean
+          updated_at?: string
+          voided_at?: string | null
+        }
+        Update: {
+          amount?: number
+          category?: Database["public"]["Enums"]["company_payable_category"]
+          client_id?: string | null
+          created_at?: string
+          description?: string
+          due_date?: string
+          id?: string
+          notes?: string | null
+          operation_id?: string | null
+          paid_amount?: number | null
+          paid_at?: string | null
+          payment_method?: string | null
+          recurrence_monthly?: boolean
+          updated_at?: string
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_company_payables_client"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_company_payables_operation"
+            columns: ["operation_id"]
+            isOneToOne: false
+            referencedRelation: "operations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_acquisition_costs: {
         Row: {
           amount: number
@@ -2035,6 +2168,7 @@ export type Database = {
           notes: string | null
           paid_on: string
           partner_id: string
+          source_charge_disbursement_id: string | null
         }
         Insert: {
           amount: number
@@ -2046,6 +2180,7 @@ export type Database = {
           notes?: string | null
           paid_on: string
           partner_id: string
+          source_charge_disbursement_id?: string | null
         }
         Update: {
           amount?: number
@@ -2057,6 +2192,7 @@ export type Database = {
           notes?: string | null
           paid_on?: string
           partner_id?: string
+          source_charge_disbursement_id?: string | null
         }
         Relationships: [
           {
@@ -2220,6 +2356,7 @@ export type Database = {
       referral_partners: {
         Row: {
           archived_at: string | null
+          commission_payment_day: number | null
           created_at: string
           email: string | null
           id: string
@@ -2230,6 +2367,7 @@ export type Database = {
         }
         Insert: {
           archived_at?: string | null
+          commission_payment_day?: number | null
           created_at?: string
           email?: string | null
           id?: string
@@ -2240,6 +2378,7 @@ export type Database = {
         }
         Update: {
           archived_at?: string | null
+          commission_payment_day?: number | null
           created_at?: string
           email?: string | null
           id?: string
@@ -3176,6 +3315,10 @@ export type Database = {
       can_see_operation: { Args: { op_id: string }; Returns: boolean }
       current_referral_partner_id: { Args: Record<PropertyKey, never>; Returns: string }
       is_partner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      partner_commission_payment_due_date: {
+        Args: { p_payment_day: number | null; p_generating_month: string }
+        Returns: string
+      }
       partner_portal_snapshot: {
         Args: { p_months_back?: number }
         Returns: Json
@@ -3249,6 +3392,13 @@ export type Database = {
         | "operation_cost"
         | "sla_incident"
         | "client_charge"
+      client_charge_disbursement_category: "comissao" | "outros"
+      company_payable_category:
+        | "ferramentas"
+        | "servicos"
+        | "time"
+        | "impostos"
+        | "outros"
       client_charge_type: "mensalidade" | "implantacao" | "avulsa"
       client_charge_discount_kind: "none" | "fixed" | "percent"
       client_acquisition_cost_category:
@@ -3470,6 +3620,14 @@ export const Constants = {
         "operation_cost",
         "sla_incident",
         "client_charge",
+      ],
+      client_charge_disbursement_category: ["comissao", "outros"],
+      company_payable_category: [
+        "ferramentas",
+        "servicos",
+        "time",
+        "impostos",
+        "outros",
       ],
       client_charge_type: ["mensalidade", "implantacao", "avulsa"],
       client_charge_discount_kind: ["none", "fixed", "percent"],

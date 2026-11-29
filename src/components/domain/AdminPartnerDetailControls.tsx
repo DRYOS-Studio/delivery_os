@@ -7,6 +7,7 @@ import {
   addPartnerReferralAction,
   invitePartnerPortalUserAction,
   recordPartnerPayoutAction,
+  updateReferralPartnerAction,
 } from "@/lib/actions/referral-partners";
 import type { PartnerReferralLink } from "@/lib/db/queries/referral-partners";
 import { Card } from "@/components/ui/Card";
@@ -16,6 +17,9 @@ type ClientPick = { id: string; name: string };
 type Props = {
   partnerId: string;
   partnerName: string;
+  partnerEmail: string | null;
+  partnerNotes: string | null;
+  commissionPaymentDay: number | null;
   profileLinked: boolean;
   referrals: PartnerReferralLink[];
   clients: ClientPick[];
@@ -24,6 +28,9 @@ type Props = {
 export function AdminPartnerDetailControls({
   partnerId,
   partnerName,
+  partnerEmail,
+  partnerNotes,
+  commissionPaymentDay,
   profileLinked,
   referrals,
   clients,
@@ -37,6 +44,30 @@ export function AdminPartnerDetailControls({
   const [payoutCompetence, setPayoutCompetence] = useState("");
   const [payoutPaidOn, setPayoutPaidOn] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editName, setEditName] = useState(partnerName);
+  const [editEmail, setEditEmail] = useState(partnerEmail ?? "");
+  const [editNotes, setEditNotes] = useState(partnerNotes ?? "");
+  const [editPaymentDay, setEditPaymentDay] = useState(
+    commissionPaymentDay !== null ? String(commissionPaymentDay) : "",
+  );
+
+  async function onSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const fd = new FormData();
+    fd.set("partner_id", partnerId);
+    fd.set("name", editName);
+    fd.set("email", editEmail);
+    fd.set("notes", editNotes);
+    fd.set("commission_payment_day", editPaymentDay);
+    const r = await updateReferralPartnerAction(fd);
+    setBusy(false);
+    if (!r.ok) {
+      window.alert(r.error);
+      return;
+    }
+    router.refresh();
+  }
 
   async function onInvite(e: React.FormEvent) {
     e.preventDefault();
@@ -108,6 +139,54 @@ export function AdminPartnerDetailControls({
           Prévia somente leitura — mesma visão do portal /parceiro.
         </p>
       </div>
+
+      <Card className="p-4 space-y-3">
+        <h3 className="font-display text-base text-ink font-semibold">Cadastro</h3>
+        <form onSubmit={onSaveProfile} className="grid gap-3 sm:grid-cols-2">
+          <input
+            required
+            className="border border-line rounded px-3 py-2 text-sm"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+          />
+          <input
+            type="email"
+            className="border border-line rounded px-3 py-2 text-sm"
+            placeholder="E-mail de contato"
+            value={editEmail}
+            onChange={(e) => setEditEmail(e.target.value)}
+          />
+          <input
+            type="number"
+            min={1}
+            max={31}
+            className="border border-line rounded px-3 py-2 text-sm"
+            placeholder="Dia de pagamento (1–31)"
+            value={editPaymentDay}
+            onChange={(e) => setEditPaymentDay(e.target.value)}
+          />
+          <textarea
+            className="border border-line rounded px-3 py-2 text-sm sm:col-span-2"
+            placeholder="Notas"
+            rows={2}
+            value={editNotes}
+            onChange={(e) => setEditNotes(e.target.value)}
+          />
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              disabled={busy}
+              className="px-4 py-2 rounded border border-line text-sm disabled:opacity-50"
+            >
+              Salvar cadastro
+            </button>
+          </div>
+        </form>
+        <p className="text-xs text-mute">
+          Comissões pendentes vencem no dia cadastrado do mês seguinte ao recebimento do
+          cliente (ou à competência, no legado).
+        </p>
+      </Card>
 
       <Card className="p-4 space-y-3">
         <h3 className="font-display text-base text-ink font-semibold">
@@ -183,16 +262,21 @@ export function AdminPartnerDetailControls({
           </button>
         </form>
         <p className="text-xs text-mute">
-          Comissões recorrentes: marque <code className="font-mono">referral_partner_id</code>{" "}
-          no custo da operação (categoria Comissões). CAC de indicação: campo equivalente no CAC
-          do cliente.
+          Fonte principal: em <strong className="text-ink font-medium">Cobranças</strong> do
+          cliente, lance a despesa de comissão no recebimento e vincule o parceiro. Custos legados
+          (operação/CAC) só entram no portal se o cliente ainda não tiver comissão no recebimento.
         </p>
       </Card>
 
       <Card className="p-4 space-y-3">
         <h3 className="font-display text-base text-ink font-semibold">
-          Registrar pagamento
+          Ajuste manual de pagamento
         </h3>
+        <p className="text-xs text-mute">
+          Use para valores avulsos fora das cobranças. Não repita o que já foi marcado como pago na
+          despesa de comissão do recebimento — o portal ignora duplicata por cliente quando há
+          despesa de recebimento.
+        </p>
         <form onSubmit={onPayout} className="grid gap-3 sm:grid-cols-2">
           <select
             className="border border-line rounded px-3 py-2 text-sm"

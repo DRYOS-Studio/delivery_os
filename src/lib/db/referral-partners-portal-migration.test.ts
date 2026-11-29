@@ -26,11 +26,27 @@ const adminSnapshotSql = readFileSync(
 );
 
 describe("migration 20261129180000_partner_portal_snapshot_admin", () => {
-  it("expõe RPC admin com is_admin e delega ao núcleo", () => {
-    expect(adminSnapshotSql).toContain("partner_portal_snapshot_for_admin");
-    expect(adminSnapshotSql).toContain("public.is_admin()");
+  it("histórico PR #230 — impl legado sem disbursements (supersedida)", () => {
     expect(adminSnapshotSql).toContain("_partner_portal_snapshot_impl");
+    expect(adminSnapshotSql).not.toContain("client_charge_disbursements");
     expect(adminSnapshotSql).not.toContain("ALTER TYPE");
+  });
+});
+
+const reconcileSql = readFileSync(
+  join(migrations, "20261130140000_partner_portal_snapshot_reconcile.sql"),
+  "utf8",
+);
+
+describe("migration 20261130140000_partner_portal_snapshot_reconcile", () => {
+  it("reaplica lógica canônica e remove impl legado", () => {
+    expect(reconcileSql).toContain(
+      "DROP FUNCTION IF EXISTS public._partner_portal_snapshot_impl",
+    );
+    expect(reconcileSql).toContain("client_charge_disbursements");
+    expect(reconcileSql).toContain("nextPayment");
+    expect(reconcileSql).toContain("partner_commission_payment_due_date");
+    expect(reconcileSql).toContain("partner_portal_snapshot_for_admin");
   });
 });
 

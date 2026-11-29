@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+const optionalPaymentDay = z.preprocess(
+  (v) => (v === null || v === undefined || v === "" ? undefined : Number(v)),
+  z.coerce
+    .number()
+    .int("Dia deve ser inteiro.")
+    .min(1, "Dia entre 1 e 31.")
+    .max(31, "Dia entre 1 e 31.")
+    .optional(),
+);
+
 export const referralPartnerFormSchema = z.object({
   name: z.string().trim().min(2, "Nome obrigatório.").max(200),
   email: z
@@ -10,6 +20,11 @@ export const referralPartnerFormSchema = z.object({
     .optional()
     .or(z.literal("")),
   notes: z.string().trim().max(1000).optional(),
+  commission_payment_day: optionalPaymentDay,
+});
+
+export const updateReferralPartnerFormSchema = referralPartnerFormSchema.extend({
+  partner_id: z.string().uuid(),
 });
 
 export const partnerReferralFormSchema = z.object({

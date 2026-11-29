@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-11-29 (portal parceiros — referral_partners + RLS partner)
+**Última análise**: 2026-11-30 (parceiro vencimento comissão + financeiro admin + company_payables)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -35,7 +35,9 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Auditoria** | `activity_events` | 1 |
 | **Comentários** | `task_comments`, `operation_comments` | 2 |
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
-| **Total atual** | | **46** |
+| **Cliente · recebimento** | `client_charge_disbursements` | 1 |
+| **Financeiro Dryos** | `company_payables` | 1 |
+| **Total atual** | | **48** |
 
 ---
 
@@ -187,6 +189,41 @@ Registro interno de caixa por cliente/contrato/operação. Sem gateway nesta fas
 | `external_provider` / `external_id` | text | futuro emissor/gateway |
 
 Índice único parcial `(client_contract_id, charge_type, competence)` para geração idempotente.
+
+---
+
+### `client_charge_disbursements` — despesas do recebimento (comissão ao parceiro)
+
+Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Categoria `comissao` aceita `referral_partner_id` opcional; `outros` não pode ter parceiro. `paid_at` null = parceiro a receber; preenchido = já pago (visível no portal). Fonte **canônica** de comissão no `/parceiro`; legado (custos operação/CAC) no RPC só quando o cliente não tem despesa de comissão no recebimento. `partner_commission_payouts` manual (`source_charge_disbursement_id IS NULL`) = ajustes avulsos. Admin ALL; parceiro SELECT só linhas com seu `referral_partner_id`. Migration: `20261130120000_client_charge_disbursements.sql`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `client_charge_id` | uuid → client_charges | CASCADE |
+| `client_id` | uuid → clients | denormalizado |
+| `category` | enum | `comissao` \| `outros` |
+| `amount` | numeric(14,2) | > 0 |
+| `referral_partner_id` | uuid → referral_partners | nullable; portal só se preenchido |
+| `paid_at` | date | pagamento ao parceiro |
+| `due_date` | date | vencimento editável (categoria `outros`) |
+
+---
+
+### `company_payables` — contas a pagar internas Dryos
+
+Lançamento manual de saídas de caixa (ferramentas, serviços, time, impostos). Opcional `client_id` / `operation_id` para rastreio. `voided_at` anula sem apagar. `recurrence_monthly` habilita duplicar próximo mês na UI. RLS admin-only. Migration: `20261130130000_company_payables.sql`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `description` | text | 1–500 chars |
+| `category` | enum | ferramentas \| servicos \| time \| impostos \| outros |
+| `amount` | numeric(14,2) | > 0 |
+| `due_date` | date | vencimento |
+| `paid_at` / `paid_amount` | date / numeric | par obrigatório quando pago |
+| `payment_method` | text | forma |
+| `notes` | text | observações |
+| `client_id` / `operation_id` | uuid | opcional |
+| `recurrence_monthly` | boolean | default false |
+| `voided_at` | timestamptz | soft void |
 
 ---
 
@@ -1121,11 +1158,16 @@ cross-tenant.
 | 20261107060000 | client_contracts_metadata_only | repo — contrato sem arquivo (storage NULL) |
 | 20261129155900 | add_partner_role | repo — enum `user_role` + valor `partner` (transação separada, evita 55P04) |
 | 20261129160000 | referral_partners_portal | repo — portal `/parceiro`, RPC `partner_portal_snapshot` (requer `add_partner_role`) |
-| 20261129180000 | partner_portal_snapshot_admin | repo — `_partner_portal_snapshot_impl` + `partner_portal_snapshot_for_admin(p_partner_id)` (prévia admin) |
+| 20261129180000 | partner_portal_snapshot_admin | repo — legado PR #230: `_partner_portal_snapshot_impl` (supersedida por 30120* e 30140000) |
+| 20261130120000 | client_charge_disbursements | repo — despesas do recebimento; comissão → parceiro |
+| 20261130120100 | partner_portal_charge_disbursements | repo — RPC snapshot prioriza recebimento; `source_charge_disbursement_id` anti-duplicação |
+| 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
+| 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
+| 20261130140000 | partner_portal_snapshot_reconcile | repo — reaplica RPC canônico pós-29180000; drop `_partner_portal_snapshot_impl` |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 
-Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Indicações por cliente; pagamentos registrados pelo admin. Leitura do parceiro só via RPC (sem exposição de MRR). Prévia admin: `partner_portal_snapshot_for_admin`. Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261129180000_partner_portal_snapshot_admin.sql`.
+Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Coluna opcional `commission_payment_day` (1–31): vencimento da comissão = esse dia no **mês seguinte** ao fato gerador (mês do `paid_at` da cobrança nas despesas de recebimento; mês de competência no legado MRR/CAC). RPC expõe `dueDate` por linha pendente e `nextPayment` (data mais próxima + total na data). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Prévia admin: `partner_portal_snapshot_for_admin`. Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`, `20261130120200_partner_commission_payment_day.sql`, `20261130140000_partner_portal_snapshot_reconcile.sql` (se `20261129180000` foi aplicada isoladamente).
 
 Seeds dev (não-permanentes):
 - `supabase/seed/dev_demo.sql` — 3 Clientes + 3 Operações + 3 Frentes + 2 Pessoas + 3 Alocações

@@ -23,6 +23,7 @@ function revalidateChargePaths(clientId: string) {
   revalidatePath(`/clients/${clientId}`);
   revalidatePath(`/clients/${clientId}/cobrancas`);
   revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/financeiro");
 }
 
 export async function generateClientChargesAction(

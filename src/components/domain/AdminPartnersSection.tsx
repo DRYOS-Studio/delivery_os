@@ -17,6 +17,7 @@ export function AdminPartnersSection({ partners }: Props): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [paymentDay, setPaymentDay] = useState("");
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -24,6 +25,7 @@ export function AdminPartnersSection({ partners }: Props): React.JSX.Element {
     const fd = new FormData();
     fd.set("name", name);
     fd.set("email", email);
+    if (paymentDay) fd.set("commission_payment_day", paymentDay);
     const r = await createReferralPartnerAction(fd);
     if (!r.ok) {
       window.alert(r.error);
@@ -32,6 +34,7 @@ export function AdminPartnersSection({ partners }: Props): React.JSX.Element {
     }
     setName("");
     setEmail("");
+    setPaymentDay("");
     setBusy(false);
     router.refresh();
   }
@@ -57,6 +60,15 @@ export function AdminPartnersSection({ partners }: Props): React.JSX.Element {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
+          <input
+            type="number"
+            min={1}
+            max={31}
+            className="w-full border border-line rounded px-3 py-2 text-sm"
+            placeholder="Dia de pagamento (1–31, opcional)"
+            value={paymentDay}
+            onChange={(e) => setPaymentDay(e.target.value)}
+          />
           <div className="sm:col-span-2">
             <button
               type="submit"
@@ -74,6 +86,7 @@ export function AdminPartnersSection({ partners }: Props): React.JSX.Element {
           <thead className="bg-surface border-b border-line text-left">
             <tr>
               <th className="px-4 py-2 font-mono text-[10px] uppercase text-mute">Nome</th>
+              <th className="px-4 py-2 font-mono text-[10px] uppercase text-mute">Dia pgto.</th>
               <th className="px-4 py-2 font-mono text-[10px] uppercase text-mute">Login</th>
               <th className="px-4 py-2" />
             </tr>
@@ -82,6 +95,9 @@ export function AdminPartnersSection({ partners }: Props): React.JSX.Element {
             {partners.map((p) => (
               <tr key={p.id} className="border-b border-line last:border-0">
                 <td className="px-4 py-3 text-ink">{p.name}</td>
+                <td className="px-4 py-3 font-mono text-xs text-mute">
+                  {p.commissionPaymentDay ?? "—"}
+                </td>
                 <td className="px-4 py-3">
                   {p.profileId ? (
                     <Pill variant="ok">Vinculado</Pill>
