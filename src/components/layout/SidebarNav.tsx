@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Contact,
+  Handshake,
   Home,
   LayoutDashboard,
   ListChecks,
@@ -120,6 +121,7 @@ export function SidebarNav({
         ],
       },
       { href: "/admin/areas", label: "Áreas", icon: Lock },
+      { href: "/admin/parceiros", label: "Parceiros", icon: Handshake },
       { href: "/admin", label: "Admin", icon: Settings, exactMatch: true },
     ],
   };
