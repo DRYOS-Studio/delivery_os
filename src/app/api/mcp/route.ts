@@ -66,6 +66,23 @@ export async function POST(req: NextRequest) {
       return jsonRpcError(id ?? null, -32001, "Sessão inválida ou expirada.", 401);
     }
     callerUserId = userData.user.id;
+
+    const { data: profile, error: profileErr } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", callerUserId)
+      .maybeSingle();
+    if (profileErr) {
+      return jsonRpcError(id ?? null, -32001, "Falha ao verificar permissões.", 403);
+    }
+    if (profile?.role === "partner") {
+      return jsonRpcError(
+        id ?? null,
+        -32001,
+        "Conta parceiro não pode usar MCP.",
+        403,
+      );
+    }
   }
 
   const handlerCtx = { supabase, callerUserId };

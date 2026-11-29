@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-11-13 (member-access hardening — financeiro/compensação fora de tabelas legíveis por membro)
+**Última análise**: 2026-11-29 (portal parceiros — referral_partners + RLS partner)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -34,7 +34,8 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Notificações** | `notifications_log` | 1 |
 | **Auditoria** | `activity_events` | 1 |
 | **Comentários** | `task_comments`, `operation_comments` | 2 |
-| **Total atual** | | **43** |
+| **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
+| **Total atual** | | **46** |
 
 ---
 
@@ -132,6 +133,8 @@ Lançamentos pontuais (anúncios, horas comerciais, comissão, ferramentas). **N
 | `amount` | numeric(14,2) | > 0 |
 
 Migration: `20261110400000_client_acquisition_costs.sql`
+
+Coluna opcional `referral_partner_id` → `referral_partners` (comissão de indicação atribuída ao parceiro). Migration: `20261129160000_referral_partners_portal.sql`.
 
 ### `client_contracts` — contrato comercial (arquivo + metadados)
 
@@ -467,6 +470,7 @@ Itens de custo com categoria (`operation_cost_category`), recorrência mensal ou
 | `started_at` | date NOT NULL default current_date | |
 | `ended_at` | date | nullable; CHECK >= started_at |
 | `notes` | text | nullable |
+| `referral_partner_id` | uuid → `referral_partners` | nullable; parceiro destinatário (categoria `comissoes`) |
 | `created_at`, `updated_at` | timestamptz | |
 
 Index: `(operation_id, recurrence)`.
@@ -1050,7 +1054,7 @@ cross-tenant.
 | `sla_incident_status` | open, responded, resolved, cancelled |
 | `severity_level` | low, medium, high, critical |
 | `product_recommendation` | core, spark, studio |
-| `user_role` | admin, member |
+| `user_role` | admin, member, partner |
 | `task_status` | todo, doing, blocked, done |
 | `client_contract_status` | rascunho, vigente, encerrada |
 
@@ -1115,6 +1119,11 @@ cross-tenant.
 | 20261107040000 | client_contracts_implementation_fee | repo — coluna `implementation_fee` opcional |
 | 20261107050000 | client_contracts_billing_semantics | repo — `first_billing_date`, `implementation_fee_paid` |
 | 20261107060000 | client_contracts_metadata_only | repo — contrato sem arquivo (storage NULL) |
+| 20261129160000 | referral_partners_portal | repo — papel `partner`, portal `/parceiro`, RPC `partner_portal_snapshot` |
+
+### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
+
+Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Indicações por cliente; pagamentos registrados pelo admin. Leitura do parceiro só via RPC (sem exposição de MRR). Migration: `20261129160000_referral_partners_portal.sql`.
 
 Seeds dev (não-permanentes):
 - `supabase/seed/dev_demo.sql` — 3 Clientes + 3 Operações + 3 Frentes + 2 Pessoas + 3 Alocações
