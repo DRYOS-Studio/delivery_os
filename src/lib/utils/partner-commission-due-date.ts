@@ -20,6 +20,12 @@ export function partnerCommissionDueDate(
   const lastOfDue = new Date(Date.UTC(y, m + 1, 0));
   const lastDay = lastOfDue.getUTCDate();
   const day = Math.min(paymentDay, lastDay);
-  const due = new Date(Date.UTC(firstOfDue.getUTCFullYear(), firstOfDue.getUTCMonth(), day));
+  const due = new Date(
+    Date.UTC(firstOfDue.getUTCFullYear(), firstOfDue.getUTCMonth(), day),
+  );
   return due.toISOString().slice(0, 10);
+}
+
+export function firstDayOfMonth(isoDate: string): string {
+  return `${isoDate.slice(0, 7)}-01`;
 }
