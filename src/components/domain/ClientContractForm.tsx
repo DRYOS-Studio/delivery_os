@@ -95,13 +95,13 @@ export function ClientContractForm(props: Props): React.JSX.Element {
               disabled={busy}
             />
           </Field>
-          <Field label="Dia pagamento (1–28)" htmlFor="payment_day_of_month">
+          <Field label="Dia pagamento (1–30)" htmlFor="payment_day_of_month">
             <input
               id="payment_day_of_month"
               name="payment_day_of_month"
               type="number"
               min={1}
-              max={28}
+              max={30}
               defaultValue={c?.paymentDayOfMonth ?? ""}
               className={inputCn}
               disabled={busy}

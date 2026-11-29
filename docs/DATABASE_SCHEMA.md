@@ -154,7 +154,7 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 | `currency` | text NOT NULL default `BRL` | |
 | `reajuste_notes` | text | nullable |
 | `start_date`, `end_date` | date | nullable; CHECK `end >= start` quando ambos |
-| `payment_day_of_month` | int | nullable; 1–28 |
+| `payment_day_of_month` | int | nullable; 1–30 (meses curtos: vencimento no último dia na geração) |
 | `status` | enum `client_contract_status` | `rascunho` \| `vigente` \| `encerrada` |
 | `notes` | text | nullable |
 | `storage_path` | text NOT NULL | CHECK prefix `<client_id>/` |

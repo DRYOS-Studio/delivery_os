@@ -64,8 +64,8 @@ export const clientContractFormSchema = z
     .optional()
     .transform((s) => (s == null || s.trim() === "" ? null : Number(s)))
     .refine(
-      (n) => n === null || (Number.isInteger(n) && n >= 1 && n <= 28),
-      "Dia de pagamento entre 1 e 28.",
+      (n) => n === null || (Number.isInteger(n) && n >= 1 && n <= 30),
+      "Dia de pagamento entre 1 e 30.",
     ),
   status: clientContractStatusSchema,
   notes: z
