@@ -1,17 +1,27 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const dir = dirname(fileURLToPath(import.meta.url));
+const migrations = join(process.cwd(), "supabase/migrations");
+const partnerRoleSql = readFileSync(
+  join(migrations, "20261129155900_add_partner_role.sql"),
+  "utf8",
+);
 const sql = readFileSync(
-  join(dir, "20261129160000_referral_partners_portal.sql"),
+  join(migrations, "20261129160000_referral_partners_portal.sql"),
   "utf8",
 );
 
+describe("migration 20261129155900_add_partner_role", () => {
+  it("só adiciona o enum partner (transação separada do portal)", () => {
+    expect(partnerRoleSql).toContain("ADD VALUE IF NOT EXISTS 'partner'");
+    expect(sql).not.toContain("ADD VALUE IF NOT EXISTS 'partner'");
+    expect(sql).toContain("20261129155900_add_partner_role.sql");
+  });
+});
+
 describe("migration 20261129160000_referral_partners_portal", () => {
-  it("adiciona papel partner e isola can_see_operation", () => {
-    expect(sql).toContain("ADD VALUE IF NOT EXISTS 'partner'");
+  it("isola can_see_operation para parceiros", () => {
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.is_partner()");
     expect(sql).toContain("NOT public.is_partner()");
   });

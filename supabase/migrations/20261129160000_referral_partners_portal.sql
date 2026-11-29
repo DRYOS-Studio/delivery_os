@@ -1,7 +1,6 @@
 -- Portal de parceiros externos (leitura): indicações, comissões e pagamentos.
 -- Reaproveita operation_costs (comissoes + referral_partner_id) e client_acquisition_costs (comissao_indicacao).
-
-ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'partner';
+-- Pré-requisito: 20261129155900_add_partner_role.sql (enum user_role + partner).
 
 -- ── Catálogo de parceiros (indicadores externos) ───────────────────────────
 

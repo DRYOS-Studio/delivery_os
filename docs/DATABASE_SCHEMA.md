@@ -1119,11 +1119,12 @@ cross-tenant.
 | 20261107040000 | client_contracts_implementation_fee | repo — coluna `implementation_fee` opcional |
 | 20261107050000 | client_contracts_billing_semantics | repo — `first_billing_date`, `implementation_fee_paid` |
 | 20261107060000 | client_contracts_metadata_only | repo — contrato sem arquivo (storage NULL) |
-| 20261129160000 | referral_partners_portal | repo — papel `partner`, portal `/parceiro`, RPC `partner_portal_snapshot` |
+| 20261129155900 | add_partner_role | repo — enum `user_role` + valor `partner` (transação separada, evita 55P04) |
+| 20261129160000 | referral_partners_portal | repo — portal `/parceiro`, RPC `partner_portal_snapshot` (requer `add_partner_role`) |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 
-Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Indicações por cliente; pagamentos registrados pelo admin. Leitura do parceiro só via RPC (sem exposição de MRR). Migration: `20261129160000_referral_partners_portal.sql`.
+Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Indicações por cliente; pagamentos registrados pelo admin. Leitura do parceiro só via RPC (sem exposição de MRR). Migrations: `20261129155900_add_partner_role.sql`, depois `20261129160000_referral_partners_portal.sql`.
 
 Seeds dev (não-permanentes):
 - `supabase/seed/dev_demo.sql` — 3 Clientes + 3 Operações + 3 Frentes + 2 Pessoas + 3 Alocações
