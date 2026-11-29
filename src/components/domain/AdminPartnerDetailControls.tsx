@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -127,6 +128,18 @@ export function AdminPartnerDetailControls({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <Link
+          href={`/admin/parceiros/${partnerId}/previa`}
+          className="inline-flex items-center px-4 py-2 rounded border border-line text-sm text-ink hover:bg-surface transition-colors"
+        >
+          Ver como parceiro
+        </Link>
+        <p className="text-xs text-mute">
+          Prévia somente leitura — mesma visão do portal /parceiro.
+        </p>
+      </div>
+
       <Card className="p-4 space-y-3">
         <h3 className="font-display text-base text-ink font-semibold">Cadastro</h3>
         <form onSubmit={onSaveProfile} className="grid gap-3 sm:grid-cols-2">

@@ -1158,14 +1158,16 @@ cross-tenant.
 | 20261107060000 | client_contracts_metadata_only | repo — contrato sem arquivo (storage NULL) |
 | 20261129155900 | add_partner_role | repo — enum `user_role` + valor `partner` (transação separada, evita 55P04) |
 | 20261129160000 | referral_partners_portal | repo — portal `/parceiro`, RPC `partner_portal_snapshot` (requer `add_partner_role`) |
+| 20261129180000 | partner_portal_snapshot_admin | repo — legado PR #230: `_partner_portal_snapshot_impl` (supersedida por 30120* e 30140000) |
 | 20261130120000 | client_charge_disbursements | repo — despesas do recebimento; comissão → parceiro |
 | 20261130120100 | partner_portal_charge_disbursements | repo — RPC snapshot prioriza recebimento; `source_charge_disbursement_id` anti-duplicação |
 | 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
 | 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
+| 20261130140000 | partner_portal_snapshot_reconcile | repo — reaplica RPC canônico pós-29180000; drop `_partner_portal_snapshot_impl` |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 
-Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Coluna opcional `commission_payment_day` (1–31): vencimento da comissão = esse dia no **mês seguinte** ao fato gerador (mês do `paid_at` da cobrança nas despesas de recebimento; mês de competência no legado MRR/CAC). RPC expõe `dueDate` por linha pendente e `nextPayment` (data mais próxima + total na data). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`, `20261130120200_partner_commission_payment_day.sql`.
+Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Coluna opcional `commission_payment_day` (1–31): vencimento da comissão = esse dia no **mês seguinte** ao fato gerador (mês do `paid_at` da cobrança nas despesas de recebimento; mês de competência no legado MRR/CAC). RPC expõe `dueDate` por linha pendente e `nextPayment` (data mais próxima + total na data). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Prévia admin: `partner_portal_snapshot_for_admin`. Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`, `20261130120200_partner_commission_payment_day.sql`, `20261130140000_partner_portal_snapshot_reconcile.sql` (se `20261129180000` foi aplicada isoladamente).
 
 Seeds dev (não-permanentes):
 - `supabase/seed/dev_demo.sql` — 3 Clientes + 3 Operações + 3 Frentes + 2 Pessoas + 3 Alocações

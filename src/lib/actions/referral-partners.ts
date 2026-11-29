@@ -11,6 +11,7 @@ import {
   referralPartnerFormSchema,
   updateReferralPartnerFormSchema,
 } from "@/lib/validators/referral-partner";
+import { evaluatePartnerPortalInvite } from "@/lib/actions/partner-portal-invite-guard";
 import { isDuplicateUserError } from "@/lib/utils/supabase-auth-errors";
 
 async function findUserIdByEmail(
@@ -199,6 +200,30 @@ export async function invitePartnerPortalUserAction(
     return err("Não foi possível criar ou localizar o usuário.", "auth_lookup_failed");
   }
 
+  const { data: existingProfile, error: readProfErr } = await service
+    .from("profiles")
+    .select("role")
+    .eq("id", userId)
+    .maybeSingle();
+  if (readProfErr) return dbErr(readProfErr, "invitePartner.profileRead");
+
+  const { data: linkedPartnerRow, error: linkedErr } = await service
+    .from("referral_partners")
+    .select("id")
+    .eq("profile_id", userId)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (linkedErr) return dbErr(linkedErr, "invitePartner.linkedPartner");
+
+  const inviteGuard = evaluatePartnerPortalInvite({
+    existingRole: existingProfile?.role ?? null,
+    userLinkedPartnerId: linkedPartnerRow?.id ?? null,
+    targetPartnerId: parsed.data.partner_id,
+  });
+  if (!inviteGuard.ok) {
+    return err(inviteGuard.error, inviteGuard.code);
+  }
+
   const { error: profErr } = await service.from("profiles").upsert(
     {
       id: userId,
@@ -216,7 +241,9 @@ export async function invitePartnerPortalUserAction(
     .eq("id", parsed.data.partner_id);
   if (linkErr) return dbErr(linkErr, "invitePartner.link");
 
-  await service.from("operation_members").delete().eq("profile_id", userId);
+  if (inviteGuard.clearOperationMembers) {
+    await service.from("operation_members").delete().eq("profile_id", userId);
+  }
 
   revalidatePath(`/admin/parceiros/${parsed.data.partner_id}`);
   return ok({ userId, mode });
