@@ -8,6 +8,7 @@ export type ReferralPartnerRow = {
   email: string | null;
   notes: string | null;
   profileId: string | null;
+  commissionPaymentDay: number | null;
   createdAt: string;
   archivedAt: string | null;
 };
@@ -20,6 +21,7 @@ function mapRow(r: {
   email: string | null;
   notes: string | null;
   profile_id: string | null;
+  commission_payment_day: number | null;
   created_at: string;
   archived_at: string | null;
 }): ReferralPartnerRow {
@@ -29,6 +31,7 @@ function mapRow(r: {
     email: r.email,
     notes: r.notes,
     profileId: r.profile_id,
+    commissionPaymentDay: r.commission_payment_day,
     createdAt: r.created_at,
     archivedAt: r.archived_at,
   };
@@ -40,7 +43,9 @@ export async function listReferralPartners(
   const db = client ?? (await createServer());
   const { data, error } = await db
     .from("referral_partners")
-    .select("id, name, email, notes, profile_id, created_at, archived_at")
+    .select(
+      "id, name, email, notes, profile_id, commission_payment_day, created_at, archived_at",
+    )
     .is("archived_at", null)
     .order("name");
   if (error) throw new Error(error.message);
@@ -54,7 +59,9 @@ export async function getReferralPartner(
   const db = client ?? (await createServer());
   const { data, error } = await db
     .from("referral_partners")
-    .select("id, name, email, notes, profile_id, created_at, archived_at")
+    .select(
+      "id, name, email, notes, profile_id, commission_payment_day, created_at, archived_at",
+    )
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);

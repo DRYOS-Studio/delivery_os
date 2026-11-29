@@ -42,6 +42,9 @@ export default async function AdminPartnerDetailPage({
       <AdminPartnerDetailControls
         partnerId={partner.id}
         partnerName={partner.name}
+        partnerEmail={partner.email}
+        partnerNotes={partner.notes}
+        commissionPaymentDay={partner.commissionPaymentDay}
         profileLinked={Boolean(partner.profileId)}
         referrals={referrals}
         clients={clientPicks}

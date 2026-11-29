@@ -3,6 +3,7 @@ import { Pill } from "@/components/ui/Pill";
 import { Card } from "@/components/ui/Card";
 import type { PartnerPortalSnapshot } from "@/lib/db/queries/partner-portal";
 import { formatMoneyBR } from "@/lib/utils/money";
+import { formatDateBR } from "@/lib/utils/date";
 import { clientJourneyLabel, clientJourneyVariant } from "@/lib/utils/client-journey-status";
 
 type Props = {
@@ -26,6 +27,21 @@ function kindLabel(kind: string): string {
   }
 }
 
+function nextPaymentHeadline(snapshot: PartnerPortalSnapshot): string {
+  const hasPending = snapshot.totals.pending > 0;
+  const day = snapshot.partner?.commissionPaymentDay;
+  if (!hasPending) {
+    return "Nenhuma comissão pendente no momento.";
+  }
+  if (!day) {
+    return "Próximo pagamento: data a definir";
+  }
+  if (snapshot.nextPayment.date) {
+    return `Próximo pagamento: ${formatDateBR(snapshot.nextPayment.date)} · ${formatMoneyBR(snapshot.nextPayment.total)}`;
+  }
+  return "Próximo pagamento: data a definir";
+}
+
 export function PartnerPortalDashboard({
   snapshot,
   heading,
@@ -44,6 +60,10 @@ export function PartnerPortalDashboard({
           {subheading ?? "Suas indicações e comissões — somente leitura."}
         </p>
       </header>
+
+      <p className="text-sm text-ink-soft border border-line rounded bg-card px-4 py-3">
+        {nextPaymentHeadline(snapshot)}
+      </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card className="p-4">
@@ -117,6 +137,16 @@ export function PartnerPortalDashboard({
                             {formatMoneyBR(line.pendingAmount)}
                           </strong>
                         </span>
+                        {line.pendingAmount > 0 && line.kind !== "ajuste_manual" ? (
+                          <span className="text-xs text-mute w-full sm:w-auto">
+                            Vencimento:{" "}
+                            <strong className="text-ink">
+                              {line.dueDate
+                                ? formatDateBR(line.dueDate)
+                                : "data a definir"}
+                            </strong>
+                          </span>
+                        ) : null}
                       </div>
                     </li>
                   ))}

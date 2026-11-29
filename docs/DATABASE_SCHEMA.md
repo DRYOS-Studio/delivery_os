@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-11-30 (despesas do recebimento — `client_charge_disbursements` + portal Fase 2)
+**Última análise**: 2026-11-30 (dia de pagamento parceiro + vencimento mês seguinte)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -1139,10 +1139,11 @@ cross-tenant.
 | 20261129160000 | referral_partners_portal | repo — portal `/parceiro`, RPC `partner_portal_snapshot` (requer `add_partner_role`) |
 | 20261130120000 | client_charge_disbursements | repo — despesas do recebimento; comissão → parceiro |
 | 20261130120100 | partner_portal_charge_disbursements | repo — RPC snapshot prioriza recebimento; `source_charge_disbursement_id` anti-duplicação |
+| 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 
-Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Leitura do parceiro só via RPC `partner_portal_snapshot` / admin `partner_portal_snapshot_for_admin` (sem MRR). Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`.
+Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Coluna opcional `commission_payment_day` (1–31): vencimento da comissão = esse dia no **mês seguinte** ao fato gerador (mês do `paid_at` da cobrança nas despesas de recebimento; mês de competência no legado MRR/CAC). RPC expõe `dueDate` por linha pendente e `nextPayment` (data mais próxima + total na data). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`, `20261130120200_partner_commission_payment_day.sql`.
 
 Seeds dev (não-permanentes):
 - `supabase/seed/dev_demo.sql` — 3 Clientes + 3 Operações + 3 Frentes + 2 Pessoas + 3 Alocações

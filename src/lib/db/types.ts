@@ -2284,6 +2284,7 @@ export type Database = {
       referral_partners: {
         Row: {
           archived_at: string | null
+          commission_payment_day: number | null
           created_at: string
           email: string | null
           id: string
@@ -2294,6 +2295,7 @@ export type Database = {
         }
         Insert: {
           archived_at?: string | null
+          commission_payment_day?: number | null
           created_at?: string
           email?: string | null
           id?: string
@@ -2304,6 +2306,7 @@ export type Database = {
         }
         Update: {
           archived_at?: string | null
+          commission_payment_day?: number | null
           created_at?: string
           email?: string | null
           id?: string
@@ -3240,6 +3243,10 @@ export type Database = {
       can_see_operation: { Args: { op_id: string }; Returns: boolean }
       current_referral_partner_id: { Args: Record<PropertyKey, never>; Returns: string }
       is_partner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      partner_commission_payment_due_date: {
+        Args: { p_payment_day: number; p_generating_month: string }
+        Returns: string
+      }
       partner_portal_snapshot: {
         Args: { p_months_back?: number }
         Returns: Json
