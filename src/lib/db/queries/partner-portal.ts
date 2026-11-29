@@ -52,20 +52,7 @@ function num(v: unknown): number {
   return 0;
 }
 
-export async function fetchPartnerPortalSnapshot(
-  monthsBack = 12,
-): Promise<PartnerPortalSnapshot | null> {
-  const supabase = await createServer();
-  const { data, error } = await supabase.rpc("partner_portal_snapshot", {
-    p_months_back: monthsBack,
-  });
-  if (error) {
-    throw new Error(`partner_portal_snapshot: ${error.message}`);
-  }
-  if (!data || typeof data !== "object") {
-    return null;
-  }
-  const raw = data as RpcPayload;
+function mapPartnerPortalPayload(raw: RpcPayload): PartnerPortalSnapshot {
   return {
     partner: raw.partner,
     totals: {
@@ -88,4 +75,38 @@ export async function fetchPartnerPortalSnapshot(
       })),
     })),
   };
+}
+
+export async function fetchPartnerPortalSnapshot(
+  monthsBack = 12,
+): Promise<PartnerPortalSnapshot | null> {
+  const supabase = await createServer();
+  const { data, error } = await supabase.rpc("partner_portal_snapshot", {
+    p_months_back: monthsBack,
+  });
+  if (error) {
+    throw new Error(`partner_portal_snapshot: ${error.message}`);
+  }
+  if (!data || typeof data !== "object") {
+    return null;
+  }
+  return mapPartnerPortalPayload(data as RpcPayload);
+}
+
+export async function fetchPartnerPortalSnapshotForAdmin(
+  partnerId: string,
+  monthsBack = 12,
+): Promise<PartnerPortalSnapshot | null> {
+  const supabase = await createServer();
+  const { data, error } = await supabase.rpc("partner_portal_snapshot_for_admin", {
+    p_partner_id: partnerId,
+    p_months_back: monthsBack,
+  });
+  if (error) {
+    throw new Error(`partner_portal_snapshot_for_admin: ${error.message}`);
+  }
+  if (!data || typeof data !== "object") {
+    return null;
+  }
+  return mapPartnerPortalPayload(data as RpcPayload);
 }

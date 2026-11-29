@@ -7,31 +7,41 @@ import { clientJourneyLabel, clientJourneyVariant } from "@/lib/utils/client-jou
 
 type Props = {
   snapshot: PartnerPortalSnapshot;
+  heading?: string;
+  subheading?: string;
 };
 
 function kindLabel(kind: string): string {
   switch (kind) {
+    case "recebimento_comissao":
+      return "Recebimento do cliente";
     case "recurso_mensal":
       return "Comissão mensal";
     case "indicacao_unica":
       return "Indicação (única)";
+    case "ajuste_manual":
+      return "Ajuste manual";
     default:
       return kind;
   }
 }
 
-export function PartnerPortalDashboard({ snapshot }: Props): React.JSX.Element {
+export function PartnerPortalDashboard({
+  snapshot,
+  heading,
+  subheading,
+}: Props): React.JSX.Element {
   const partnerName = snapshot.partner?.name ?? "Parceiro";
 
   return (
     <div className="space-y-5 pb-10">
       <header className="space-y-1">
         <p className="font-mono text-[10px] text-mute uppercase tracking-wide">
-          Portal do parceiro
+          {heading ?? "Portal do parceiro"}
         </p>
         <h1 className="font-display text-2xl text-ink font-semibold">{partnerName}</h1>
         <p className="text-sm text-mute">
-          Suas indicações e comissões — somente leitura.
+          {subheading ?? "Suas indicações e comissões — somente leitura."}
         </p>
       </header>
 

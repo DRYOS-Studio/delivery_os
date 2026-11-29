@@ -170,16 +170,21 @@ export function AdminPartnerDetailControls({
           </button>
         </form>
         <p className="text-xs text-mute">
-          Comissões recorrentes: marque <code className="font-mono">referral_partner_id</code>{" "}
-          no custo da operação (categoria Comissões). CAC de indicação: campo equivalente no CAC
-          do cliente.
+          Fonte principal: em <strong className="text-ink font-medium">Cobranças</strong> do
+          cliente, lance a despesa de comissão no recebimento e vincule o parceiro. Custos legados
+          (operação/CAC) só entram no portal se o cliente ainda não tiver comissão no recebimento.
         </p>
       </Card>
 
       <Card className="p-4 space-y-3">
         <h3 className="font-display text-base text-ink font-semibold">
-          Registrar pagamento
+          Ajuste manual de pagamento
         </h3>
+        <p className="text-xs text-mute">
+          Use para valores avulsos fora das cobranças. Não repita o que já foi marcado como pago na
+          despesa de comissão do recebimento — o portal ignora duplicata por cliente quando há
+          despesa de recebimento.
+        </p>
         <form onSubmit={onPayout} className="grid gap-3 sm:grid-cols-2">
           <select
             className="border border-line rounded px-3 py-2 text-sm"
