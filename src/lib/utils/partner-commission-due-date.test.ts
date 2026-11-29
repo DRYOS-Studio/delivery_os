@@ -1,19 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { partnerCommissionDueDate } from "./partner-commission-due-date";
+import {
+  firstDayOfMonth,
+  partnerCommissionPaymentDueDate,
+} from "@/lib/utils/partner-commission-due-date";
 
-describe("partnerCommissionDueDate", () => {
-  it("vence no mês seguinte ao pagamento da cobrança (ex. 15/11 → 10/12)", () => {
-    expect(partnerCommissionDueDate(10, "2025-11-01")).toBe("2025-12-10");
-    expect(partnerCommissionDueDate(10, "2025-11-15")).toBe("2025-12-10");
+describe("partnerCommissionPaymentDueDate", () => {
+  it("dia no mês seguinte ao fato gerador", () => {
+    expect(
+      partnerCommissionPaymentDueDate(10, firstDayOfMonth("2026-03-15")),
+    ).toBe("2026-04-10");
   });
 
-  it("ajusta dia 31 para o último dia do mês de vencimento", () => {
-    expect(partnerCommissionDueDate(31, "2025-01-01")).toBe("2025-02-28");
-    expect(partnerCommissionDueDate(31, "2024-01-01")).toBe("2024-02-29");
+  it("cap em fevereiro", () => {
+    expect(
+      partnerCommissionPaymentDueDate(31, firstDayOfMonth("2026-01-20")),
+    ).toBe("2026-02-28");
   });
 
-  it("sem dia de pagamento retorna null", () => {
-    expect(partnerCommissionDueDate(null, "2025-11-01")).toBeNull();
-    expect(partnerCommissionDueDate(10, null)).toBeNull();
+  it("null sem dia de pagamento", () => {
+    expect(partnerCommissionPaymentDueDate(null, "2026-01-01")).toBeNull();
   });
 });

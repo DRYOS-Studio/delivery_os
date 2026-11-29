@@ -60,7 +60,7 @@ export type ClientChargeRow = {
   updatedAt: string;
 };
 
-type RawCharge = {
+export type RawCharge = {
   id: string;
   client_id: string;
   client_contract_id: string | null;
@@ -83,7 +83,7 @@ type RawCharge = {
   updated_at: string;
 };
 
-function mapCharge(r: RawCharge, asOf?: string): ClientChargeRow {
+export function mapCharge(r: RawCharge, asOf?: string): ClientChargeRow {
   const amount = Number(r.amount);
   const discountKind = (r.discount_kind ?? "none") as ClientChargeDiscountKind;
   const discountInput =
@@ -135,7 +135,7 @@ function mapCharge(r: RawCharge, asOf?: string): ClientChargeRow {
   };
 }
 
-const CHARGE_SELECT =
+export const CHARGE_SELECT =
   "id, client_id, client_contract_id, operation_id, charge_type, competence, due_date, amount, discount_kind, discount_input, discount_amount, status, paid_at, paid_amount, payment_method, notes, external_provider, external_id, created_at, updated_at";
 
 export async function getClientCharge(

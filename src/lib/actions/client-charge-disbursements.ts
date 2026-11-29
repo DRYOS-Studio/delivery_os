@@ -13,6 +13,7 @@ import {
 function revalidate(clientId: string) {
   revalidatePath(`/clients/${clientId}/cobrancas`);
   revalidatePath(`/admin/parceiros`);
+  revalidatePath("/admin/financeiro");
 }
 
 export async function createClientChargeDisbursementAction(

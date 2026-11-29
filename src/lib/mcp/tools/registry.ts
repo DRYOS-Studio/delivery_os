@@ -1209,6 +1209,59 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_receivables",
+    access: "admin",
+    description:
+      "Lista global de cobranças (contas a receber) com totais do mês e atraso.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_payables",
+    access: "admin",
+    description:
+      "Contas a pagar: despesas de recebimento (comissão/outros) + company_payables.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "create_company_payable",
+    access: "admin",
+    idempotent: true,
+    description: "Lança conta a pagar interna Dryos (company_payables).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        description: { type: "string" },
+        category: {
+          type: "string",
+          description: "ferramentas|servicos|time|impostos|outros",
+        },
+        amount: { type: "number" },
+        due_date: { type: "string" },
+        notes: { type: "string" },
+        client_id: { type: "string" },
+        operation_id: { type: "string" },
+        recurrence_monthly: { type: "boolean" },
+      },
+      required: ["description", "category", "amount", "due_date"],
+    },
+  },
+  {
+    name: "mark_company_payable_paid",
+    access: "admin",
+    idempotent: true,
+    description: "Marca company_payable como paga.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        paid_at: { type: "string" },
+        paid_amount: { type: "number" },
+        payment_method: { type: "string" },
+      },
+      required: ["payable_id", "paid_at", "paid_amount"],
+    },
+  },
+  {
     name: "update_client_charge",
     access: "admin",
     description:

@@ -1,25 +1,22 @@
-/** Vencimento = dia do parceiro no mês seguinte ao mês do fato gerador (data civil, sem TZ). */
-export function partnerCommissionDueDate(
+/** Espelha `partner_commission_payment_due_date` no Postgres (mês seguinte ao fato gerador). */
+export function partnerCommissionPaymentDueDate(
   paymentDay: number | null | undefined,
+  /** Primeiro dia do mês do fato gerador (ex.: paid_at da cobrança truncado). */
   generatingMonth: string | null | undefined,
 ): string | null {
-  if (
-    paymentDay === null ||
-    paymentDay === undefined ||
-    generatingMonth === null ||
-    generatingMonth === undefined ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(generatingMonth)
-  ) {
-    return null;
-  }
+  if (paymentDay == null || !generatingMonth) return null;
   const parts = generatingMonth.slice(0, 10).split("-").map(Number);
-  const y = parts[0];
-  const m = parts[1];
-  if (y === undefined || m === undefined) return null;
-  const firstOfDue = new Date(Date.UTC(y, m, 1));
-  const lastOfDue = new Date(Date.UTC(y, m + 1, 0));
-  const lastDay = lastOfDue.getUTCDate();
+  const gy = parts[0];
+  const gm = parts[1];
+  if (!gy || !gm) return null;
+
+  const nextY = gm === 12 ? gy + 1 : gy;
+  const nextM = gm === 12 ? 1 : gm + 1;
+  const lastDay = new Date(Date.UTC(nextY, nextM, 0)).getUTCDate();
   const day = Math.min(paymentDay, lastDay);
-  const due = new Date(Date.UTC(firstOfDue.getUTCFullYear(), firstOfDue.getUTCMonth(), day));
-  return due.toISOString().slice(0, 10);
+  return `${nextY}-${String(nextM).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function firstDayOfMonth(isoDate: string): string {
+  return `${isoDate.slice(0, 7)}-01`;
 }

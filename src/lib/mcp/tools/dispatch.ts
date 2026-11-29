@@ -66,6 +66,12 @@ import {
   mcpUpdateClientCharge,
 } from "@/lib/mcp/tools/client-charges-tools";
 import {
+  mcpCreateCompanyPayable,
+  mcpListPayables,
+  mcpListReceivables,
+  mcpMarkCompanyPayablePaid,
+} from "@/lib/mcp/tools/finance-tools";
+import {
   mcpCreateDecision,
   mcpCreateMeeting,
   mcpCreatePerson,
@@ -411,6 +417,22 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "mark_client_charge_paid": {
       const r = await mcpMarkClientChargePaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_receivables": {
+      const r = await mcpListReceivables(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_payables": {
+      const r = await mcpListPayables(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_company_payable": {
+      const r = await mcpCreateCompanyPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "mark_company_payable_paid": {
+      const r = await mcpMarkCompanyPayablePaid(ctx, args);
       return flattenResult(r);
     }
     case "update_client_charge": {

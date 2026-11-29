@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-11-30 (dia de pagamento parceiro + vencimento mês seguinte)
+**Última análise**: 2026-11-30 (financeiro admin + company_payables)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -36,7 +36,8 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Comentários** | `task_comments`, `operation_comments` | 2 |
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
-| **Total atual** | | **47** |
+| **Financeiro Dryos** | `company_payables` | 1 |
+| **Total atual** | | **48** |
 
 ---
 
@@ -203,6 +204,26 @@ Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Cat
 | `amount` | numeric(14,2) | > 0 |
 | `referral_partner_id` | uuid → referral_partners | nullable; portal só se preenchido |
 | `paid_at` | date | pagamento ao parceiro |
+| `due_date` | date | vencimento editável (categoria `outros`) |
+
+---
+
+### `company_payables` — contas a pagar internas Dryos
+
+Lançamento manual de saídas de caixa (ferramentas, serviços, time, impostos). Opcional `client_id` / `operation_id` para rastreio. `voided_at` anula sem apagar. `recurrence_monthly` habilita duplicar próximo mês na UI. RLS admin-only. Migration: `20261130130000_company_payables.sql`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `description` | text | 1–500 chars |
+| `category` | enum | ferramentas \| servicos \| time \| impostos \| outros |
+| `amount` | numeric(14,2) | > 0 |
+| `due_date` | date | vencimento |
+| `paid_at` / `paid_amount` | date / numeric | par obrigatório quando pago |
+| `payment_method` | text | forma |
+| `notes` | text | observações |
+| `client_id` / `operation_id` | uuid | opcional |
+| `recurrence_monthly` | boolean | default false |
+| `voided_at` | timestamptz | soft void |
 
 ---
 
@@ -1138,6 +1159,7 @@ cross-tenant.
 | 20261129155900 | add_partner_role | repo — enum `user_role` + valor `partner` (transação separada, evita 55P04) |
 | 20261129160000 | referral_partners_portal | repo — portal `/parceiro`, RPC `partner_portal_snapshot` (requer `add_partner_role`) |
 | 20261130120000 | client_charge_disbursements | repo — despesas do recebimento; comissão → parceiro |
+| 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
 | 20261130120100 | partner_portal_charge_disbursements | repo — RPC snapshot prioriza recebimento; `source_charge_disbursement_id` anti-duplicação |
 | 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
 
