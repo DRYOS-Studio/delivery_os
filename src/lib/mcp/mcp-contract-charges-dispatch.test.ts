@@ -246,6 +246,7 @@ describe("MCP contratos e cobranças", () => {
       {
         id: CONTRACT_ID,
         clientId: CLIENT_ID,
+        operationId: null,
         status: "vigente",
         monthlyValue: 1000,
         implementationFee: 0,

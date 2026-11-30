@@ -10,6 +10,7 @@ const contractsFixture: ClientContractRow[] = [
   {
     id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     clientId: ACME_CLIENT_ID,
+    operationId: null,
     label: "Contrato Core 2026",
     monthlyValue: 3000,
     implementationFee: null,

@@ -17,6 +17,7 @@ export default function DevScreenshotCostFormPage(): React.JSX.Element {
         operationMrr={3000}
         operationTaxRatePct={6}
         initialCategory="comissoes"
+        partnerOptions={[{ id: "00000000-0000-4000-8000-000000000099", name: "Parceiro demo" }]}
       />
     </main>
   );

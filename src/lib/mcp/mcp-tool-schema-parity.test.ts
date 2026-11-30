@@ -46,12 +46,19 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
     expect(schema.properties?.first_billing_date).toBeDefined();
     expect(schema.properties?.notes).toBeDefined();
     expect(schema.properties?.idempotency_key).toBeDefined();
+    expect(schema.properties?.operation_id).toBeDefined();
   });
 
   it("update_client_contract exposes the same body fields plus contract_id", () => {
     const schema = toolSchema("update_client_contract");
     expect(schema.properties?.status?.enum).toEqual(["rascunho", "vigente", "encerrada"]);
     expect(schema.required).toEqual(["contract_id"]);
+    expect(schema.properties?.operation_id).toBeDefined();
+  });
+
+  it("update_client_charge aceita operation_id", () => {
+    const schema = toolSchema("update_client_charge");
+    expect(schema.properties?.operation_id).toBeDefined();
   });
 
   it("update_client_contract aceita patch parcial (metadata + end_date)", () => {

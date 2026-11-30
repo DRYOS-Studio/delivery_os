@@ -7,6 +7,7 @@ export type ClientContractStatus =
 export type ContractForChargeGeneration = {
   id: string;
   clientId: string;
+  operationId: string | null;
   status: ClientContractStatus;
   monthlyValue: number | null;
   implementationFee: number | null;

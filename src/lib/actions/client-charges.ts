@@ -101,6 +101,12 @@ export async function updateClientChargeAction(
     discount_input: formData.get("discount_input") ?? undefined,
     status:
       statusRaw === "prevista" || statusRaw === "emitida" ? statusRaw : undefined,
+    operation_id: (() => {
+      const raw = formData.get("operation_id");
+      if (raw === null) return undefined;
+      const s = String(raw).trim();
+      return s === "" ? null : s;
+    })(),
   });
   if (!parsed.success) {
     return err(parsed.error.issues[0]?.message ?? "Dados inválidos.");
@@ -116,6 +122,9 @@ export async function updateClientChargeAction(
     };
     if (parsed.data.status !== undefined) {
       updateInput.status = parsed.data.status;
+    }
+    if (parsed.data.operation_id !== undefined) {
+      updateInput.operationId = parsed.data.operation_id;
     }
     const row = await updateClientCharge(chargeId, updateInput);
     if (row.clientId !== clientId) return err("Cobrança não pertence a este cliente.");

@@ -72,6 +72,17 @@ import {
   mcpMarkCompanyPayablePaid,
 } from "@/lib/mcp/tools/finance-tools";
 import {
+  mcpCreateClientChargeDisbursement,
+  mcpListClientChargeDisbursements,
+  mcpMarkClientChargeDisbursementPaid,
+} from "@/lib/mcp/tools/charge-disbursement-tools";
+import {
+  mcpCreateReferralPartner,
+  mcpGetReferralPartner,
+  mcpListReferralPartners,
+  mcpUpdateReferralPartner,
+} from "@/lib/mcp/tools/referral-partner-tools";
+import {
   mcpCreateDecision,
   mcpCreateMeeting,
   mcpCreatePerson,
@@ -433,6 +444,34 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "mark_company_payable_paid": {
       const r = await mcpMarkCompanyPayablePaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_referral_partners": {
+      const r = await mcpListReferralPartners(ctx, args);
+      return flattenResult(r);
+    }
+    case "get_referral_partner": {
+      const r = await mcpGetReferralPartner(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_referral_partner": {
+      const r = await mcpCreateReferralPartner(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_referral_partner": {
+      const r = await mcpUpdateReferralPartner(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_client_charge_disbursements": {
+      const r = await mcpListClientChargeDisbursements(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_client_charge_disbursement": {
+      const r = await mcpCreateClientChargeDisbursement(ctx, args);
+      return flattenResult(r);
+    }
+    case "mark_client_charge_disbursement_paid": {
+      const r = await mcpMarkClientChargeDisbursementPaid(ctx, args);
       return flattenResult(r);
     }
     case "update_client_charge": {

@@ -1,4 +1,9 @@
 import { createServer } from "@/lib/db/client";
+import { assertOperationBelongsToClient } from "@/lib/db/client-contract-operation";
+import {
+  removeAutoCommissionDisbursementsForCharge,
+  syncCommissionDisbursementsForCharge,
+} from "@/lib/db/sync-commission-disbursements";
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -342,7 +347,7 @@ export async function getClientContractForCharges(
   const { data, error } = await db
     .from("client_contracts")
     .select(
-      "id, client_id, status, monthly_value, implementation_fee, implementation_fee_paid, first_billing_date, start_date, end_date, payment_day_of_month",
+      "id, client_id, operation_id, status, monthly_value, implementation_fee, implementation_fee_paid, first_billing_date, start_date, end_date, payment_day_of_month",
     )
     .eq("id", contractId)
     .maybeSingle();
@@ -351,6 +356,7 @@ export async function getClientContractForCharges(
   return {
     id: data.id,
     clientId: data.client_id,
+    operationId: data.operation_id,
     status: data.status,
     monthlyValue:
       data.monthly_value === null ? null : Number(data.monthly_value),
@@ -457,7 +463,9 @@ export async function generateClientChargesFromContract(
 ): Promise<GenerateChargesResult> {
   const contract = await getClientContractForCharges(contractId, supabase);
   if (!contract) throw new Error("Contrato não encontrado.");
-  const operationId = await pickOperationForClient(contract.clientId, supabase);
+  const operationId =
+    contract.operationId ??
+    (await pickOperationForClient(contract.clientId, supabase));
   const planned = buildPlannedChargesFromContract(
     contract,
     operationId,
@@ -549,6 +557,9 @@ export async function markClientChargePaid(
     .select(CHARGE_SELECT)
     .single();
   if (error) throw new Error(`markClientChargePaid.update: ${error.message}`);
+
+  await syncCommissionDisbursementsForCharge(chargeId, db);
+
   return mapCharge(data as RawCharge);
 }
 
@@ -559,6 +570,7 @@ export type UpdateClientChargeInput = {
   discountKind: ClientChargeDiscountKind;
   discountInput: number | null;
   status?: ChargeBillingStatus;
+  operationId?: string | null;
 };
 
 export async function updateClientCharge(
@@ -598,17 +610,26 @@ export async function updateClientCharge(
     input.status,
   );
 
+  if (input.operationId !== undefined && input.operationId !== null) {
+    await assertOperationBelongsToClient(db, input.operationId, mapped.clientId);
+  }
+
+  const patch: Database["public"]["Tables"]["client_charges"]["Update"] = {
+    amount: input.amount,
+    due_date: input.dueDate,
+    notes: input.notes,
+    discount_kind: input.discountKind,
+    discount_input: input.discountKind === "none" ? null : input.discountInput,
+    discount_amount: discountAmount,
+    status,
+  };
+  if (input.operationId !== undefined) {
+    patch.operation_id = input.operationId;
+  }
+
   const { data, error } = await db
     .from("client_charges")
-    .update({
-      amount: input.amount,
-      due_date: input.dueDate,
-      notes: input.notes,
-      discount_kind: input.discountKind,
-      discount_input: input.discountKind === "none" ? null : input.discountInput,
-      discount_amount: discountAmount,
-      status,
-    })
+    .update(patch)
     .eq("id", chargeId)
     .select(CHARGE_SELECT)
     .single();
@@ -704,5 +725,10 @@ export async function undoClientChargePayment(
     .select(CHARGE_SELECT)
     .single();
   if (error) throw new Error(`undoClientChargePayment.update: ${error.message}`);
+
+  if (fullUndo || targetPaid <= 0) {
+    await removeAutoCommissionDisbursementsForCharge(chargeId, db);
+  }
+
   return mapCharge(data as RawCharge);
 }

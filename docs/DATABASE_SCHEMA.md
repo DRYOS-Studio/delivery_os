@@ -146,6 +146,7 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 |---|---|---|
 | `id` | uuid PK | |
 | `client_id` | uuid NOT NULL → clients (CASCADE) | |
+| `operation_id` | uuid → operations | nullable; SET NULL; trigger exige mesmo `client_id` |
 | `label` | text NOT NULL | CHECK trim length ≥ 2 |
 | `monthly_value` | numeric(14,2) | nullable |
 | `implementation_fee` | numeric(14,2) | nullable; taxa de implantação única (≥0) |
@@ -194,7 +195,7 @@ Registro interno de caixa por cliente/contrato/operação. Sem gateway nesta fas
 
 ### `client_charge_disbursements` — despesas do recebimento (comissão ao parceiro)
 
-Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Categoria `comissao` aceita `referral_partner_id` opcional; `outros` não pode ter parceiro. `paid_at` null = parceiro a receber; preenchido = já pago (visível no portal). Fonte **canônica** de comissão no `/parceiro`; legado (custos operação/CAC) no RPC só quando o cliente não tem despesa de comissão no recebimento. `partner_commission_payouts` manual (`source_charge_disbursement_id IS NULL`) = ajustes avulsos. Admin ALL; parceiro SELECT só linhas com seu `referral_partner_id`. Migration: `20261130120000_client_charge_disbursements.sql`.
+Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Categoria `comissao` aceita `referral_partner_id` opcional; `outros` não pode ter parceiro. `operation_cost_id` (UNIQUE com `client_charge_id`) amarra auto-lançamento ao custo de comissão da operação. Migration: `20261130210000_ccd_operation_cost_id.sql`. `paid_at` null = parceiro a receber; preenchido = já pago (visível no portal). Fonte **canônica** de comissão no `/parceiro`; legado (custos operação/CAC) no RPC só quando o cliente não tem despesa de comissão no recebimento. `partner_commission_payouts` manual (`source_charge_disbursement_id IS NULL`) = ajustes avulsos. Admin ALL; parceiro SELECT só linhas com seu `referral_partner_id`. Migration: `20261130120000_client_charge_disbursements.sql`.
 
 | Coluna | Tipo | Notas |
 |---|---|---|
@@ -1164,10 +1165,12 @@ cross-tenant.
 | 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
 | 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
 | 20261130140000 | partner_portal_snapshot_reconcile | repo — reaplica RPC canônico pós-29180000; drop `_partner_portal_snapshot_impl` |
+| 20261130210000 | ccd_operation_cost_id | repo — idempotência comissão por `operation_cost_id` |
+| 20261130220000 | client_contracts_operation_id | repo — vínculo contrato → operação; cobranças e repoint |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 
-Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Coluna opcional `commission_payment_day` (1–31): vencimento da comissão = esse dia no **mês seguinte** ao fato gerador (mês do `paid_at` da cobrança nas despesas de recebimento; mês de competência no legado MRR/CAC). RPC expõe `dueDate` por linha pendente e `nextPayment` (data mais próxima + total na data). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Prévia admin: `partner_portal_snapshot_for_admin`. Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`, `20261130120200_partner_commission_payment_day.sql`, `20261130140000_partner_portal_snapshot_reconcile.sql` (se `20261129180000` foi aplicada isoladamente).
+Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Coluna opcional `commission_payment_day` (1–30 na UI/MCP; DB aceita até 31 em meses longos): vencimento da comissão = esse dia no **mês seguinte** ao fato gerador (mês do `paid_at` da cobrança nas despesas de recebimento; mês de competência no legado MRR/CAC). RPC expõe `dueDate` por linha pendente e `nextPayment` (data mais próxima + total na data). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Prévia admin: `partner_portal_snapshot_for_admin`. Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`, `20261130120200_partner_commission_payment_day.sql`, `20261130140000_partner_portal_snapshot_reconcile.sql` (se `20261129180000` foi aplicada isoladamente).
 
 Seeds dev (não-permanentes):
 - `supabase/seed/dev_demo.sql` — 3 Clientes + 3 Operações + 3 Frentes + 2 Pessoas + 3 Alocações

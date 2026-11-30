@@ -159,9 +159,9 @@ export function AdminPartnerDetailControls({
           <input
             type="number"
             min={1}
-            max={31}
+            max={30}
             className="border border-line rounded px-3 py-2 text-sm"
-            placeholder="Dia de pagamento (1–31)"
+            placeholder="Dia de pagamento (1–30)"
             value={editPaymentDay}
             onChange={(e) => setEditPaymentDay(e.target.value)}
           />

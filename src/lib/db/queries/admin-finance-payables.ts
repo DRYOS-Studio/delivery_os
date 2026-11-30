@@ -1,5 +1,10 @@
 import { createServer } from "@/lib/db/client";
-import { firstDayOfMonth } from "@/lib/utils/partner-commission-due-date";
+import { buildFinancePayableForecasts } from "@/lib/db/queries/admin-finance-payables-forecast";
+import type { OperationCostCategory } from "@/lib/utils/operation-cost-category";
+import {
+  firstDayOfMonth,
+  partnerCommissionDueDateOrFallback,
+} from "@/lib/utils/partner-commission-due-date";
 import {
   payableUiStatus,
   type PayableUiStatus,
@@ -33,12 +38,18 @@ export type AdminPayableRow = {
   clientChargeId: string | null;
   disbursementCategory: "comissao" | "outros" | null;
   companyPayable: CompanyPayableRow | null;
+  isForecast?: boolean;
 };
 
 export type AdminPayablesSummary = {
   asOfDate: string;
   monthStart: string;
   monthEnd: string;
+  /** Confirmadas (despesas lançadas) a pagar no mês */
+  toPayConfirmedThisMonth: number;
+  /** Projeções ainda não lançadas */
+  forecastThisMonth: number;
+  /** Legado: soma confirmado + previsto a pagar no mês */
   toPayThisMonth: number;
   paidThisMonth: number;
   overdueTotal: number;
@@ -116,28 +127,6 @@ export async function listAdminPayables(
   );
 
   const rows: AdminPayableRow[] = [];
-  const commissionDueCache = new Map<string, string | null>();
-
-  async function commissionDueDate(
-    paymentDay: number | null | undefined,
-    generatingMonth: string,
-  ): Promise<string | null> {
-    const key = `${paymentDay ?? "null"}|${generatingMonth}`;
-    if (commissionDueCache.has(key)) {
-      return commissionDueCache.get(key) ?? null;
-    }
-    const { data, error } = await supabase.rpc(
-      "partner_commission_payment_due_date",
-      {
-        p_payment_day: (paymentDay ?? null) as number | null,
-        p_generating_month: generatingMonth,
-      },
-    );
-    if (error) throw new Error(error.message);
-    const due = data as string | null;
-    commissionDueCache.set(key, due);
-    return due;
-  }
 
   for (const raw of (disbRes.data ?? []) as unknown as RawDisbursement[]) {
     const chargePaidAt = raw.client_charges?.paid_at ?? null;
@@ -145,12 +134,14 @@ export async function listAdminPayables(
 
     const generatingMonth = firstDayOfMonth(chargePaidAt);
     let dueDate: string;
-    if (raw.category === "comissao" && raw.referral_partner_id) {
+    if (raw.category === "comissao") {
       dueDate =
-        (await commissionDueDate(
+        raw.due_date ??
+        partnerCommissionDueDateOrFallback(
           raw.referral_partners?.commission_payment_day,
           generatingMonth,
-        )) ?? generatingMonth;
+        ) ??
+        chargePaidAt;
     } else {
       dueDate = raw.due_date ?? chargePaidAt;
     }
@@ -215,21 +206,120 @@ export async function listAdminPayables(
     });
   }
 
-  let toPayThisMonth = 0;
+  const refYm = asOf.slice(0, 7);
+
+  const [chargesRes, costsRes, finRes, partnersRes] = await Promise.all([
+    supabase
+      .from("client_charges")
+      .select(
+        "id, client_id, operation_id, paid_amount, paid_at, status, amount, discount_amount, competence",
+      )
+      .neq("status", "cancelada"),
+    supabase
+      .from("operation_costs")
+      .select(
+        "id, operation_id, category, label, amount, commission_percent, recurrence, started_at, ended_at, referral_partner_id",
+      )
+      .is("voided_at", null),
+    supabase
+      .from("operation_financials")
+      .select("operation_id, monthly_recurring_revenue, tax_rate_pct"),
+    supabase
+      .from("referral_partners")
+      .select("id, name, commission_payment_day")
+      .is("archived_at", null),
+  ]);
+
+  if (chargesRes.error) throw new Error(chargesRes.error.message);
+  if (costsRes.error) throw new Error(costsRes.error.message);
+  if (finRes.error) throw new Error(finRes.error.message);
+  if (partnersRes.error) throw new Error(partnersRes.error.message);
+
+  const partnerMap = new Map(
+    (partnersRes.data ?? []).map((p) => [
+      p.id as string,
+      {
+        name: p.name as string,
+        commission_payment_day: p.commission_payment_day as number | null,
+      },
+    ]),
+  );
+
+  const forecastRows = buildFinancePayableForecasts({
+    asOf,
+    monthStart: start,
+    monthEnd: end,
+    refYm,
+    clientMap,
+    opMap,
+    confirmedRows: rows,
+    charges: (chargesRes.data ?? []).map((c) => ({
+      id: c.id as string,
+      client_id: c.client_id as string,
+      operation_id: c.operation_id as string | null,
+      paid_amount:
+        c.paid_amount === null || c.paid_amount === undefined
+          ? null
+          : Number(c.paid_amount),
+      paid_at: c.paid_at as string | null,
+      status: c.status as string,
+      amount: Number(c.amount),
+      discount_amount: Number(c.discount_amount ?? 0),
+      competence: c.competence as string,
+    })),
+    operationCosts: (costsRes.data ?? []).map((c) => ({
+      id: c.id as string,
+      operation_id: c.operation_id as string,
+      category: c.category as OperationCostCategory,
+      label: c.label as string,
+      amount:
+        c.amount === null || c.amount === undefined ? null : Number(c.amount),
+      commission_percent:
+        c.commission_percent === null || c.commission_percent === undefined
+          ? null
+          : Number(c.commission_percent),
+      recurrence: c.recurrence as string,
+      started_at: c.started_at as string,
+      ended_at: c.ended_at as string | null,
+      referral_partner_id: c.referral_partner_id as string | null,
+    })),
+    financials: (finRes.data ?? []).map((f) => ({
+      operation_id: f.operation_id as string,
+      monthly_recurring_revenue:
+        f.monthly_recurring_revenue === null ||
+        f.monthly_recurring_revenue === undefined
+          ? null
+          : Number(f.monthly_recurring_revenue),
+      tax_rate_pct:
+        f.tax_rate_pct === null || f.tax_rate_pct === undefined
+          ? null
+          : Number(f.tax_rate_pct),
+    })),
+    partners: partnerMap,
+    companyPayables: companyRows,
+  });
+
+  rows.push(...forecastRows);
+
+  let toPayConfirmedThisMonth = 0;
+  let forecastThisMonth = 0;
   let paidThisMonth = 0;
   let overdueTotal = 0;
 
   for (const r of rows) {
     if (!r.paidAt && r.dueDate >= start && r.dueDate <= end) {
-      toPayThisMonth += r.amount;
+      if (r.isForecast) forecastThisMonth += r.amount;
+      else toPayConfirmedThisMonth += r.amount;
     }
     if (r.paidAt && r.paidAt >= start && r.paidAt <= end && (r.paidAmount ?? 0) > 0) {
       paidThisMonth += r.paidAmount ?? r.amount;
     }
-    if (!r.paidAt && r.dueDate < asOf) {
+    if (!r.paidAt && !r.isForecast && r.dueDate < asOf) {
       overdueTotal += r.amount;
     }
   }
+
+  const toPayThisMonth = toPayConfirmedThisMonth + forecastThisMonth;
 
   rows.sort((a, b) => {
     const aLate = !a.paidAt && a.dueDate < asOf ? 0 : 1;
@@ -244,6 +334,8 @@ export async function listAdminPayables(
       asOfDate: asOf,
       monthStart: start,
       monthEnd: end,
+      toPayConfirmedThisMonth,
+      forecastThisMonth,
       toPayThisMonth,
       paidThisMonth,
       overdueTotal,

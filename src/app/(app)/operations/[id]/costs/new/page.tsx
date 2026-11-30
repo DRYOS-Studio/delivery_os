@@ -3,6 +3,7 @@ import { CostForm } from "@/components/domain/CostForm";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { requireAdmin } from "@/lib/auth/server";
 import { getOperation } from "@/lib/db/queries/operations";
+import { listReferralPartners } from "@/lib/db/queries/referral-partners";
 
 export default async function Page({
   params,
@@ -11,7 +12,10 @@ export default async function Page({
 }) {
   const profile = await requireAdmin(`/operations/${(await params).id}`);
   const { id } = await params;
-  const op = await getOperation(id);
+  const [op, partners] = await Promise.all([
+    getOperation(id),
+    listReferralPartners(),
+  ]);
   if (!op) notFound();
 
   return (
@@ -26,6 +30,7 @@ export default async function Page({
         isAdmin={profile.role === "admin"}
         operationMrr={op.monthlyRecurringRevenue}
         operationTaxRatePct={op.taxRatePct}
+        partnerOptions={partners.map((p) => ({ id: p.id, name: p.name }))}
       />
     </>
   );

@@ -1,6 +1,6 @@
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 
-export type PayableUiStatus = "a_pagar" | "atrasada" | "paga";
+export type PayableUiStatus = "prevista" | "a_pagar" | "atrasada" | "paga";
 
 export function payableUiStatus(
   dueDate: string,
@@ -14,6 +14,8 @@ export function payableUiStatus(
 
 export function payableStatusLabel(s: PayableUiStatus): string {
   switch (s) {
+    case "prevista":
+      return "Prevista";
     case "a_pagar":
       return "A pagar";
     case "atrasada":

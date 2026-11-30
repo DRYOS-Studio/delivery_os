@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction, requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
+import {
+  assertOperationBelongsToClient,
+  repointUnpaidChargesForContract,
+} from "@/lib/db/client-contract-operation";
 import { sanitizeFilename } from "@/lib/utils/file";
 import { clientContractFormSchema } from "@/lib/validators/client-contract";
 
@@ -30,6 +34,9 @@ function parseContractForm(formData: FormData) {
     ).trim(),
     status: ((formData.get("status") as string | null) ?? "rascunho").trim(),
     notes: ((formData.get("notes") as string | null) ?? "").trim(),
+    operation_id: (
+      (formData.get("operation_id") as string | null) ?? ""
+    ).trim(),
   };
 }
 
@@ -68,6 +75,17 @@ export async function createClientContractAction(
 
   const supabase = await createServer();
 
+  if (d.operation_id) {
+    try {
+      await assertOperationBelongsToClient(supabase, d.operation_id, clientId);
+    } catch (e) {
+      return err(
+        e instanceof Error ? e.message : "Operação inválida.",
+        "validation_failed",
+      );
+    }
+  }
+
   const { error: upErr } = await supabase.storage
     .from(BUCKET)
     .upload(storagePath, file, { contentType: mime, upsert: false });
@@ -89,6 +107,7 @@ export async function createClientContractAction(
       payment_day_of_month: d.payment_day_of_month,
       status: d.status,
       notes: d.notes ?? null,
+      operation_id: d.operation_id ?? null,
       storage_path: storagePath,
       filename: file.name,
       mime_type: mime,
@@ -131,12 +150,23 @@ export async function updateClientContractAction(
   const supabase = await createServer();
   const { data: existing, error: fetchErr } = await supabase
     .from("client_contracts")
-    .select("id, client_id, storage_path, filename")
+    .select("id, client_id, operation_id, storage_path, filename")
     .eq("id", contractId)
     .maybeSingle();
   if (fetchErr) return dbErr(fetchErr, "updateClientContractAction.fetch");
   if (!existing || existing.client_id !== clientId) {
     return err("Contrato não encontrado.", "not_found");
+  }
+
+  if (d.operation_id) {
+    try {
+      await assertOperationBelongsToClient(supabase, d.operation_id, clientId);
+    } catch (e) {
+      return err(
+        e instanceof Error ? e.message : "Operação inválida.",
+        "validation_failed",
+      );
+    }
   }
 
   const basePatch = {
@@ -152,6 +182,7 @@ export async function updateClientContractAction(
     payment_day_of_month: d.payment_day_of_month,
     status: d.status,
     notes: d.notes ?? null,
+    operation_id: d.operation_id,
   };
 
   const file = formData.get("file");
@@ -184,6 +215,7 @@ export async function updateClientContractAction(
     if (oldPath) {
       await supabase.storage.from(BUCKET).remove([oldPath]).catch(() => undefined);
     }
+    await maybeRepointCharges(supabase, contractId, existing.operation_id, d.operation_id);
     revalidateClientContractPaths(clientId);
     return ok({ id: contractId });
   }
@@ -194,8 +226,21 @@ export async function updateClientContractAction(
     .eq("id", contractId);
   if (updErr) return dbErr(updErr, "updateClientContractAction.db");
 
+  await maybeRepointCharges(supabase, contractId, existing.operation_id, d.operation_id);
   revalidateClientContractPaths(clientId);
   return ok({ id: contractId });
+}
+
+async function maybeRepointCharges(
+  supabase: Awaited<ReturnType<typeof createServer>>,
+  contractId: string,
+  previousOpId: string | null,
+  nextOpId: string | null | undefined,
+) {
+  if (nextOpId === undefined) return;
+  const normalized = nextOpId ?? null;
+  if (normalized === previousOpId) return;
+  await repointUnpaidChargesForContract(supabase, contractId, normalized);
 }
 
 export async function deleteClientContractAction(

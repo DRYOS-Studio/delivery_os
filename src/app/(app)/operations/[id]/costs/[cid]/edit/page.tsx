@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { requireAdmin } from "@/lib/auth/server";
 import { getOperationCost } from "@/lib/db/queries/operation-costs";
 import { getOperation } from "@/lib/db/queries/operations";
+import { listReferralPartners } from "@/lib/db/queries/referral-partners";
 
 export default async function Page({
   params,
@@ -12,9 +13,10 @@ export default async function Page({
 }) {
   const { id, cid } = await params;
   const profile = await requireAdmin(`/operations/${id}`);
-  const [op, cost] = await Promise.all([
+  const [op, cost, partners] = await Promise.all([
     getOperation(id),
     getOperationCost(cid),
+    listReferralPartners(),
   ]);
   if (!op || !cost || cost.operationId !== id) notFound();
 
@@ -31,6 +33,7 @@ export default async function Page({
         isAdmin={profile.role === "admin"}
         operationMrr={op.monthlyRecurringRevenue}
         operationTaxRatePct={op.taxRatePct}
+        partnerOptions={partners.map((p) => ({ id: p.id, name: p.name }))}
       />
     </>
   );

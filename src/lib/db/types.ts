@@ -631,6 +631,7 @@ export type Database = {
           mime_type: string | null
           monthly_value: number | null
           notes: string | null
+          operation_id: string | null
           payment_day_of_month: number | null
           reajuste_notes: string | null
           size_bytes: number
@@ -654,6 +655,7 @@ export type Database = {
           mime_type?: string | null
           monthly_value?: number | null
           notes?: string | null
+          operation_id?: string | null
           payment_day_of_month?: number | null
           reajuste_notes?: string | null
           size_bytes?: number
@@ -677,6 +679,7 @@ export type Database = {
           mime_type?: string
           monthly_value?: number | null
           notes?: string | null
+          operation_id?: string | null
           payment_day_of_month?: number | null
           reajuste_notes?: string | null
           size_bytes?: number
@@ -699,6 +702,13 @@ export type Database = {
             columns: ["uploaded_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_client_contracts_operation"
+            columns: ["operation_id"]
+            isOneToOne: false
+            referencedRelation: "operations"
             referencedColumns: ["id"]
           },
         ]
@@ -804,6 +814,7 @@ export type Database = {
           description: string | null
           due_date: string | null
           id: string
+          operation_cost_id: string | null
           paid_at: string | null
           referral_partner_id: string | null
           updated_at: string
@@ -817,6 +828,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          operation_cost_id?: string | null
           paid_at?: string | null
           referral_partner_id?: string | null
           updated_at?: string
@@ -830,6 +842,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          operation_cost_id?: string | null
           paid_at?: string | null
           referral_partner_id?: string | null
           updated_at?: string
@@ -1837,6 +1850,13 @@ export type Database = {
             columns: ["operation_id"]
             isOneToOne: false
             referencedRelation: "operations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_operation_costs_referral_partner"
+            columns: ["referral_partner_id"]
+            isOneToOne: false
+            referencedRelation: "referral_partners"
             referencedColumns: ["id"]
           },
         ]

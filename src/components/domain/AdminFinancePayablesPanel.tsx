@@ -75,7 +75,8 @@ export function AdminFinancePayablesPanel({
       }
       if (clientId && r.clientId !== clientId) return false;
       if (status && r.uiStatus !== status) return false;
-      if (origin && r.origin !== origin) return false;
+      if (origin === "forecast" && !r.isForecast) return false;
+      if (origin && origin !== "forecast" && r.origin !== origin) return false;
       if (partnerId && r.referralPartnerId !== partnerId) return false;
       return true;
     });
@@ -189,6 +190,7 @@ export function AdminFinancePayablesPanel({
         </FilterSelect>
         <FilterSelect label="Status" value={status} onChange={setStatus}>
           <option value="">Todos</option>
+          <option value="prevista">Prevista</option>
           <option value="a_pagar">A pagar</option>
           <option value="atrasada">Atrasada</option>
           <option value="paga">Paga</option>
@@ -197,6 +199,7 @@ export function AdminFinancePayablesPanel({
           <option value="">Todas</option>
           <option value="disbursement">Recebimento</option>
           <option value="company">Dryos</option>
+          <option value="forecast">Projeção</option>
         </FilterSelect>
         <FilterSelect label="Parceiro" value={partnerId} onChange={setPartnerId}>
           <option value="">Todos</option>
@@ -423,7 +426,10 @@ export function AdminFinancePayablesPanel({
                           </button>
                         </form>
                       )}
-                    {r.origin === "disbursement" && !r.paidAt && r.clientId && (
+                    {!r.isForecast &&
+                      r.origin === "disbursement" &&
+                      !r.paidAt &&
+                      r.clientId && (
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
@@ -517,7 +523,13 @@ function StatusPill({
   overdue: boolean;
 }): React.JSX.Element {
   const variant =
-    status === "paga" ? "sage" : overdue ? "critical" : "warning";
+    status === "paga"
+      ? "sage"
+      : status === "prevista"
+        ? "neutral"
+        : overdue
+          ? "critical"
+          : "warning";
   return <Pill variant={variant}>{payableStatusLabel(status)}</Pill>;
 }
 
@@ -527,11 +539,16 @@ function SummaryStrip({
   summary: AdminPayablesSummary;
 }): React.JSX.Element {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       <Metric
-        label="A pagar no mês"
-        value={summary.toPayThisMonth}
+        label="Confirmado a pagar"
+        value={summary.toPayConfirmedThisMonth}
         hint={`Vencimento ${formatDateBR(summary.monthStart)} – ${formatDateBR(summary.monthEnd)}`}
+      />
+      <Metric
+        label="Previsto no mês"
+        value={summary.forecastThisMonth}
+        hint="Custos, imposto e comissões ainda não lançados"
       />
       <Metric
         label="Pago no mês"
@@ -539,7 +556,7 @@ function SummaryStrip({
         hint="Por data de pagamento"
       />
       <Metric
-        label="Em atraso"
+        label="Em atraso (confirmado)"
         value={summary.overdueTotal}
         critical={summary.overdueTotal > 0}
       />
