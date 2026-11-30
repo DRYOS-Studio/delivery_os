@@ -185,6 +185,9 @@ export async function mcpUpdateClientCharge(
     if (parsed.data.status !== undefined) {
       updateInput.status = parsed.data.status;
     }
+    if (parsed.data.operation_id !== undefined) {
+      updateInput.operationId = parsed.data.operation_id;
+    }
     const row = await updateClientCharge(
       parsed.data.charge_id,
       updateInput,

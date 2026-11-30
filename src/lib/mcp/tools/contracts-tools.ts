@@ -5,6 +5,10 @@ import {
   updateClientContractMcpSchema,
   type ClientContractMcpBody,
 } from "@/lib/mcp/tool-args/contracts";
+import {
+  assertOperationBelongsToClient,
+  repointUnpaidChargesForContract,
+} from "@/lib/db/client-contract-operation";
 import { sanitizeFilename } from "@/lib/utils/file";
 import {
   mcpRequireAdmin,
@@ -18,7 +22,7 @@ const BUCKET = "contracts";
 export const MCP_CONTRACT_MAX_BYTES = 5 * 1024 * 1024;
 
 const CONTRACT_SELECT =
-  "id, client_id, label, monthly_value, implementation_fee, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
+  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
 
 const uploadArgs = createClientContractMcpSchema.extend({
   filename: z.string().trim().min(1).max(255),
@@ -96,12 +100,20 @@ export async function mcpUpdateClientContract(
     const id = parsed.data.contract_id;
     const { data: existing, error: fetchErr } = await ctx.supabase
       .from("client_contracts")
-      .select("id")
+      .select("id, client_id, operation_id")
       .eq("id", id)
       .maybeSingle();
     if (fetchErr) return { ok: false, message: fetchErr.message };
     if (!existing) {
       return { ok: false, message: "Contrato não encontrado.", notFound: true };
+    }
+
+    if (parsed.data.operation_id) {
+      await assertOperationBelongsToClient(
+        ctx.supabase,
+        parsed.data.operation_id,
+        existing.client_id,
+      );
     }
 
     const patch = clientContractFieldsToDbPatch(parsed.data);
@@ -110,6 +122,18 @@ export async function mcpUpdateClientContract(
       .update(patch)
       .eq("id", id);
     if (error) return { ok: false, message: error.message };
+
+    if (
+      parsed.data.operation_id !== undefined &&
+      parsed.data.operation_id !== existing.operation_id
+    ) {
+      await repointUnpaidChargesForContract(
+        ctx.supabase,
+        id,
+        parsed.data.operation_id,
+      );
+    }
+
     return { ok: true, data: { id } };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Falha ao atualizar contrato.";
@@ -148,17 +172,21 @@ export async function mcpUploadClientContract(
     });
   if (upErr) return { ok: false, message: upErr.message };
 
-  const row = clientContractMcpToRow(
-    clientId,
-    contractBodyFromCreateArgs(parsed.data),
-    ctx.callerUserId,
-    {
-      storage_path: storagePath,
-      filename: parsed.data.filename,
-      mime_type: parsed.data.mime_type,
-      size_bytes: buf.length,
-    },
-  );
+  const body = contractBodyFromCreateArgs(parsed.data);
+  if (body.operation_id) {
+    await assertOperationBelongsToClient(
+      ctx.supabase,
+      body.operation_id,
+      clientId,
+    );
+  }
+
+  const row = clientContractMcpToRow(clientId, body, ctx.callerUserId, {
+    storage_path: storagePath,
+    filename: parsed.data.filename,
+    mime_type: parsed.data.mime_type,
+    size_bytes: buf.length,
+  });
 
   const { data, error } = await ctx.supabase
     .from("client_contracts")
@@ -207,17 +235,20 @@ export async function mcpFinalizeClientContractUpload(
   if (!p.storage_path.startsWith(`${p.client_id}/`)) {
     return { ok: false, message: "storage_path deve começar com client_id/." };
   }
-  const row = clientContractMcpToRow(
-    p.client_id,
-    contractBodyFromCreateArgs(p),
-    ctx.callerUserId,
-    {
-      storage_path: p.storage_path,
-      filename: p.filename,
-      mime_type: p.mime_type,
-      size_bytes: p.size_bytes,
-    },
-  );
+  const body = contractBodyFromCreateArgs(p);
+  if (body.operation_id) {
+    await assertOperationBelongsToClient(
+      ctx.supabase,
+      body.operation_id,
+      p.client_id,
+    );
+  }
+  const row = clientContractMcpToRow(p.client_id, body, ctx.callerUserId, {
+    storage_path: p.storage_path,
+    filename: p.filename,
+    mime_type: p.mime_type,
+    size_bytes: p.size_bytes,
+  });
   const { data, error } = await ctx.supabase
     .from("client_contracts")
     .insert(row)
@@ -240,6 +271,13 @@ export async function mcpCreateClientContract(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
   const d = parsed.data;
+  if (d.operation_id) {
+    await assertOperationBelongsToClient(
+      ctx.supabase,
+      d.operation_id,
+      d.client_id,
+    );
+  }
   const insertRow = clientContractMcpToRow(d.client_id, d, ctx.callerUserId);
   const { data, error } = await ctx.supabase
     .from("client_contracts")

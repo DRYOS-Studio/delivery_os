@@ -146,6 +146,7 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 |---|---|---|
 | `id` | uuid PK | |
 | `client_id` | uuid NOT NULL → clients (CASCADE) | |
+| `operation_id` | uuid → operations | nullable; SET NULL; trigger exige mesmo `client_id` |
 | `label` | text NOT NULL | CHECK trim length ≥ 2 |
 | `monthly_value` | numeric(14,2) | nullable |
 | `implementation_fee` | numeric(14,2) | nullable; taxa de implantação única (≥0) |
@@ -1164,6 +1165,8 @@ cross-tenant.
 | 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
 | 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
 | 20261130140000 | partner_portal_snapshot_reconcile | repo — reaplica RPC canônico pós-29180000; drop `_partner_portal_snapshot_impl` |
+| 20261130210000 | ccd_operation_cost_id | repo — idempotência comissão por `operation_cost_id` |
+| 20261130220000 | client_contracts_operation_id | repo — vínculo contrato → operação; cobranças e repoint |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 

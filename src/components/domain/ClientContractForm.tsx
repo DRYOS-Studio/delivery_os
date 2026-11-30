@@ -13,15 +13,19 @@ import { Button } from "@/components/ui/Button";
 const inputCn =
   "w-full rounded border border-line bg-cream-paper px-3 py-2 text-sm";
 
+type OperationOption = { id: string; name: string };
+
 type Props =
   | {
       mode: "create";
       clientId: string;
+      operationOptions: OperationOption[];
     }
   | {
       mode: "edit";
       clientId: string;
       contract: ClientContractDetail;
+      operationOptions: OperationOption[];
     };
 
 export function ClientContractForm(props: Props): React.JSX.Element {
@@ -67,12 +71,27 @@ export function ClientContractForm(props: Props): React.JSX.Element {
       )}
       {isEdit && (
         <p className="text-sm text-mute">
-          Alterar o contrato <strong>não</strong> recalcula cobranças já geradas.
-          Use &quot;Gerar previstas&quot; na aba Cobranças para incluir meses
-          faltantes.
+          Alterar a operação reaponta cobranças <strong>ainda não pagas</strong>{" "}
+          deste contrato. Meses novos: use &quot;Gerar previstas&quot; em Cobranças.
         </p>
       )}
       <form ref={formRef} action={onSubmit} className="grid gap-3">
+        <Field label="Operação" htmlFor="operation_id">
+          <select
+            id="operation_id"
+            name="operation_id"
+            defaultValue={c?.operationId ?? ""}
+            className={inputCn}
+            disabled={busy}
+          >
+            <option value="">Automática (operação ativa mais antiga)</option>
+            {props.operationOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Nome / referência" htmlFor="label" required>
           <input
             id="label"

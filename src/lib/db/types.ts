@@ -631,6 +631,7 @@ export type Database = {
           mime_type: string | null
           monthly_value: number | null
           notes: string | null
+          operation_id: string | null
           payment_day_of_month: number | null
           reajuste_notes: string | null
           size_bytes: number
@@ -654,6 +655,7 @@ export type Database = {
           mime_type?: string | null
           monthly_value?: number | null
           notes?: string | null
+          operation_id?: string | null
           payment_day_of_month?: number | null
           reajuste_notes?: string | null
           size_bytes?: number
@@ -677,6 +679,7 @@ export type Database = {
           mime_type?: string
           monthly_value?: number | null
           notes?: string | null
+          operation_id?: string | null
           payment_day_of_month?: number | null
           reajuste_notes?: string | null
           size_bytes?: number
@@ -699,6 +702,13 @@ export type Database = {
             columns: ["uploaded_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_client_contracts_operation"
+            columns: ["operation_id"]
+            isOneToOne: false
+            referencedRelation: "operations"
             referencedColumns: ["id"]
           },
         ]
