@@ -8,8 +8,10 @@ import {
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
+import { disbursementOperationCostLinkError } from "@/lib/db/validate-disbursement-operation-cost";
 import {
   markChargeDisbursementPaidSchema,
+  updateClientChargeDisbursementSchema,
   upsertClientChargeDisbursementSchema,
 } from "@/lib/validators/client-charge-disbursement";
 import { z } from "zod";
@@ -171,6 +173,86 @@ export async function mcpCreateClientChargeDisbursement(
 }
 
 const markPaidSchema = markChargeDisbursementPaidSchema;
+
+const updateDisbursementSchema = updateClientChargeDisbursementSchema;
+
+export async function mcpUpdateClientChargeDisbursement(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<McpToolResult<{ id: string }>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const normalized = {
+    ...args,
+    amount:
+      typeof args.amount === "number" ? String(args.amount) : args.amount,
+  };
+  const parsed = updateDisbursementSchema.safeParse(normalized);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos.",
+    };
+  }
+  const supabase = ctx.supabase ?? (await createServer());
+  const { disbursement_id: id, operation_cost_id, due_date, amount } = parsed.data;
+
+  const { data: disb, error: readErr } = await supabase
+    .from("client_charge_disbursements")
+    .select(
+      "id, paid_at, referral_partner_id, client_charges(operation_id)",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (readErr) return { ok: false, message: readErr.message };
+  if (!disb) {
+    return { ok: false, message: "Despesa não encontrada.", notFound: true };
+  }
+  if (disb.paid_at) {
+    return { ok: false, message: "Despesa já paga — não pode alterar." };
+  }
+
+  const chargeEmbed = disb.client_charges as { operation_id: string | null } | null;
+  const chargeOperationId = chargeEmbed?.operation_id ?? null;
+
+  const patch: {
+    operation_cost_id?: string | null;
+    due_date?: string;
+    amount?: number;
+  } = {};
+
+  if (operation_cost_id !== undefined) {
+    if (operation_cost_id === null) {
+      patch.operation_cost_id = null;
+    } else {
+      const { data: cost, error: costErr } = await supabase
+        .from("operation_costs")
+        .select("id, operation_id, category, referral_partner_id")
+        .eq("id", operation_cost_id)
+        .maybeSingle();
+      if (costErr) return { ok: false, message: costErr.message };
+      if (!cost) return { ok: false, message: "Custo não encontrado." };
+      const linkErr = disbursementOperationCostLinkError({
+        chargeOperationId,
+        disbursementPartnerId: disb.referral_partner_id,
+        costOperationId: cost.operation_id,
+        costPartnerId: cost.referral_partner_id,
+        costCategory: cost.category,
+      });
+      if (linkErr) return { ok: false, message: linkErr };
+      patch.operation_cost_id = operation_cost_id;
+    }
+  }
+  if (due_date !== undefined) patch.due_date = due_date;
+  if (amount !== undefined) patch.amount = amount;
+
+  const { error } = await supabase
+    .from("client_charge_disbursements")
+    .update(patch)
+    .eq("id", id);
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, data: { id } };
+}
 
 export async function mcpMarkClientChargeDisbursementPaid(
   ctx: McpHandlerContext,

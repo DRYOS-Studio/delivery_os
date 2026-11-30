@@ -1,5 +1,8 @@
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+type Db = SupabaseClient<Database>;
 
 export type CompanyPayableCategory =
   Database["public"]["Enums"]["company_payable_category"];
@@ -66,8 +69,10 @@ function mapRow(r: Raw): CompanyPayableRow {
   };
 }
 
-export async function listCompanyPayables(): Promise<CompanyPayableRow[]> {
-  const supabase = await createServer();
+export async function listCompanyPayables(
+  client?: Db,
+): Promise<CompanyPayableRow[]> {
+  const supabase = client ?? (await createServer());
   const { data, error } = await supabase
     .from("company_payables")
     .select(SELECT)

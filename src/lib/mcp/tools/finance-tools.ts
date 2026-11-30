@@ -77,7 +77,8 @@ export async function mcpListReceivables(
   const denied = await mcpRequireAdmin(ctx);
   if (denied) return denied;
   try {
-    const { rows, summary } = await listAdminReceivables();
+    const supabase = ctx.supabase ?? (await createServer());
+    const { rows, summary } = await listAdminReceivables(supabase);
     return {
       ok: true,
       data: {
@@ -100,7 +101,8 @@ export async function mcpListPayables(
   const denied = await mcpRequireAdmin(ctx);
   if (denied) return denied;
   try {
-    const { rows, summary } = await listAdminPayables();
+    const supabase = ctx.supabase ?? (await createServer());
+    const { rows, summary } = await listAdminPayables(supabase);
     return {
       ok: true,
       data: {
@@ -149,7 +151,7 @@ export async function mcpCreateCompanyPayable(
     )
     .single();
   if (error) return { ok: false, message: error.message };
-  const list = await listCompanyPayables();
+  const list = await listCompanyPayables(supabase);
   const row = list.find((p) => p.id === data.id);
   return {
     ok: true,

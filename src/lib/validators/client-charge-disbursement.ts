@@ -29,3 +29,32 @@ export const markChargeDisbursementPaidSchema = z.object({
 export const deleteChargeDisbursementSchema = z.object({
   disbursement_id: z.string().uuid(),
 });
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a data no formato AAAA-MM-DD.");
+
+const optionalCostId = z.preprocess(
+  (v) => (v === null || v === undefined || v === "" ? null : String(v).trim()),
+  z.union([z.string().uuid("Custo inválido."), z.null()]),
+);
+
+export const updateClientChargeDisbursementSchema = z
+  .object({
+    disbursement_id: z.string().uuid(),
+    operation_cost_id: optionalCostId.optional(),
+    due_date: isoDate.optional(),
+    amount: money.optional(),
+  })
+  .superRefine((val, ctx) => {
+  if (
+    val.operation_cost_id === undefined &&
+    val.due_date === undefined &&
+    val.amount === undefined
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Informe ao menos um campo para atualizar.",
+    });
+  }
+});
