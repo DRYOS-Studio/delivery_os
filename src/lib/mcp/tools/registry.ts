@@ -1262,6 +1262,31 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "update_company_payable",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Edita company_payable não paga: due_date, amount, description, category, notes, recurrence_monthly, client_id/operation_id (mesmo cliente).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        description: { type: "string" },
+        category: {
+          type: "string",
+          description: "ferramentas|servicos|time|impostos|outros",
+        },
+        amount: { type: "number" },
+        due_date: { type: "string" },
+        notes: { type: ["string", "null"] },
+        client_id: { type: ["string", "null"] },
+        operation_id: { type: ["string", "null"] },
+        recurrence_monthly: { type: "boolean" },
+      },
+      required: ["payable_id"],
+    },
+  },
+  {
     name: "list_referral_partners",
     access: "admin",
     description:

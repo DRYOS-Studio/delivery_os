@@ -61,6 +61,14 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
     expect(schema.properties?.operation_id).toBeDefined();
   });
 
+  it("update_company_payable expõe patch parcial", () => {
+    const schema = toolSchema("update_company_payable");
+    expect(schema.properties?.payable_id).toBeDefined();
+    expect(schema.properties?.due_date).toBeDefined();
+    expect(schema.properties?.operation_id).toBeDefined();
+    expect(schema.required).toEqual(["payable_id"]);
+  });
+
   it("update_client_charge_disbursement expõe campos de ajuste", () => {
     const schema = toolSchema("update_client_charge_disbursement");
     expect(schema.properties?.operation_cost_id).toBeDefined();
