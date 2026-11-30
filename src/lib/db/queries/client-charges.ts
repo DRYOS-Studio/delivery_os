@@ -1,4 +1,8 @@
 import { createServer } from "@/lib/db/client";
+import {
+  removeAutoCommissionDisbursementsForCharge,
+  syncCommissionDisbursementsForCharge,
+} from "@/lib/db/sync-commission-disbursements";
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -549,6 +553,9 @@ export async function markClientChargePaid(
     .select(CHARGE_SELECT)
     .single();
   if (error) throw new Error(`markClientChargePaid.update: ${error.message}`);
+
+  await syncCommissionDisbursementsForCharge(chargeId, db);
+
   return mapCharge(data as RawCharge);
 }
 
@@ -704,5 +711,10 @@ export async function undoClientChargePayment(
     .select(CHARGE_SELECT)
     .single();
   if (error) throw new Error(`undoClientChargePayment.update: ${error.message}`);
+
+  if (fullUndo || targetPaid <= 0) {
+    await removeAutoCommissionDisbursementsForCharge(chargeId, db);
+  }
+
   return mapCharge(data as RawCharge);
 }

@@ -406,7 +406,7 @@ export async function mcpListOperationCosts(
   const { data, error } = await ctx.supabase
     .from("operation_costs")
     .select(
-      "id, operation_id, label, amount, category, recurrence, started_at, ended_at, notes",
+      "id, operation_id, label, amount, category, recurrence, started_at, ended_at, notes, commission_percent, referral_partner_id, referral_partners(name)",
     )
     .eq("operation_id", opId)
     .is("voided_at", null)
@@ -542,6 +542,8 @@ export async function mcpCreateOperationCost(
     started_at: c.started_at,
     ended_at: c.ended_at ?? null,
     notes: c.notes ?? null,
+    referral_partner_id:
+      c.category === "comissoes" ? (c.referral_partner_id ?? null) : null,
   };
   if (isPercentCommission) {
     insertRow.commission_percent = c.commission_percent ?? null;
@@ -584,6 +586,9 @@ export async function mcpUpdateOperationCost(
   if (parsed.data.recurrence !== undefined) patch.recurrence = parsed.data.recurrence;
   if (parsed.data.started_at !== undefined) patch.started_at = parsed.data.started_at;
   if (parsed.data.ended_at !== undefined) patch.ended_at = parsed.data.ended_at;
+  if (parsed.data.referral_partner_id !== undefined) {
+    patch.referral_partner_id = parsed.data.referral_partner_id;
+  }
   applyClearable(patch, "notes", parsed.data.notes);
   if (Object.keys(patch).length === 0) {
     return { ok: false, message: "Nenhum campo para atualizar." };

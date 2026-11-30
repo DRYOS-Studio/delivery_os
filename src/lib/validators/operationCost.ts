@@ -37,6 +37,11 @@ const optionalNotes = z.preprocess(
   z.string().max(1000, "Máximo 1000 caracteres.").optional(),
 );
 
+const optionalUuid = z.preprocess(
+  emptyToUndefined,
+  z.string().uuid("Parceiro inválido.").optional(),
+);
+
 const categoryEnum = z.enum([
   "comissoes",
   "servicos_terceiros",
@@ -47,6 +52,7 @@ const categoryEnum = z.enum([
 
 const costCore = z.object({
   category: categoryEnum,
+  referral_partner_id: optionalUuid,
   label: z
     .string()
     .trim()
@@ -82,12 +88,11 @@ const fixedAmountCost = costCore
     path: ["category"],
   });
 
-const commissionCost = costCore
-  .extend({
-    category: z.literal("comissoes"),
-    commission_percent: percentInput,
-    amount: z.preprocess(emptyToUndefined, z.never().optional()),
-  });
+const commissionCost = costCore.extend({
+  category: z.literal("comissoes"),
+  commission_percent: percentInput,
+  amount: z.preprocess(emptyToUndefined, z.never().optional()),
+});
 
 /** Edição de comissão legada ainda em R$ (sem commission_percent). */
 const legacyCommissionCost = costCore
@@ -101,17 +106,33 @@ export const operationCostSchema = z
   .union([fixedAmountCost, commissionCost, legacyCommissionCost])
   .refine(dateRangeCheck, dateRangeIssue);
 
-const createCommissionCost = commissionCost.extend({
-  category: z.literal("comissoes"),
+const createCommissionCost = commissionCost.superRefine((d, ctx) => {
+  if (!d.referral_partner_id) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Comissões exigem parceiro vinculado.",
+      path: ["referral_partner_id"],
+    });
+  }
 });
 
 export const operationCostCreateSchema = z
   .union([
     createCommissionCost,
-    costCore.extend({
-      category: z.enum(["servicos_terceiros", "time", "infra"]),
-      amount: amountInput,
-    }),
+    costCore
+      .extend({
+        category: z.enum(["servicos_terceiros", "time", "infra"]),
+        amount: amountInput,
+      })
+      .superRefine((d, ctx) => {
+        if (d.referral_partner_id) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Parceiro só em comissões.",
+            path: ["referral_partner_id"],
+          });
+        }
+      }),
   ])
   .refine(dateRangeCheck, dateRangeIssue);
 
@@ -122,6 +143,7 @@ export const mcpUpdateOperationCostSchema = costCore
   .partial()
   .extend({
     cost_id: z.string().uuid(),
+    referral_partner_id: z.union([z.string().uuid(), z.null()]).optional(),
     amount: amountInput.optional(),
     commission_percent: percentInput.optional(),
     notes: z.union([z.string().max(1000), z.null()]).optional(),

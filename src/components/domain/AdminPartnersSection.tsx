@@ -63,9 +63,9 @@ export function AdminPartnersSection({ partners }: Props): React.JSX.Element {
           <input
             type="number"
             min={1}
-            max={31}
+            max={30}
             className="w-full border border-line rounded px-3 py-2 text-sm"
-            placeholder="Dia de pagamento (1–31, opcional)"
+            placeholder="Dia de pagamento (1–30, opcional)"
             value={paymentDay}
             onChange={(e) => setPaymentDay(e.target.value)}
           />

@@ -5,8 +5,8 @@ const optionalPaymentDay = z.preprocess(
   z.coerce
     .number()
     .int("Dia deve ser inteiro.")
-    .min(1, "Dia entre 1 e 31.")
-    .max(31, "Dia entre 1 e 31.")
+    .min(1, "Dia entre 1 e 30.")
+    .max(30, "Dia entre 1 e 30.")
     .optional(),
 );
 

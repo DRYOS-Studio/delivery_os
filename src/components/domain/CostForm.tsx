@@ -33,7 +33,12 @@ type Props = (
       operationId: string;
       initialData: OperationCostRow;
     }
-) & { isAdmin: boolean; operationMrr: number | null; operationTaxRatePct: number | null };
+) & {
+  isAdmin: boolean;
+  operationMrr: number | null;
+  operationTaxRatePct: number | null;
+  partnerOptions: { id: string; name: string }[];
+};
 
 type FormShape = {
   category: OperationCostCategory;
@@ -44,6 +49,7 @@ type FormShape = {
   started_at: string;
   ended_at: string;
   notes: string;
+  referral_partner_id: string;
 };
 
 const RECURRENCE_OPTIONS = [
@@ -82,6 +88,7 @@ export function CostForm(props: Props): React.JSX.Element {
         started_at: props.initialData.startedAt,
         ended_at: props.initialData.endedAt ?? "",
         notes: props.initialData.notes ?? "",
+        referral_partner_id: props.initialData.referralPartnerId ?? "",
       }
     : {
         category: props.initialCategory ?? "time",
@@ -92,6 +99,7 @@ export function CostForm(props: Props): React.JSX.Element {
         started_at: todayISO(),
         ended_at: "",
         notes: "",
+        referral_partner_id: "",
       };
 
   const {
@@ -127,6 +135,9 @@ export function CostForm(props: Props): React.JSX.Element {
     fd.set("started_at", values.started_at);
     fd.set("ended_at", values.ended_at);
     fd.set("notes", values.notes);
+    if (values.category === "comissoes") {
+      fd.set("referral_partner_id", values.referral_partner_id);
+    }
     if (usePercent) {
       fd.set("commission_percent", values.commission_percent);
       fd.set("amount", "");
@@ -201,6 +212,34 @@ export function CostForm(props: Props): React.JSX.Element {
           ))}
         </select>
       </Field>
+
+      {category === "comissoes" && (
+        <Field
+          label="Parceiro"
+          htmlFor="referral_partner_id"
+          required={!legacyCommissionR$}
+          error={errors.referral_partner_id?.message}
+          hint={
+            legacyCommissionR$ && !props.initialData.referralPartnerId
+              ? "Legado sem parceiro: associe um parceiro para comissão automática no recebimento."
+              : undefined
+          }
+        >
+          <select
+            id="referral_partner_id"
+            {...register("referral_partner_id")}
+            disabled={isSubmitting}
+            className={inputCn}
+          >
+            <option value="">Selecione…</option>
+            {props.partnerOptions.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
 
       <Field label="Descrição" htmlFor="label" required error={errors.label?.message}>
         <input

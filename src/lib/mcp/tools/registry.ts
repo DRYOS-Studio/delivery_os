@@ -1262,6 +1262,103 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_referral_partners",
+    access: "admin",
+    description:
+      "Lista parceiros indicadores (nome, e-mail, commission_payment_day 1–30).",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "get_referral_partner",
+    access: "admin",
+    description: "Detalhe de parceiro por partner_id.",
+    inputSchema: {
+      type: "object",
+      properties: { partner_id: { type: "string" } },
+      required: ["partner_id"],
+    },
+  },
+  {
+    name: "create_referral_partner",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Cadastra parceiro indicador. commission_payment_day opcional (1–30).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        email: { type: "string" },
+        notes: { type: "string" },
+        commission_payment_day: { type: "number", minimum: 1, maximum: 30 },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "update_referral_partner",
+    access: "admin",
+    idempotent: true,
+    description: "Atualiza parceiro (parcial). commission_payment_day 1–30 ou null.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        partner_id: { type: "string" },
+        name: { type: "string" },
+        email: { type: "string" },
+        notes: { type: "string" },
+        commission_payment_day: { type: ["number", "null"], minimum: 1, maximum: 30 },
+      },
+      required: ["partner_id"],
+    },
+  },
+  {
+    name: "list_client_charge_disbursements",
+    access: "admin",
+    description:
+      "Despesas do recebimento (comissão/outros). Filtro client_id ou client_charge_id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_id: { type: "string" },
+        client_charge_id: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "create_client_charge_disbursement",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Lança despesa após cobrança paga. comissao exige referral_partner_id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_charge_id: { type: "string" },
+        client_id: { type: "string" },
+        category: { type: "string", enum: ["comissao", "outros"] },
+        amount: { type: "number" },
+        description: { type: "string" },
+        referral_partner_id: { type: "string" },
+      },
+      required: ["client_charge_id", "client_id", "category", "amount"],
+    },
+  },
+  {
+    name: "mark_client_charge_disbursement_paid",
+    access: "admin",
+    idempotent: true,
+    description: "Marca pagamento ao parceiro (paid_at na despesa).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        disbursement_id: { type: "string" },
+        paid_at: { type: "string" },
+      },
+      required: ["disbursement_id", "paid_at"],
+    },
+  },
+  {
     name: "update_client_charge",
     access: "admin",
     description:
