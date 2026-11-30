@@ -95,6 +95,63 @@ describe("buildPlannedChargesFromContract", () => {
     expect(impl?.status).toBe("paga");
     expect(impl?.paid_amount).toBe(1000);
   });
+
+  it("dia 30 em fevereiro comum cai no último dia (28)", () => {
+    const rows = buildPlannedChargesFromContract(
+      {
+        ...contractBase,
+        firstBillingDate: "2026-01-30",
+        startDate: "2026-01-01",
+        paymentDayOfMonth: 30,
+        implementationFee: 0,
+        monthlyValue: 500,
+      },
+      null,
+      3,
+    );
+    const monthly = rows
+      .filter((r) => r.charge_type === "mensalidade")
+      .map((r) => r.due_date);
+    expect(monthly).toEqual(["2026-01-30", "2026-02-28", "2026-03-30"]);
+  });
+
+  it("dia 30 em fevereiro bissexto cai no dia 29", () => {
+    const rows = buildPlannedChargesFromContract(
+      {
+        ...contractBase,
+        firstBillingDate: "2028-01-30",
+        startDate: "2028-01-01",
+        paymentDayOfMonth: 30,
+        implementationFee: 0,
+        monthlyValue: 500,
+      },
+      null,
+      3,
+    );
+    const monthly = rows
+      .filter((r) => r.charge_type === "mensalidade")
+      .map((r) => r.due_date);
+    expect(monthly).toEqual(["2028-01-30", "2028-02-29", "2028-03-30"]);
+  });
+
+  it("dia 30 em meses com 30 dias mantém o vencimento no dia 30", () => {
+    const rows = buildPlannedChargesFromContract(
+      {
+        ...contractBase,
+        firstBillingDate: "2026-03-30",
+        startDate: "2026-03-01",
+        paymentDayOfMonth: 30,
+        implementationFee: 0,
+        monthlyValue: 500,
+      },
+      null,
+      2,
+    );
+    const monthly = rows
+      .filter((r) => r.charge_type === "mensalidade")
+      .map((r) => r.due_date);
+    expect(monthly).toEqual(["2026-03-30", "2026-04-30"]);
+  });
 });
 
 describe("plannedChargeKey", () => {
