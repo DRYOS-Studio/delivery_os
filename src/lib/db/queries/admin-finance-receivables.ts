@@ -1,4 +1,8 @@
 import { createServer } from "@/lib/db/client";
+import type { Database } from "@/lib/db/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+type Db = SupabaseClient<Database>;
 import {
   type ClientChargeRow,
   CHARGE_SELECT,
@@ -33,12 +37,13 @@ function monthBounds(refYm: string): { start: string; end: string } {
 }
 
 export async function listAdminReceivables(
+  client?: Db,
   asOf: string = calendarDateLocalToday(),
 ): Promise<{
   rows: AdminReceivableRow[];
   summary: AdminReceivablesSummary;
 }> {
-  const supabase = await createServer();
+  const supabase = client ?? (await createServer());
   const { start, end } = monthBounds(asOf.slice(0, 7));
 
   const [chargesRes, clientsRes, opsRes] = await Promise.all([

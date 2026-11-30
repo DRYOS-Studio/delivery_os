@@ -75,6 +75,7 @@ import {
   mcpCreateClientChargeDisbursement,
   mcpListClientChargeDisbursements,
   mcpMarkClientChargeDisbursementPaid,
+  mcpUpdateClientChargeDisbursement,
 } from "@/lib/mcp/tools/charge-disbursement-tools";
 import {
   mcpCreateReferralPartner,
@@ -472,6 +473,10 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "mark_client_charge_disbursement_paid": {
       const r = await mcpMarkClientChargeDisbursementPaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_client_charge_disbursement": {
+      const r = await mcpUpdateClientChargeDisbursement(ctx, args);
       return flattenResult(r);
     }
     case "update_client_charge": {

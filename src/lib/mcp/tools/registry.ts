@@ -1359,6 +1359,23 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "update_client_charge_disbursement",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Ajusta despesa de recebimento (operation_cost_id, due_date, amount). Só despesa não paga; custo na mesma operação da cobrança e mesmo parceiro.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        disbursement_id: { type: "string" },
+        operation_cost_id: { type: ["string", "null"] },
+        due_date: { type: "string" },
+        amount: { type: "number" },
+      },
+      required: ["disbursement_id"],
+    },
+  },
+  {
     name: "update_client_charge",
     access: "admin",
     description:

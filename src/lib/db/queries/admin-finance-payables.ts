@@ -1,4 +1,8 @@
 import { createServer } from "@/lib/db/client";
+import type { Database } from "@/lib/db/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+type Db = SupabaseClient<Database>;
 import { buildFinancePayableForecasts } from "@/lib/db/queries/admin-finance-payables-forecast";
 import type { OperationCostCategory } from "@/lib/utils/operation-cost-category";
 import {
@@ -97,9 +101,10 @@ const COMPANY_CATEGORY_LABEL: Record<
 };
 
 export async function listAdminPayables(
+  client?: Db,
   asOf: string = calendarDateLocalToday(),
 ): Promise<{ rows: AdminPayableRow[]; summary: AdminPayablesSummary }> {
-  const supabase = await createServer();
+  const supabase = client ?? (await createServer());
   const { start, end } = monthBounds(asOf.slice(0, 7));
 
   const [disbRes, companyRows, clientsRes, opsRes] = await Promise.all([
@@ -110,7 +115,7 @@ export async function listAdminPayables(
         referral_partners(name, commission_payment_day),
         client_charges(paid_at, operation_id)`,
       ),
-    listCompanyPayables(),
+    listCompanyPayables(supabase),
     supabase.from("clients").select("id, name"),
     supabase.from("operations").select("id, name"),
   ]);
