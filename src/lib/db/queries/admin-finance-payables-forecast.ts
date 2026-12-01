@@ -13,6 +13,7 @@ import {
   partnerCommissionDueDateOrFallback,
 } from "@/lib/utils/partner-commission-due-date";
 import type { CompanyPayableRow } from "@/lib/db/queries/company-payables";
+import { isOperationActiveForFinanceProjection } from "@/lib/db/queries/active-operation-ids-for-finance";
 
 const COMPANY_CATEGORY_LABEL: Record<CompanyPayableRow["category"], string> = {
   ferramentas: "Ferramentas",
@@ -60,6 +61,8 @@ export type ForecastBuildInput = {
   }[];
   partners: Map<string, { name: string; commission_payment_day: number | null }>;
   companyPayables: CompanyPayableRow[];
+  /** Projeções só para operações ativas (não arquivadas / terminal / cliente arquivado). */
+  activeOperationIds: Set<string>;
 };
 
 function lastDayOfYm(ym: string): string {
@@ -138,11 +141,13 @@ export function buildFinancePayableForecasts(
   );
 
   const disbCharges = confirmedDisbursementKeys(input.confirmedRows);
+  const activeOps = input.activeOperationIds;
 
   // Comissões previstas: cobrança ainda sem pagamento do cliente
   for (const ch of input.charges) {
     if (ch.status === "cancelada") continue;
     if (!ch.operation_id) continue;
+    if (!isOperationActiveForFinanceProjection(ch.operation_id, activeOps)) continue;
     const paid = ch.paid_amount ?? 0;
     if (paid > 0) continue;
     const netDue = clientChargeNetDue(ch.amount, ch.discount_amount);
@@ -152,6 +157,8 @@ export function buildFinancePayableForecasts(
     const taxRate = fin?.tax ?? null;
 
     for (const cost of input.operationCosts) {
+      if (!isOperationActiveForFinanceProjection(cost.operation_id, activeOps))
+        continue;
       if (cost.operation_id !== ch.operation_id) continue;
       if (cost.category !== "comissoes") continue;
       if (cost.recurrence !== "mensal" && cost.recurrence !== "unica") continue;
@@ -202,6 +209,8 @@ export function buildFinancePayableForecasts(
 
   // Custos mensais de operação (exceto comissão já no recebimento) + imposto
   for (const cost of input.operationCosts) {
+    if (!isOperationActiveForFinanceProjection(cost.operation_id, activeOps))
+      continue;
     if (cost.category === "comissoes") continue;
     if (cost.recurrence !== "mensal") continue;
     if (!costActiveInMonth(cost.started_at, cost.ended_at, input.monthStart, monthEnd))
@@ -248,6 +257,8 @@ export function buildFinancePayableForecasts(
   }
 
   for (const fin of input.financials) {
+    if (!isOperationActiveForFinanceProjection(fin.operation_id, activeOps))
+      continue;
     const tax = computeTaxMonthlyAmount(
       fin.monthly_recurring_revenue,
       fin.tax_rate_pct,
@@ -291,6 +302,11 @@ export function buildFinancePayableForecasts(
 
   for (const tpl of input.companyPayables) {
     if (!tpl.recurrenceMonthly || tpl.voidedAt) continue;
+    if (
+      !isOperationActiveForFinanceProjection(tpl.operationId, activeOps)
+    ) {
+      continue;
+    }
 
     let due = tpl.dueDate;
     let guard = 0;

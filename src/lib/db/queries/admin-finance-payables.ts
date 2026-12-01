@@ -3,6 +3,7 @@ import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Db = SupabaseClient<Database>;
+import { operationIdsActiveForFinanceFromRows } from "@/lib/db/queries/active-operation-ids-for-finance";
 import { buildFinancePayableForecasts } from "@/lib/db/queries/admin-finance-payables-forecast";
 import type { OperationCostCategory } from "@/lib/utils/operation-cost-category";
 import {
@@ -117,7 +118,9 @@ export async function listAdminPayables(
       ),
     listCompanyPayables(supabase),
     supabase.from("clients").select("id, name"),
-    supabase.from("operations").select("id, name"),
+    supabase
+      .from("operations")
+      .select("id, name, archived_at, status, client:clients!inner(archived_at)"),
   ]);
 
   if (disbRes.error) throw new Error(disbRes.error.message);
@@ -129,6 +132,16 @@ export async function listAdminPayables(
   );
   const opMap = new Map(
     (opsRes.data ?? []).map((o) => [o.id, o.name as string]),
+  );
+  const activeOperationIds = operationIdsActiveForFinanceFromRows(
+    (opsRes.data ?? []) as {
+      id: string;
+      archived_at: string | null;
+      status: string;
+      client:
+        | { archived_at: string | null }
+        | { archived_at: string | null }[];
+    }[],
   );
 
   const rows: AdminPayableRow[] = [];
@@ -302,6 +315,7 @@ export async function listAdminPayables(
     })),
     partners: partnerMap,
     companyPayables: companyRows,
+    activeOperationIds,
   });
 
   rows.push(...forecastRows);
