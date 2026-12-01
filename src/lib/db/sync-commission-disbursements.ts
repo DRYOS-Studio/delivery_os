@@ -47,17 +47,6 @@ export async function syncCommissionDisbursementsForCharge(
   if (paidAmount <= 0 || !paidAt || charge.status === "cancelada") return;
   if (!charge.operation_id) return;
 
-  const { data: fin, error: fErr } = await db
-    .from("operation_financials")
-    .select("tax_rate_pct")
-    .eq("operation_id", charge.operation_id)
-    .maybeSingle();
-  if (fErr) throw new Error(`syncCommissionDisbursements.fin: ${fErr.message}`);
-  const taxRatePct =
-    fin?.tax_rate_pct === null || fin?.tax_rate_pct === undefined
-      ? null
-      : Number(fin.tax_rate_pct);
-
   const { data: costs, error: costErr } = await db
     .from("operation_costs")
     .select("id, referral_partner_id, commission_percent, amount, label")
@@ -121,7 +110,7 @@ export async function syncCommissionDisbursementsForCharge(
     if (!partnerId) continue;
 
     const amount = roundMoney2(
-      commissionAmountOnClientPayment(paidAmount, pct, taxRatePct),
+      commissionAmountOnClientPayment(paidAmount, pct),
     );
     if (amount <= 0) continue;
 

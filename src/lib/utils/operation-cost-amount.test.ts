@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeCommissionBaseRevenue,
   computeCommissionMonthlyAmount,
+  computePartnerCommissionMonthlyAmount,
   resolveOperationCostMonthlyAmount,
 } from "@/lib/utils/operation-cost-amount";
 
@@ -14,9 +15,13 @@ describe("operation cost commission", () => {
     expect(computeCommissionMonthlyAmount(3000, 10, 6)).toBe(282);
   });
 
-  it("sem imposto cadastrado: base = MRR → 10% de 3000 = 300", () => {
+  it("computeCommissionMonthlyAmount explícito: sem imposto cadastrado base = MRR", () => {
     expect(computeCommissionMonthlyAmount(3000, 10, null)).toBe(300);
     expect(computeCommissionMonthlyAmount(3000, 10, 0)).toBe(300);
+  });
+
+  it("parceiro: com MRR e tax_rate 0 ainda aplica 6% de referência → 282", () => {
+    expect(computePartnerCommissionMonthlyAmount(3000, 10)).toBe(282);
   });
 
   it("legado comissão em R$ ignora percent ausente", () => {
@@ -32,7 +37,7 @@ describe("operation cost commission", () => {
     ).toBe(150);
   });
 
-  it("comissão percentual usa MRR e alíquota", () => {
+  it("comissão percentual usa alíquota de referência (não tax da operação)", () => {
     expect(
       resolveOperationCostMonthlyAmount(
         {
@@ -40,7 +45,7 @@ describe("operation cost commission", () => {
           amount: null,
           commissionPercent: 10,
         },
-        { chargedRevenue: 3000, taxRatePct: 6 },
+        { chargedRevenue: 3000, taxRatePct: 0 },
       ),
     ).toBe(282);
   });

@@ -153,9 +153,6 @@ export function buildFinancePayableForecasts(
     const netDue = clientChargeNetDue(ch.amount, ch.discount_amount);
     if (netDue <= 0) continue;
 
-    const fin = finByOp.get(ch.operation_id);
-    const taxRate = fin?.tax ?? null;
-
     for (const cost of input.operationCosts) {
       if (!isOperationActiveForFinanceProjection(cost.operation_id, activeOps))
         continue;
@@ -170,7 +167,7 @@ export function buildFinancePayableForecasts(
       if (!partnerId) continue;
 
       const amount = roundMoney2(
-        commissionAmountOnClientPayment(netDue, pct, taxRate),
+        commissionAmountOnClientPayment(netDue, pct),
       );
       if (amount <= 0) continue;
 

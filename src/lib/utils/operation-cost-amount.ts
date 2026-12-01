@@ -1,4 +1,5 @@
 import type { OperationCostCategory } from "@/lib/utils/operation-cost-category";
+import { partnerCommissionReferenceTaxRatePct } from "@/lib/utils/partner-commission-reference-tax";
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
 
 export type OperationCostAmountFields = {
@@ -40,6 +41,18 @@ export function computeCommissionMonthlyAmount(
   return (base * rate) / 100;
 }
 
+/** Comissão de parceiro: sempre usa alíquota de referência (default 6%), não o imposto real da operação. */
+export function computePartnerCommissionMonthlyAmount(
+  chargedRevenue: number | null | undefined,
+  commissionPercent: number | null | undefined,
+): number {
+  return computeCommissionMonthlyAmount(
+    chargedRevenue,
+    commissionPercent,
+    partnerCommissionReferenceTaxRatePct(),
+  );
+}
+
 export function resolveOperationCostMonthlyAmount(
   cost: OperationCostAmountFields,
   finance?: OperationCostFinanceContext,
@@ -49,10 +62,9 @@ export function resolveOperationCostMonthlyAmount(
     cost.commissionPercent !== null &&
     cost.commissionPercent !== undefined
   ) {
-    return computeCommissionMonthlyAmount(
+    return computePartnerCommissionMonthlyAmount(
       finance?.chargedRevenue,
       cost.commissionPercent,
-      finance?.taxRatePct,
     );
   }
   return cost.amount ?? 0;
