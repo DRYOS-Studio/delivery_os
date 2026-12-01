@@ -69,6 +69,7 @@ import {
   mcpCreateCompanyPayable,
   mcpListPayables,
   mcpListReceivables,
+  mcpDeleteCompanyPayable,
   mcpMarkCompanyPayablePaid,
   mcpUpdateCompanyPayable,
 } from "@/lib/mcp/tools/finance-tools";
@@ -450,6 +451,10 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "update_company_payable": {
       const r = await mcpUpdateCompanyPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "delete_company_payable": {
+      const r = await mcpDeleteCompanyPayable(ctx, args);
       return flattenResult(r);
     }
     case "list_referral_partners": {

@@ -2,7 +2,9 @@ import { listAdminPayables } from "@/lib/db/queries/admin-finance-payables";
 import { listAdminReceivables } from "@/lib/db/queries/admin-finance-receivables";
 import { assertCompanyPayableScope } from "@/lib/db/company-payable-scope";
 import {
+  CompanyPayableDeleteError,
   type CompanyPayableRow,
+  deleteCompanyPayable,
   getCompanyPayable,
   listCompanyPayables,
 } from "@/lib/db/queries/company-payables";
@@ -10,6 +12,7 @@ import { createServer } from "@/lib/db/client";
 import {
   createCompanyPayableSchema,
   markCompanyPayablePaidSchema,
+  mcpDeleteCompanyPayableSchema,
   patchCompanyPayableMcpSchema,
 } from "@/lib/validators/company-payable";
 import {
@@ -233,6 +236,39 @@ export async function mcpUpdateCompanyPayable(
     ok: true,
     data: { payable: row ? serializeCompanyPayable(row) : { id: payable_id } },
   };
+}
+
+export async function mcpDeleteCompanyPayable(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<McpToolResult<{ id: string }>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const parsed = mcpDeleteCompanyPayableSchema.safeParse(args);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const message =
+      issue?.code === "unrecognized_keys"
+        ? `Campo desconhecido: ${issue.keys.join(", ")}.`
+        : (issue?.message ?? "Parâmetros inválidos.");
+    return { ok: false, message };
+  }
+  void parsed.data.idempotency_key;
+  const supabase = ctx.supabase ?? (await createServer());
+  try {
+    await deleteCompanyPayable(parsed.data.payable_id, supabase);
+    return { ok: true, data: { id: parsed.data.payable_id } };
+  } catch (e) {
+    if (e instanceof CompanyPayableDeleteError) {
+      return {
+        ok: false,
+        message: e.message,
+        ...(e.code === "not_found" ? { notFound: true as const } : {}),
+      };
+    }
+    const message = e instanceof Error ? e.message : "Falha ao excluir conta.";
+    return { ok: false, message };
+  }
 }
 
 export async function mcpMarkCompanyPayablePaid(

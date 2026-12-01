@@ -82,6 +82,39 @@ export async function listCompanyPayables(
   return ((data ?? []) as Raw[]).map(mapRow);
 }
 
+export class CompanyPayableDeleteError extends Error {
+  constructor(
+    message: string,
+    readonly code: "not_found" | "paid" | "voided",
+  ) {
+    super(message);
+    this.name = "CompanyPayableDeleteError";
+  }
+}
+
+/** Hard delete — só conta não paga e não anulada (como delete_task). */
+export async function deleteCompanyPayable(
+  id: string,
+  client?: Db,
+): Promise<void> {
+  const supabase = client ?? (await createServer());
+  const existing = await getCompanyPayable(id, supabase);
+  if (!existing) {
+    throw new CompanyPayableDeleteError("Conta não encontrada.", "not_found");
+  }
+  if (existing.voidedAt) {
+    throw new CompanyPayableDeleteError("Conta já anulada.", "voided");
+  }
+  if (existing.paidAt) {
+    throw new CompanyPayableDeleteError(
+      "Conta paga não pode ser excluída.",
+      "paid",
+    );
+  }
+  const { error } = await supabase.from("company_payables").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
 export async function getCompanyPayable(
   id: string,
   client?: Db,

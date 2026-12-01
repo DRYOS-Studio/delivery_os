@@ -1287,6 +1287,22 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "delete_company_payable",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Exclui permanentemente company_payable não pago (hard delete). Recusa se paid_at preenchido. Exige confirm: true e admin.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        confirm: { type: "boolean", const: true },
+        ...idem,
+      },
+      required: ["payable_id", "confirm"],
+    },
+  },
+  {
     name: "list_referral_partners",
     access: "admin",
     description:

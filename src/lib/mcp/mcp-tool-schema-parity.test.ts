@@ -69,6 +69,15 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
     expect(schema.required).toEqual(["payable_id"]);
   });
 
+  it("delete_company_payable exige confirm e payable_id", () => {
+    const schema = toolSchema("delete_company_payable");
+    expect(schema.required).toEqual(["payable_id", "confirm"]);
+    const applied = applyZodInputSchemas(MCP_TOOL_DEFINITIONS).find(
+      (d) => d.name === "delete_company_payable",
+    );
+    expect(applied?.inputSchema).toMatchObject({ additionalProperties: false });
+  });
+
   it("update_client_charge_disbursement expõe campos de ajuste", () => {
     const schema = toolSchema("update_client_charge_disbursement");
     expect(schema.properties?.operation_cost_id).toBeDefined();
