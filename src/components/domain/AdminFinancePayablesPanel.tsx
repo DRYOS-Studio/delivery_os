@@ -7,6 +7,7 @@ import {
   createCompanyPayableAction,
   generateNextMonthCompanyPayableAction,
   markCompanyPayablePaidAction,
+  deleteCompanyPayableAction,
   undoCompanyPayablePaidAction,
   updateDisbursementDueDateAction,
   voidCompanyPayableAction,
@@ -137,6 +138,21 @@ export function AdminFinancePayablesPanel({
     if (!globalThis.confirm("Anular esta conta? Ela some da lista.")) return;
     setBusy(`void-${id}`);
     const res = await voidCompanyPayableAction(id);
+    setBusy(null);
+    if (!res.ok) setError(res.error);
+    else router.refresh();
+  }
+
+  async function onDeleteCompany(id: string) {
+    if (
+      !globalThis.confirm(
+        "Excluir permanentemente este lançamento? Não dá para desfazer.",
+      )
+    ) {
+      return;
+    }
+    setBusy(`del-c-${id}`);
+    const res = await deleteCompanyPayableAction(id);
     setBusy(null);
     if (!res.ok) setError(res.error);
     else router.refresh();
@@ -386,6 +402,16 @@ export function AdminFinancePayablesPanel({
                         onClick={() => void onVoidCompany(r.sourceId)}
                       >
                         Anular
+                      </button>
+                    )}
+                    {r.origin === "company" && !r.isForecast && !r.paidAt && (
+                      <button
+                        type="button"
+                        className="text-xs text-critical hover:underline block"
+                        disabled={busy !== null}
+                        onClick={() => void onDeleteCompany(r.sourceId)}
+                      >
+                        Excluir
                       </button>
                     )}
                     {r.companyPayable?.recurrenceMonthly && (

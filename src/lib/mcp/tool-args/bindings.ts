@@ -59,6 +59,7 @@ import {
 import { createInvitationSchema } from "@/lib/validators/client-registration";
 import { clientAcquisitionCostMcpSchema } from "@/lib/validators/client-acquisition-cost";
 import { operationTaxRateSchema } from "@/lib/validators/operation-tax-rate";
+import { mcpDeleteCompanyPayableSchema } from "@/lib/validators/company-payable";
 
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -244,10 +245,15 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   delete_client_acquisition_cost: z.object({
     acquisition_cost_id: uuid,
   }),
+  delete_company_payable: mcpDeleteCompanyPayableSchema,
 };
 
 /** Ferramentas com schema Zod `.strict()` — catálogo publica additionalProperties: false. */
-const MCP_STRICT_INPUT_TOOLS = new Set(["update_task", "delete_task"]);
+const MCP_STRICT_INPUT_TOOLS = new Set([
+  "update_task",
+  "delete_task",
+  "delete_company_payable",
+]);
 
 export function applyZodInputSchemas(definitions: McpToolDefinition[]): McpToolDefinition[] {
   return definitions.map((d) => {

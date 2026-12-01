@@ -99,3 +99,11 @@ export const updateDisbursementDueDateSchema = z.object({
   disbursement_id: z.string().uuid(),
   due_date: isoDate,
 });
+
+export const mcpDeleteCompanyPayableSchema = z
+  .object({
+    payable_id: z.string().uuid(),
+    confirm: z.literal(true),
+    idempotency_key: z.string().min(8).max(200).optional(),
+  })
+  .strict();

@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
-import { getCompanyPayable } from "@/lib/db/queries/company-payables";
+import {
+  CompanyPayableDeleteError,
+  deleteCompanyPayable,
+  getCompanyPayable,
+} from "@/lib/db/queries/company-payables";
 import {
   createCompanyPayableSchema,
   markCompanyPayablePaidSchema,
@@ -159,6 +163,24 @@ export async function undoCompanyPayablePaidAction(
 
   revalidateFinance();
   return ok({ id });
+}
+
+export async function deleteCompanyPayableAction(
+  id: string,
+): Promise<ActionResult<{ id: string }>> {
+  const admin = await requireAdminAction();
+  if (!admin.ok) return admin;
+  try {
+    await deleteCompanyPayable(id);
+    revalidateFinance();
+    return ok({ id });
+  } catch (e) {
+    if (e instanceof CompanyPayableDeleteError) {
+      return err(e.message, e.code);
+    }
+    const message = e instanceof Error ? e.message : "Falha ao excluir conta.";
+    return err(message);
+  }
 }
 
 export async function voidCompanyPayableAction(
