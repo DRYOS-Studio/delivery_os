@@ -84,8 +84,9 @@ export async function listCompanyPayables(
 
 export async function getCompanyPayable(
   id: string,
+  client?: Db,
 ): Promise<CompanyPayableRow | null> {
-  const supabase = await createServer();
+  const supabase = client ?? (await createServer());
   const { data, error } = await supabase
     .from("company_payables")
     .select(SELECT)

@@ -5,13 +5,13 @@ import {
 } from "./commission-on-charge-payment";
 
 describe("commissionAmountOnClientPayment", () => {
-  it("aplica % sobre valor pago menos imposto", () => {
+  it("usa alíquota de referência 6% na base, não o imposto da operação", () => {
     const v = commissionAmountOnClientPayment(1000, 10, 20);
-    expect(v).toBe(80);
+    expect(v).toBe(94);
   });
 
-  it("sem imposto usa valor integral", () => {
-    expect(commissionAmountOnClientPayment(500, 5, 0)).toBe(25);
+  it("com tax_rate_pct 0 na operação ainda desconta 6% de referência", () => {
+    expect(commissionAmountOnClientPayment(500, 5, 0)).toBe(23.5);
   });
 });
 

@@ -70,6 +70,7 @@ import {
   mcpListPayables,
   mcpListReceivables,
   mcpMarkCompanyPayablePaid,
+  mcpUpdateCompanyPayable,
 } from "@/lib/mcp/tools/finance-tools";
 import {
   mcpCreateClientChargeDisbursement,
@@ -445,6 +446,10 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "mark_company_payable_paid": {
       const r = await mcpMarkCompanyPayablePaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_company_payable": {
+      const r = await mcpUpdateCompanyPayable(ctx, args);
       return flattenResult(r);
     }
     case "list_referral_partners": {

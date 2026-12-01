@@ -98,7 +98,7 @@ describe("computeBreakdown com imposto", () => {
     expect(breakdown.totalMonthly).toBe(462);
   });
 
-  it("comissão % sem imposto: 10% de 3000 = 300", () => {
+  it("comissão % com tax_rate 0 na operação ainda usa 6% ref: 282", () => {
     const opId = "00000000-0000-4000-8000-000000000001";
     const costs = [
       {
@@ -123,7 +123,8 @@ describe("computeBreakdown com imposto", () => {
       chargedRevenue: 3000,
       taxRatePct: null,
     });
-    expect(breakdown.categorySubtotals.comissoes).toBe(300);
+    expect(breakdown.taxMonthlyAmount).toBe(0);
+    expect(breakdown.categorySubtotals.comissoes).toBe(282);
   });
 
   it("projeção soma custos vigentes e futuros mensais", () => {

@@ -1,13 +1,16 @@
 import { listAdminPayables } from "@/lib/db/queries/admin-finance-payables";
 import { listAdminReceivables } from "@/lib/db/queries/admin-finance-receivables";
+import { assertCompanyPayableScope } from "@/lib/db/company-payable-scope";
 import {
   type CompanyPayableRow,
+  getCompanyPayable,
   listCompanyPayables,
 } from "@/lib/db/queries/company-payables";
 import { createServer } from "@/lib/db/client";
 import {
   createCompanyPayableSchema,
   markCompanyPayablePaidSchema,
+  patchCompanyPayableMcpSchema,
 } from "@/lib/validators/company-payable";
 import {
   mcpRequireAdmin,
@@ -164,6 +167,73 @@ export async function mcpCreateCompanyPayable(
 const markPaidArgs = markCompanyPayablePaidSchema.extend({
   payable_id: z.string().uuid(),
 });
+
+export async function mcpUpdateCompanyPayable(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<McpToolResult<{ payable: unknown }>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const parsed = patchCompanyPayableMcpSchema.safeParse(args);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos.",
+    };
+  }
+  const supabase = ctx.supabase ?? (await createServer());
+  const { payable_id, ...fields } = parsed.data;
+
+  const existing = await getCompanyPayable(payable_id, supabase);
+  if (!existing) {
+    return { ok: false, message: "Conta não encontrada.", notFound: true };
+  }
+  if (existing.voidedAt) {
+    return { ok: false, message: "Conta anulada não pode ser editada." };
+  }
+  if (existing.paidAt) {
+    return { ok: false, message: "Conta paga não pode ser editada." };
+  }
+
+  const nextClientId =
+    fields.client_id !== undefined ? fields.client_id : existing.clientId;
+  const nextOperationId =
+    fields.operation_id !== undefined
+      ? fields.operation_id
+      : existing.operationId;
+
+  try {
+    await assertCompanyPayableScope(supabase, nextClientId, nextOperationId);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Escopo inválido.";
+    return { ok: false, message };
+  }
+
+  const { error } = await supabase
+    .from("company_payables")
+    .update({
+      ...(fields.description !== undefined ? { description: fields.description } : {}),
+      ...(fields.category !== undefined ? { category: fields.category } : {}),
+      ...(fields.amount !== undefined ? { amount: fields.amount } : {}),
+      ...(fields.due_date !== undefined ? { due_date: fields.due_date } : {}),
+      ...(fields.notes !== undefined ? { notes: fields.notes } : {}),
+      ...(fields.client_id !== undefined ? { client_id: fields.client_id } : {}),
+      ...(fields.operation_id !== undefined
+        ? { operation_id: fields.operation_id }
+        : {}),
+      ...(fields.recurrence_monthly !== undefined
+        ? { recurrence_monthly: fields.recurrence_monthly }
+        : {}),
+    })
+    .eq("id", payable_id);
+  if (error) return { ok: false, message: error.message };
+
+  const row = await getCompanyPayable(payable_id, supabase);
+  return {
+    ok: true,
+    data: { payable: row ? serializeCompanyPayable(row) : { id: payable_id } },
+  };
+}
 
 export async function mcpMarkCompanyPayablePaid(
   ctx: McpHandlerContext,

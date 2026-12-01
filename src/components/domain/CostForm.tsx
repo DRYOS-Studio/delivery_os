@@ -18,7 +18,7 @@ import {
 } from "@/lib/utils/operation-cost-category";
 import {
   computeCommissionBaseRevenue,
-  computeCommissionMonthlyAmount,
+  computePartnerCommissionMonthlyAmount,
 } from "@/lib/utils/operation-cost-amount";
 import { formatMoneyBR } from "@/lib/utils/money";
 
@@ -119,12 +119,8 @@ export function CostForm(props: Props): React.JSX.Element {
     if (!usePercent || !percentInput.trim()) return null;
     const pct = Number(percentInput.replace(",", "."));
     if (!Number.isFinite(pct) || pct <= 0) return null;
-    return computeCommissionMonthlyAmount(
-      props.operationMrr,
-      pct,
-      props.operationTaxRatePct,
-    );
-  }, [usePercent, percentInput, props.operationMrr, props.operationTaxRatePct]);
+    return computePartnerCommissionMonthlyAmount(props.operationMrr, pct);
+  }, [usePercent, percentInput, props.operationMrr]);
 
   async function onSubmit(values: FormShape) {
     setGeneralError(null);
