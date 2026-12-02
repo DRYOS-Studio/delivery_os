@@ -297,6 +297,8 @@ Discriminada por `kind`; campos mutuamente exclusivos via CHECK constraint.
 
 CHECK `chk_persons_kind_consistency`: garante exclusividade.
 
+RLS `persons_scoped_select`: admin; interna com alocação em op visível; interna ligada ao `profiles.person_id` do usuário; interna de colega na mesma operação (`operation_members` + `profiles.person_id`); externa do cliente com op visível; interna em tarefa de área concedida.
+
 ---
 
 ### `person_compensation` — compensação da Pessoa (admin-only)

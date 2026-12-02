@@ -10,6 +10,7 @@ import {
   type TaskListScope,
 } from "@/lib/tasks/task-list-scope";
 import { cn } from "@/lib/utils/cn";
+import { assigneeFilterOptionLabel } from "@/lib/tasks/tasks-page-assignee";
 
 const BASE_PATH = "/tasks";
 
@@ -191,7 +192,7 @@ export function TasksToolbar({
             <option value="all">Todos</option>
             {persons.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {assigneeFilterOptionLabel(p.name, p.id, myPersonId)}
               </option>
             ))}
           </select>
