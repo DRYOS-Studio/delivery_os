@@ -22,7 +22,12 @@ describe("migration 20261202160000 activity sensitive events admin-only (A1/A2)"
     for (const k of ["monthly_recurring_revenue", "notification_webhook_url", "operation_financials", "cnpj", "primary_contact_email", "primary_contact_name"]) {
       expect(a).toContain(`('${k}')`);
     }
-    expect(a).not.toMatch(/is_sensitive_activity_event[\s\S]{0,300}SECURITY DEFINER/);
+    // Só o cabeçalho da definição (até `AS $$`); o COMMENT também cita "SECURITY DEFINER".
+    const start = a.indexOf("CREATE OR REPLACE FUNCTION public.is_sensitive_activity_event(");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const end = a.indexOf("AS $$", start);
+    expect(end).toBeGreaterThan(start);
+    expect(a.slice(start, end)).not.toMatch(/SECURITY DEFINER/i);
   });
 });
 
@@ -33,7 +38,7 @@ describe("migration 20261202160100 webhook/tech items/tasks scope (A3/A4/A5)", (
   it("A4: item com operation_id exige can_see_operation daquela operação", () => {
     expect(b).toMatch(/operation_id IS NOT NULL[\s\S]*can_see_operation\(client_tech_items\.operation_id\)/);
   });
-  it("A5: tarefa de área exige can_see_operation", () => {
+  it("A5 (leitura): tarefa de área exige can_see_operation; escrita está em 20261202170000", () => {
     expect(b).toMatch(/can_see_operation\(operation_id\)[\s\S]*user_in_area\(area_id\)[\s\S]*area_can_reach_operation/);
   });
 });
