@@ -13,6 +13,8 @@ import {
   requireUserAction,
 } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
+import { splitClientFormPayload } from "@/lib/db/client-payload";
+import { upsertClientSensitiveContacts } from "@/lib/db/queries/client-sensitive-contacts";
 import { clientHasActiveOperations, getClient } from "@/lib/db/queries/clients";
 import { clientSchema, type ClientOutput } from "@/lib/validators/client";
 
@@ -54,27 +56,6 @@ function formDataToClientInput(formData: FormData) {
   };
 }
 
-function toDbPayload(data: ClientOutput) {
-  return {
-    name: data.name,
-    slug: data.slug,
-    notes: data.notes ?? null,
-    legal_name: data.legal_name ?? null,
-    cnpj: data.cnpj ?? null,
-    inscricao_estadual: data.inscricao_estadual ?? null,
-    primary_contact_name: data.primary_contact_name ?? null,
-    primary_contact_email: data.primary_contact_email ?? null,
-    primary_contact_phone: data.primary_contact_phone ?? null,
-    address_street: data.address_street ?? null,
-    address_number: data.address_number ?? null,
-    address_complement: data.address_complement ?? null,
-    address_district: data.address_district ?? null,
-    address_city: data.address_city ?? null,
-    address_state: data.address_state ?? null,
-    address_zip: data.address_zip ?? null,
-  };
-}
-
 export async function createClientAction(
   formData: FormData,
 ): Promise<ActionResult<{ id: string; slug: string }>> {
@@ -89,10 +70,14 @@ export async function createClientAction(
     return err(message, `validation_${field}`);
   }
 
+  const adminGuard = await requireAdminAction();
+  if (!adminGuard.ok) return adminGuard;
+
+  const { public: publicRow, sensitive } = splitClientFormPayload(parsed.data);
   const supabase = await createServer();
   const { data, error: dbError } = await supabase
     .from("clients")
-    .insert(toDbPayload(parsed.data))
+    .insert(publicRow)
     .select("id, slug")
     .single();
 
@@ -104,6 +89,14 @@ export async function createClientAction(
   }
   if (!data) return err("Falha inesperada ao criar Cliente.", "no_data");
 
+  try {
+    await upsertClientSensitiveContacts(data.id, sensitive);
+  } catch (e) {
+    await supabase.from("clients").delete().eq("id", data.id);
+    const message = e instanceof Error ? e.message : "Falha ao salvar contatos.";
+    return err(message, "db_error");
+  }
+
   return ok({ id: data.id, slug: data.slug });
 }
 
@@ -113,6 +106,8 @@ export async function updateClientAction(
 ): Promise<ActionResult<{ id: string }>> {
   const userResult = await requireUserAction();
   if (!userResult.ok) return userResult;
+  const adminGuard = await requireAdminAction();
+  if (!adminGuard.ok) return adminGuard;
 
   const parsed = clientSchema.safeParse(formDataToClientInput(formData));
   if (!parsed.success) {
@@ -138,10 +133,11 @@ export async function updateClientAction(
     }
   }
 
+  const { public: publicRow, sensitive } = splitClientFormPayload(parsed.data);
   const supabase = await createServer();
   const { error: dbError } = await supabase
     .from("clients")
-    .update(toDbPayload(parsed.data))
+    .update(publicRow)
     .eq("id", id);
 
   if (dbError) {
@@ -149,6 +145,13 @@ export async function updateClientAction(
       return err("Já existe Cliente com esse slug.", "slug_taken");
     }
     return dbErr(dbError, "updateClientAction");
+  }
+
+  try {
+    await upsertClientSensitiveContacts(id, sensitive);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Falha ao salvar contatos.";
+    return err(message, "db_error");
   }
 
   return ok({ id });

@@ -4,6 +4,7 @@ import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction, requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
+import { upsertPersonExternalContacts } from "@/lib/db/queries/person-external-contacts";
 import {
   getPerson,
   personHasActiveAllocations,
@@ -75,7 +76,7 @@ export async function createPersonAction(
       : {
           kind: "external",
           name: data.name,
-          email: data.email ?? null,
+          email: null,
           specialty: null,
           external_role: data.external_role,
           client_id: data.client_id,
@@ -93,6 +94,18 @@ export async function createPersonAction(
     return dbErr(dbError, "createPersonAction");
   }
   if (!row) return err("Falha inesperada ao criar Pessoa.", "no_data");
+
+  if (data.kind === "external" && data.email) {
+    const adminGuard = await requireAdminAction();
+    if (!adminGuard.ok) return adminGuard;
+    try {
+      await upsertPersonExternalContacts(row.id, data.email);
+    } catch (e) {
+      await supabase.from("persons").delete().eq("id", row.id);
+      const message = e instanceof Error ? e.message : "Falha ao salvar contato.";
+      return err(message, "db_error");
+    }
+  }
 
   const adminGuard = await requireAdminAction();
   if (
@@ -146,7 +159,7 @@ export async function updatePersonAction(
         }
       : {
           name: data.name,
-          email: data.email ?? null,
+          email: null,
           external_role: data.external_role,
           client_id: data.client_id,
         };
@@ -161,6 +174,17 @@ export async function updatePersonAction(
     const mapped = mapDbError(dbError as PostgresError);
     if (mapped) return mapped;
     return dbErr(dbError, "updatePersonAction");
+  }
+
+  if (data.kind === "external" && data.email !== undefined) {
+    const adminGuardExternal = await requireAdminAction();
+    if (!adminGuardExternal.ok) return adminGuardExternal;
+    try {
+      await upsertPersonExternalContacts(id, data.email ?? null);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Falha ao salvar contato.";
+      return err(message, "db_error");
+    }
   }
 
   const adminGuard = await requireAdminAction();

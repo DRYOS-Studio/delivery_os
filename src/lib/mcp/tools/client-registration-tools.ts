@@ -8,6 +8,7 @@ import {
   hashRegistrationToken,
 } from "@/lib/registration/token";
 import { getSiteOriginFromEnv } from "@/lib/utils/site-origin";
+import { splitRegistrationClientPayload } from "@/lib/db/client-payload";
 import {
   clientPayloadFromSubmission,
   type ClientInsertFromSubmission,
@@ -203,13 +204,25 @@ export async function mcpApproveClientRegistrationInvitation(
       validated.data,
       slugAttempt,
     );
+    const { public: publicRow, sensitive } =
+      splitRegistrationClientPayload(payload);
     const { data: client, error: insertErr } = await ctx.supabase
       .from("clients")
-      .insert(payload)
+      .insert(publicRow)
       .select("id, slug")
       .single();
 
     if (!insertErr && client) {
+      const { error: sensErr } = await ctx.supabase
+        .from("client_sensitive_contacts")
+        .upsert(
+          { client_id: client.id, ...sensitive },
+          { onConflict: "client_id" },
+        );
+      if (sensErr) {
+        await ctx.supabase.from("clients").delete().eq("id", client.id);
+        return { ok: false, message: sensErr.message };
+      }
       clientId = client.id;
       clientSlug = client.slug;
       break;

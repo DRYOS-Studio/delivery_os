@@ -47,6 +47,10 @@ import {
   repositoryLinkCreateSchema,
   repositoryLinkUpdateSchema,
 } from "@/lib/validators/repository-link";
+import {
+  clientWebProfileCreateSchema,
+  clientWebProfileUpdateSchema,
+} from "@/lib/validators/client-web-profile";
 import { operationNtfyTopicSchema } from "@/lib/validators/operation-ntfy-topic";
 import {
   clientTechItemSchema,
@@ -198,6 +202,14 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   create_repository_link: repositoryLinkCreateSchema,
   update_repository_link: repositoryLinkUpdateSchema,
   delete_repository_link: z.object({ link_id: uuid }),
+  list_client_web_profiles: z.object({
+    client_id: uuid,
+    include_archived: z.boolean().optional(),
+    limit: z.number().int().positive().max(100).optional(),
+  }),
+  create_client_web_profile: clientWebProfileCreateSchema,
+  update_client_web_profile: clientWebProfileUpdateSchema,
+  archive_client_web_profile: z.object({ profile_id: uuid }),
   list_operation_ntfy_topics: z.object({
     operation_id: uuid,
     limit: z.number().int().positive().max(100).optional(),

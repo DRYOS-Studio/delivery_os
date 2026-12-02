@@ -282,6 +282,50 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_client_web_profiles",
+    access: "read",
+    description:
+      "Site e perfis sociais do cliente (Instagram, TikTok, Google Meu Negócio).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_id: { type: "string" },
+        include_archived: { type: "boolean" },
+        limit: { type: "number" },
+      },
+      required: ["client_id"],
+    },
+  },
+  {
+    name: "create_client_web_profile",
+    access: "admin",
+    idempotent: true,
+    description: "Cria site ou perfil social do cliente (admin).",
+    inputSchema: { type: "object", properties: { ...idem } },
+  },
+  {
+    name: "update_client_web_profile",
+    access: "admin",
+    idempotent: true,
+    description: "Atualiza site ou perfil social do cliente (admin).",
+    inputSchema: {
+      type: "object",
+      properties: { profile_id: { type: "string" }, ...idem },
+      required: ["profile_id"],
+    },
+  },
+  {
+    name: "archive_client_web_profile",
+    access: "admin",
+    idempotent: true,
+    description: "Arquiva site ou perfil social do cliente (admin).",
+    inputSchema: {
+      type: "object",
+      properties: { profile_id: { type: "string" }, ...idem },
+      required: ["profile_id"],
+    },
+  },
+  {
     name: "list_client_tech_items",
     access: "read",
     description: "Stack técnica do cliente.",
