@@ -8,6 +8,7 @@ import {
 } from "@/lib/mcp/tools/delivery-ops-tools";
 import { mcpCreateServiceProduct } from "@/lib/mcp/tools/catalog-admin-tools";
 import { mcpArchivePerson } from "@/lib/mcp/tools/parity-tools";
+import { mcpDeleteTask } from "@/lib/mcp/tools/task-tools";
 import { dispatchMcpTool } from "@/lib/mcp/tools/dispatch";
 import type { McpAuthContext } from "@/lib/mcp/resolve-caller-jwt";
 
@@ -66,6 +67,14 @@ describe("MCP handler admin guards", () => {
   it("mcpVoidOperationCost denies non-admin", async () => {
     const r = await mcpVoidOperationCost(ctx, {
       cost_id: "00000000-0000-4000-8000-000000000002",
+    });
+    expect(r).toMatchObject({ ok: false, forbidden: true });
+  });
+
+  it("mcpDeleteTask denies non-admin", async () => {
+    const r = await mcpDeleteTask(ctx, {
+      task_id: "00000000-0000-4000-8000-000000000004",
+      confirm: true,
     });
     expect(r).toMatchObject({ ok: false, forbidden: true });
   });

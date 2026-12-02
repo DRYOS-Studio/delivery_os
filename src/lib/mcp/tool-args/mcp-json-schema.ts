@@ -9,21 +9,30 @@ export const MCP_IDEMPOTENCY_PROPERTY = {
   },
 } as const;
 
+export type McpJsonSchemaOptions = {
+  /** Quando false, tools/list e o parser Zod (.strict()) rejeitam campos desconhecidos. */
+  additionalProperties?: boolean;
+};
+
 /**
  * Converte Zod MCP-facing (sem transforms) para JSON Schema publicado em tools/list.
- * additionalProperties: true — o servidor aceita campos extras que o parser ignora.
+ * Por padrão additionalProperties: true — parsers sem .strict() ignoram extras.
  */
-export function mcpInputSchemaFromZod(schema: z.ZodType): Record<string, unknown> {
+export function mcpInputSchemaFromZod(
+  schema: z.ZodType,
+  options?: McpJsonSchemaOptions,
+): Record<string, unknown> {
   const json = z.toJSONSchema(schema, { unrepresentable: "any", io: "input" }) as {
     properties?: Record<string, unknown>;
     required?: string[];
   };
   const properties = { ...(json.properties ?? {}), ...MCP_IDEMPOTENCY_PROPERTY };
   const required = json.required ?? [];
+  const additionalProperties = options?.additionalProperties ?? true;
   return {
     type: "object",
     properties,
     ...(required.length > 0 ? { required } : {}),
-    additionalProperties: true,
+    additionalProperties,
   };
 }

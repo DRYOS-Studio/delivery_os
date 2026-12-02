@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ClientCashSummary } from "@/lib/db/queries/client-charges";
 import { formatDateBR } from "@/lib/utils/date";
 import { formatMoneyBR } from "@/lib/utils/money";
@@ -9,14 +10,22 @@ type Props = {
 export function DashboardCashSection({ summary }: Props): React.JSX.Element {
   return (
     <section className="space-y-4" data-testid="dashboard-cash-section">
-      <div>
-        <h2 className="font-display text-lg text-ink font-semibold">
-          Caixa (cobranças)
-        </h2>
-        <p className="text-sm text-mute">
-          Competência {formatDateBR(summary.monthStart)} —{" "}
-          {formatDateBR(summary.monthEnd)}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-lg text-ink font-semibold">
+            Caixa (cobranças)
+          </h2>
+          <p className="text-sm text-mute">
+            Competência {formatDateBR(summary.monthStart)} —{" "}
+            {formatDateBR(summary.monthEnd)}
+          </p>
+        </div>
+        <Link
+          href="/admin/financeiro?tab=receber"
+          className="text-sm font-medium text-oak hover:underline"
+        >
+          Ver todas
+        </Link>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Metric label="A receber no mês" value={summary.toReceiveThisMonth} />

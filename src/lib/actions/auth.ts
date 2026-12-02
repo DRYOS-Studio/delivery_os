@@ -49,7 +49,23 @@ export async function signInWithPasswordAction(
     return err("Falha ao entrar. Tente novamente.", "sign_in_failed");
   }
 
-  return ok({ email, redirectTo });
+  const {
+    data: { user: signedInUser },
+  } = await supabase.auth.getUser();
+
+  let finalRedirect = redirectTo;
+  if (signedInUser) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", signedInUser.id)
+      .maybeSingle();
+    if (profile?.role === "partner" && !redirectTo.startsWith("/parceiro")) {
+      finalRedirect = "/parceiro";
+    }
+  }
+
+  return ok({ email, redirectTo: finalRedirect });
 }
 
 export async function signOutAction(): Promise<void> {

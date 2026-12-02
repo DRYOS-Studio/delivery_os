@@ -46,8 +46,37 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  let role: string | null = null;
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    role = profile?.role ?? null;
+
+    if (role === "partner") {
+      if (pathname.startsWith("/api/mcp")) {
+        return NextResponse.json(
+          { error: "Parceiros não têm acesso ao MCP." },
+          { status: 403 },
+        );
+      }
+      const partnerAllowed =
+        pathname.startsWith("/parceiro") ||
+        pathname.startsWith("/auth/callback") ||
+        pathname === "/login";
+      if (!partnerAllowed) {
+        return NextResponse.redirect(new URL("/parceiro", request.url));
+      }
+    } else if (pathname.startsWith("/parceiro")) {
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+  }
+
   if (user && pathname === "/login") {
-    return NextResponse.redirect(new URL("/", request.url));
+    const dest = role === "partner" ? "/parceiro" : "/";
+    return NextResponse.redirect(new URL(dest, request.url));
   }
 
   return response;

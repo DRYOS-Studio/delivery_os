@@ -19,9 +19,8 @@ import {
   effectiveInvitationStatus,
   parseSubmittedPayload,
 } from "@/lib/db/queries/client-registration-invitations";
-import {
-  clientPayloadFromSubmission,
-} from "@/lib/registration/map-submission-to-client";
+import { splitRegistrationClientPayload } from "@/lib/db/client-payload";
+import { clientPayloadFromSubmission } from "@/lib/registration/map-submission-to-client";
 import {
   decryptRegistrationToken,
   encryptRegistrationToken,
@@ -358,13 +357,24 @@ export async function approveRegistrationInvitationAction(
 
   while (slugAttempt < 5) {
     const payload = clientPayloadFromSubmission(submission, slugAttempt);
+    const { public: publicRow, sensitive } = splitRegistrationClientPayload(payload);
     const { data: client, error: insertErr } = await supabase
       .from("clients")
-      .insert(payload)
+      .insert(publicRow)
       .select("id, slug")
       .single();
 
     if (!insertErr && client) {
+      const { error: sensErr } = await supabase
+        .from("client_sensitive_contacts")
+        .upsert(
+          { client_id: client.id, ...sensitive },
+          { onConflict: "client_id" },
+        );
+      if (sensErr) {
+        await supabase.from("clients").delete().eq("id", client.id);
+        return dbErr(sensErr, "approveRegistrationInvitationAction.sensitive");
+      }
       clientId = client.id;
       clientSlug = client.slug;
       break;

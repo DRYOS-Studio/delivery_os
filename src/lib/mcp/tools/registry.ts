@@ -282,6 +282,50 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_client_web_profiles",
+    access: "read",
+    description:
+      "Site e perfis sociais do cliente (Instagram, TikTok, Google Meu Negócio).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_id: { type: "string" },
+        include_archived: { type: "boolean" },
+        limit: { type: "number" },
+      },
+      required: ["client_id"],
+    },
+  },
+  {
+    name: "create_client_web_profile",
+    access: "admin",
+    idempotent: true,
+    description: "Cria site ou perfil social do cliente (admin).",
+    inputSchema: { type: "object", properties: { ...idem } },
+  },
+  {
+    name: "update_client_web_profile",
+    access: "admin",
+    idempotent: true,
+    description: "Atualiza site ou perfil social do cliente (admin).",
+    inputSchema: {
+      type: "object",
+      properties: { profile_id: { type: "string" }, ...idem },
+      required: ["profile_id"],
+    },
+  },
+  {
+    name: "archive_client_web_profile",
+    access: "admin",
+    idempotent: true,
+    description: "Arquiva site ou perfil social do cliente (admin).",
+    inputSchema: {
+      type: "object",
+      properties: { profile_id: { type: "string" }, ...idem },
+      required: ["profile_id"],
+    },
+  },
+  {
     name: "list_client_tech_items",
     access: "read",
     description: "Stack técnica do cliente.",
@@ -494,8 +538,21 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: "list_tasks",
     access: "read",
-    description: "Lista tarefas (RLS).",
-    inputSchema: { type: "object", properties: {} },
+    description:
+      "Lista tarefas (RLS). Filtros opcionais combináveis: client_id, operation_id, frente_id, status[], assignee_person_id, area_tasks_only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_id: { type: "string" },
+        operation_id: { type: "string" },
+        frente_id: { type: "string" },
+        assignee_person_id: { type: "string" },
+        area_tasks_only: { type: "boolean" },
+        status: { type: "array", items: { type: "string" } },
+        limit: { type: "number" },
+        offset: { type: "number" },
+      },
+    },
   },
   {
     name: "list_activity_events",
@@ -542,11 +599,28 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "update_task",
     access: "write",
     idempotent: true,
-    description: "Atualiza tarefa.",
+    description:
+      "Atualiza tarefa (campos parciais). Entrega: frente_id move na mesma operação. Campos desconhecidos são rejeitados.",
     inputSchema: {
       type: "object",
       properties: { task_id: { type: "string" }, ...idem },
       required: ["task_id"],
+    },
+  },
+  {
+    name: "delete_task",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Exclui tarefa permanentemente (hard delete, como a UI). Subtarefas em cascata. Exige confirm: true e admin.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string" },
+        confirm: { type: "boolean", const: true },
+        ...idem,
+      },
+      required: ["task_id", "confirm"],
     },
   },
   {
@@ -1179,10 +1253,218 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_receivables",
+    access: "admin",
+    description:
+      "Lista global de cobranças (contas a receber) com totais do mês e atraso.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_payables",
+    access: "admin",
+    description:
+      "Contas a pagar: despesas de recebimento (comissão/outros) + company_payables.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "create_company_payable",
+    access: "admin",
+    idempotent: true,
+    description: "Lança conta a pagar interna Dryos (company_payables).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        description: { type: "string" },
+        category: {
+          type: "string",
+          description: "ferramentas|servicos|time|impostos|outros",
+        },
+        amount: { type: "number" },
+        due_date: { type: "string" },
+        notes: { type: "string" },
+        client_id: { type: "string" },
+        operation_id: { type: "string" },
+        recurrence_monthly: { type: "boolean" },
+      },
+      required: ["description", "category", "amount", "due_date"],
+    },
+  },
+  {
+    name: "mark_company_payable_paid",
+    access: "admin",
+    idempotent: true,
+    description: "Marca company_payable como paga.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        paid_at: { type: "string" },
+        paid_amount: { type: "number" },
+        payment_method: { type: "string" },
+      },
+      required: ["payable_id", "paid_at", "paid_amount"],
+    },
+  },
+  {
+    name: "update_company_payable",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Edita company_payable não paga: due_date, amount, description, category, notes, recurrence_monthly, client_id/operation_id (mesmo cliente).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        description: { type: "string" },
+        category: {
+          type: "string",
+          description: "ferramentas|servicos|time|impostos|outros",
+        },
+        amount: { type: "number" },
+        due_date: { type: "string" },
+        notes: { type: ["string", "null"] },
+        client_id: { type: ["string", "null"] },
+        operation_id: { type: ["string", "null"] },
+        recurrence_monthly: { type: "boolean" },
+      },
+      required: ["payable_id"],
+    },
+  },
+  {
+    name: "delete_company_payable",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Exclui permanentemente company_payable não pago (hard delete). Recusa se paid_at preenchido. Exige confirm: true e admin.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        confirm: { type: "boolean", const: true },
+        ...idem,
+      },
+      required: ["payable_id", "confirm"],
+    },
+  },
+  {
+    name: "list_referral_partners",
+    access: "admin",
+    description:
+      "Lista parceiros indicadores (nome, e-mail, commission_payment_day 1–30).",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "get_referral_partner",
+    access: "admin",
+    description: "Detalhe de parceiro por partner_id.",
+    inputSchema: {
+      type: "object",
+      properties: { partner_id: { type: "string" } },
+      required: ["partner_id"],
+    },
+  },
+  {
+    name: "create_referral_partner",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Cadastra parceiro indicador. commission_payment_day opcional (1–30).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        email: { type: "string" },
+        notes: { type: "string" },
+        commission_payment_day: { type: "number", minimum: 1, maximum: 30 },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "update_referral_partner",
+    access: "admin",
+    idempotent: true,
+    description: "Atualiza parceiro (parcial). commission_payment_day 1–30 ou null.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        partner_id: { type: "string" },
+        name: { type: "string" },
+        email: { type: "string" },
+        notes: { type: "string" },
+        commission_payment_day: { type: ["number", "null"], minimum: 1, maximum: 30 },
+      },
+      required: ["partner_id"],
+    },
+  },
+  {
+    name: "list_client_charge_disbursements",
+    access: "admin",
+    description:
+      "Despesas do recebimento (comissão/outros). Filtro client_id ou client_charge_id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_id: { type: "string" },
+        client_charge_id: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "create_client_charge_disbursement",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Lança despesa após cobrança paga. comissao exige referral_partner_id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_charge_id: { type: "string" },
+        client_id: { type: "string" },
+        category: { type: "string", enum: ["comissao", "outros"] },
+        amount: { type: "number" },
+        description: { type: "string" },
+        referral_partner_id: { type: "string" },
+      },
+      required: ["client_charge_id", "client_id", "category", "amount"],
+    },
+  },
+  {
+    name: "mark_client_charge_disbursement_paid",
+    access: "admin",
+    idempotent: true,
+    description: "Marca pagamento ao parceiro (paid_at na despesa).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        disbursement_id: { type: "string" },
+        paid_at: { type: "string" },
+      },
+      required: ["disbursement_id", "paid_at"],
+    },
+  },
+  {
+    name: "update_client_charge_disbursement",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Ajusta despesa de recebimento (operation_cost_id, due_date, amount). Só despesa não paga; custo na mesma operação da cobrança e mesmo parceiro.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        disbursement_id: { type: "string" },
+        operation_cost_id: { type: ["string", "null"] },
+        due_date: { type: "string" },
+        amount: { type: "number" },
+      },
+      required: ["disbursement_id"],
+    },
+  },
+  {
     name: "update_client_charge",
     access: "admin",
     description:
-      "Atualiza cobrança (valor, vencimento, notas, desconto fixo ou percentual). Campo status opcional: prevista ou emitida (somente sem pagamento).",
+      "Atualiza cobrança (valor, vencimento, notas, desconto, operation_id). Campo status opcional: prevista ou emitida (somente sem pagamento).",
     inputSchema: {
       type: "object",
       properties: {
@@ -1193,6 +1475,7 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
         discount_kind: { type: "string", enum: ["none", "fixed", "percent"] },
         discount_input: { type: ["number", "null"] },
         status: { type: "string", enum: ["prevista", "emitida"] },
+        operation_id: { type: ["string", "null"] },
       },
       required: ["charge_id"],
     },

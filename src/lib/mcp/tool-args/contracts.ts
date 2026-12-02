@@ -56,12 +56,18 @@ export const clientContractMcpBodySchema = z
       .number()
       .int()
       .min(1)
-      .max(28)
+      .max(30)
       .nullable()
       .optional()
-      .describe("Dia fixo mensal recorrente (1–28)"),
+      .describe("Dia fixo mensal recorrente (1–30, meses curtos usam o último dia)"),
     status: clientContractStatusSchema.describe("rascunho | vigente | encerrada"),
     notes: z.string().max(4000).nullable().optional(),
+    operation_id: z
+      .string()
+      .uuid()
+      .nullable()
+      .optional()
+      .describe("Operação do cliente; cobranças geradas herdam este vínculo"),
   })
   .superRefine(contractDateRefine);
 
@@ -86,11 +92,13 @@ export const updateClientContractMcpSchema = z
       .number()
       .int()
       .min(1)
-      .max(28)
+      .max(30)
       .nullable()
-      .optional(),
+      .optional()
+      .describe("Dia fixo mensal recorrente (1–30, meses curtos usam o último dia)"),
     status: clientContractStatusSchema.optional(),
     notes: z.string().max(4000).nullable().optional(),
+    operation_id: z.string().uuid().nullable().optional(),
   })
   .superRefine(contractDateRefine)
   .refine(
@@ -140,6 +148,7 @@ export function clientContractFieldsToDbPatch(
   }
   if (d.status !== undefined) patch.status = d.status;
   if (d.notes !== undefined) patch.notes = d.notes;
+  if (d.operation_id !== undefined) patch.operation_id = d.operation_id;
   return patch;
 }
 
@@ -168,6 +177,7 @@ export function clientContractMcpToRow(
     payment_day_of_month: d.payment_day_of_month ?? null,
     status: d.status,
     notes: d.notes ?? null,
+    operation_id: d.operation_id ?? null,
     storage_path: file?.storage_path ?? null,
     filename: file?.filename ?? null,
     mime_type: file?.mime_type ?? null,

@@ -4,7 +4,7 @@ import { type ActionResult, err, ok } from "@/lib/actions/_types";
 export function assertNotSelfDemote(
   actorUserId: string,
   targetUserId: string,
-  newRole: "admin" | "member",
+  newRole: "admin" | "member" | "partner",
 ): ActionResult<true> {
   if (actorUserId === targetUserId && newRole !== "admin") {
     return err(

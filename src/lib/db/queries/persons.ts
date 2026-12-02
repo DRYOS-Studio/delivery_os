@@ -1,5 +1,6 @@
 import { getProfile } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
+import { getPersonExternalContact, getPersonExternalContactsMap } from "@/lib/db/queries/person-external-contacts";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import type { Database } from "@/lib/db/types";
 
@@ -76,16 +77,30 @@ export async function listPersons(
 
   const { data, error } = await query;
   if (error) throw new Error(`listPersons: ${error.message}`);
-  return (data ?? []).map((p): PersonListItem => ({
-    id: p.id,
-    name: p.name,
-    kind: p.kind,
-    specialty: p.specialty,
-    externalRole: p.external_role,
-    email: p.email,
-    clientId: p.client_id,
-    clientName: p.client?.name ?? null,
-  }));
+  const profile = await getProfile();
+  const isAdmin = profile?.role === "admin";
+  const externalIds = (data ?? [])
+    .filter((p) => p.kind === "external")
+    .map((p) => p.id);
+  const contactMap = isAdmin
+    ? await getPersonExternalContactsMap(externalIds)
+    : new Map();
+  return (data ?? []).map((p): PersonListItem => {
+    const externalEmail =
+      p.kind === "external" && isAdmin
+        ? contactMap.get(p.id)?.email ?? null
+        : null;
+    return {
+      id: p.id,
+      name: p.name,
+      kind: p.kind,
+      specialty: p.specialty,
+      externalRole: p.external_role,
+      email: p.kind === "internal" ? p.email : externalEmail,
+      clientId: p.client_id,
+      clientName: p.client?.name ?? null,
+    };
+  });
 }
 
 export async function getPerson(id: string): Promise<PersonDetail | null> {
@@ -98,6 +113,18 @@ export async function getPerson(id: string): Promise<PersonDetail | null> {
     .maybeSingle();
   if (error) throw new Error(`getPerson: ${error.message}`);
   if (!data) return null;
+
+  if (data.kind === "external") {
+    const profile = await getProfile();
+    if (profile?.role === "admin") {
+      const contacts = await getPersonExternalContact(id);
+      return {
+        ...data,
+        email: contacts?.email ?? null,
+      };
+    }
+    return { ...data, email: null };
+  }
   const profile = await getProfile();
   if (profile?.role !== "admin") return data;
   const { data: comp, error: compErr } = await supabase
@@ -238,17 +265,22 @@ export async function getExternalPersonsByClient(
   const supabase = await createServer();
   const { data, error } = await supabase
     .from("persons")
-    .select("id, name, email, external_role")
+    .select("id, name, external_role")
     .eq("client_id", clientId)
     .eq("kind", "external")
     .is("archived_at", null)
     .order("name", { ascending: true });
   if (error) throw new Error(`getExternalPersonsByClient: ${error.message}`);
   if (!data) return [];
+  const profile = await getProfile();
+  const isAdmin = profile?.role === "admin";
+  const contactMap = isAdmin
+    ? await getPersonExternalContactsMap(data.map((p) => p.id))
+    : new Map();
   return data.map((p) => ({
     id: p.id,
     name: p.name,
-    email: p.email,
+    email: isAdmin ? contactMap.get(p.id)?.email ?? null : null,
     externalRole: p.external_role ?? "",
   }));
 }

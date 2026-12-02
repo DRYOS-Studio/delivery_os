@@ -4,7 +4,7 @@ import { cache } from "react";
 import { type ActionResult, err, ok } from "@/lib/actions/_types";
 import { createServer } from "@/lib/db/client";
 
-export type Role = "admin" | "member";
+export type Role = "admin" | "member" | "partner";
 
 export type ProfileLite = {
   user: User;
@@ -14,6 +14,10 @@ export type ProfileLite = {
 
 export function isAdmin(role: Role | null | undefined): boolean {
   return role === "admin";
+}
+
+export function isPartner(role: Role | null | undefined): boolean {
+  return role === "partner";
 }
 
 // React.cache: dedup per-render (RSC) — Sidebar + page no mesmo request fazem
@@ -68,6 +72,23 @@ export async function requireAdmin(
 ): Promise<ProfileLite> {
   const profile = await requireProfile();
   if (profile.role !== "admin") redirect(redirectOnFail);
+  return profile;
+}
+
+export async function requirePartner(
+  redirectOnFail: string = "/login",
+): Promise<ProfileLite> {
+  const profile = await requireProfile(redirectOnFail);
+  if (profile.role !== "partner") redirect("/");
+  return profile;
+}
+
+/** Membro/admin no app interno — parceiro é redirecionado ao portal. */
+export async function requireInternalUser(
+  redirectOnFail: string = "/parceiro",
+): Promise<ProfileLite> {
+  const profile = await requireProfile();
+  if (profile.role === "partner") redirect(redirectOnFail);
   return profile;
 }
 

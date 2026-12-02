@@ -19,7 +19,7 @@ import {
   assignVillainSchema,
   editOperationVillainSchema,
 } from "@/lib/validators/operation-villain";
-import { mcpUpdateTaskSchema } from "@/lib/mcp/tool-args/task-update";
+import { mcpDeleteTaskSchema, mcpUpdateTaskSchema } from "@/lib/mcp/tool-args/task-update";
 import { mcpDecisionUpdateSchema } from "@/lib/mcp/tool-args/decision-update";
 import {
   mcpCreateOperationRiskBlockerSchema,
@@ -33,6 +33,7 @@ import {
   mcpUpdateMeetingNextStepSchema,
 } from "@/lib/mcp/tool-args/meeting-update";
 import { taskFieldsSchema, taskStatusEnum } from "@/lib/validators/task";
+import { CATALOG_OFFER_GROUPS } from "@/lib/catalog/catalog-offer";
 import { WRITABLE_STATUSES } from "@/lib/utils/operation-status";
 import type { McpToolDefinition } from "@/lib/mcp/tools/registry-types";
 import { z } from "zod";
@@ -46,6 +47,10 @@ import {
   repositoryLinkCreateSchema,
   repositoryLinkUpdateSchema,
 } from "@/lib/validators/repository-link";
+import {
+  clientWebProfileCreateSchema,
+  clientWebProfileUpdateSchema,
+} from "@/lib/validators/client-web-profile";
 import { operationNtfyTopicSchema } from "@/lib/validators/operation-ntfy-topic";
 import {
   clientTechItemSchema,
@@ -58,6 +63,7 @@ import {
 import { createInvitationSchema } from "@/lib/validators/client-registration";
 import { clientAcquisitionCostMcpSchema } from "@/lib/validators/client-acquisition-cost";
 import { operationTaxRateSchema } from "@/lib/validators/operation-tax-rate";
+import { mcpDeleteCompanyPayableSchema } from "@/lib/validators/company-payable";
 
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -65,7 +71,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const operationMcpBody = z
   .object({
     client_id: uuid.optional(),
-    product_line: z.enum(["core", "spark", "studio"]),
+    catalog_group: z.enum(CATALOG_OFFER_GROUPS),
     name: z.string().trim().min(1).max(160),
     status: z.enum(WRITABLE_STATUSES as [string, ...string[]]),
     recurrence: z.enum(["mensal", "trimestral", "anual", "unica"]).optional(),
@@ -124,6 +130,7 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   archive_frente: z.object({ frente_id: uuid, confirm: z.literal(true) }),
   create_task: taskFieldsSchema.extend({ frente_id: uuid }),
   update_task: mcpUpdateTaskSchema,
+  delete_task: mcpDeleteTaskSchema,
   change_task_status: z.object({ task_id: uuid, status: taskStatusEnum }),
   add_task_comment: z.object({ task_id: uuid, body: z.string().min(1).max(8000) }),
   create_area_task: taskFieldsSchema
@@ -195,6 +202,14 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   create_repository_link: repositoryLinkCreateSchema,
   update_repository_link: repositoryLinkUpdateSchema,
   delete_repository_link: z.object({ link_id: uuid }),
+  list_client_web_profiles: z.object({
+    client_id: uuid,
+    include_archived: z.boolean().optional(),
+    limit: z.number().int().positive().max(100).optional(),
+  }),
+  create_client_web_profile: clientWebProfileCreateSchema,
+  update_client_web_profile: clientWebProfileUpdateSchema,
+  archive_client_web_profile: z.object({ profile_id: uuid }),
   list_operation_ntfy_topics: z.object({
     operation_id: uuid,
     limit: z.number().int().positive().max(100).optional(),
@@ -242,12 +257,27 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   delete_client_acquisition_cost: z.object({
     acquisition_cost_id: uuid,
   }),
+  delete_company_payable: mcpDeleteCompanyPayableSchema,
 };
+
+/** Ferramentas com schema Zod `.strict()` — catálogo publica additionalProperties: false. */
+const MCP_STRICT_INPUT_TOOLS = new Set([
+  "update_task",
+  "delete_task",
+  "delete_company_payable",
+]);
 
 export function applyZodInputSchemas(definitions: McpToolDefinition[]): McpToolDefinition[] {
   return definitions.map((d) => {
     const zod = MCP_TOOL_ZOD_ARGS[d.name];
     if (!zod) return d;
-    return { ...d, inputSchema: mcpInputSchemaFromZod(zod) };
+    const strict = MCP_STRICT_INPUT_TOOLS.has(d.name);
+    return {
+      ...d,
+      inputSchema: mcpInputSchemaFromZod(
+        zod,
+        strict ? { additionalProperties: false } : {},
+      ),
+    };
   });
 }

@@ -68,7 +68,7 @@ Use **Server Actions** ou rotas que já aplicam validação e convênios do app.
 
 Variáveis servidor modo B (ES256 / padrão): `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Opcional legado: `SUPABASE_JWT_SECRET`, `MCP_SESSION_STRATEGY`.
 
-**Escopos (modo B):** array `read` / `write` na linha `profile_agent_tokens`. Ferramentas que **escrevem** (`create_task`, `update_task`, `change_task_status`, `add_task_comment`) exigem escopo `write`; só `read` → 403 JSON-RPC.
+**Escopos (modo B):** array `read` / `write` na linha `profile_agent_tokens`. Ferramentas que **escrevem** (`create_task`, `update_task`, `change_task_status`, `add_task_comment`) exigem escopo `write`; `delete_task` exige `write` + `profiles.role=admin`; só `read` → 403 JSON-RPC.
 
 ### 6.2 Idempotência (writes)
 
@@ -80,11 +80,12 @@ Opcional: `idempotency_key` (8–200 caracteres) nos tools de escrita. O servido
 |---|---|---|
 | `list_operations` | read | `limit` 1–50 |
 | `get_operation` | read | `operation_id` |
-| `list_tasks` | read | Filtros: `operation_id`, `client_id`, `status[]`, `assignee_person_id`, `limit`, `offset` |
+| `list_tasks` | read | Filtros: `operation_id`, `client_id`, `frente_id`, `status[]`, `assignee_person_id`, `area_tasks_only`, `limit`, `offset` |
 | `list_activity_events` | read | `task_id` **ou** `operation_id`; filtros `category`, `date_preset` (`today`/`7d`/`30d`), `limit`, `offset` |
 | `get_task` | read | `task_id` |
 | `create_task` | write | Tarefa de **entrega**: `frente_id` obrigatório; demais campos alinhados a `taskSchema` (título, status, datas, tags, `quick_win_id`, `sla_incident_id`, `assignee_person_ids`, …). **Não** cria tarefa de área pelo MCP. |
-| `update_task` | write | `task_id` + campos opcionais; `assignee_person_ids` substitui a lista |
+| `update_task` | write | `task_id` + campos opcionais (`frente_id` move entrega na mesma operação); extras rejeitados; `assignee_person_ids` substitui a lista |
+| `delete_task` | admin | `task_id` + `confirm: true`; hard delete (cascata subtarefas) |
 | `change_task_status` | write | `task_id`, `status` |
 | `add_task_comment` | write | `task_id`, `body`; autor = perfil do token |
 

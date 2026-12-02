@@ -47,6 +47,11 @@ export const updateClientChargeSchema = z
         return Number.isFinite(n) ? n : null;
       }),
     status: z.enum(["prevista", "emitida"]).optional(),
+    operation_id: z
+      .string()
+      .uuid()
+      .nullable()
+      .optional(),
   })
   .superRefine((val, ctx) => {
     if (val.discount_kind !== "none" && (val.discount_input === null || val.discount_input <= 0)) {

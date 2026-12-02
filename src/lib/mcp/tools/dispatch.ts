@@ -35,6 +35,12 @@ import {
   mcpUpdateClientTechItem,
 } from "@/lib/mcp/tools/client-tooling-tools";
 import {
+  mcpArchiveClientWebProfile,
+  mcpCreateClientWebProfile,
+  mcpListClientWebProfiles,
+  mcpUpdateClientWebProfile,
+} from "@/lib/mcp/tools/client-web-profiles-tools";
+import {
   mcpCreateRepositoryLink,
   mcpDeleteRepositoryLink,
   mcpListRepositoryLinks,
@@ -65,6 +71,26 @@ import {
   mcpUndoClientChargePayment,
   mcpUpdateClientCharge,
 } from "@/lib/mcp/tools/client-charges-tools";
+import {
+  mcpCreateCompanyPayable,
+  mcpListPayables,
+  mcpListReceivables,
+  mcpDeleteCompanyPayable,
+  mcpMarkCompanyPayablePaid,
+  mcpUpdateCompanyPayable,
+} from "@/lib/mcp/tools/finance-tools";
+import {
+  mcpCreateClientChargeDisbursement,
+  mcpListClientChargeDisbursements,
+  mcpMarkClientChargeDisbursementPaid,
+  mcpUpdateClientChargeDisbursement,
+} from "@/lib/mcp/tools/charge-disbursement-tools";
+import {
+  mcpCreateReferralPartner,
+  mcpGetReferralPartner,
+  mcpListReferralPartners,
+  mcpUpdateReferralPartner,
+} from "@/lib/mcp/tools/referral-partner-tools";
 import {
   mcpCreateDecision,
   mcpCreateMeeting,
@@ -169,6 +195,7 @@ import { mcpToolAccess } from "@/lib/mcp/tools/registry";
 import { idempotencyKeyFromArgs, type McpHandlerContext } from "@/lib/mcp/tools/shared";
 import {
   mcpAddTaskComment,
+  mcpDeleteTask,
   mcpChangeTaskStatus,
   mcpCreateAreaTask,
   mcpCreateDeliveryTask,
@@ -336,6 +363,22 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
       const r = await mcpDeleteRepositoryLink(ctx, args);
       return flattenResult(r);
     }
+    case "list_client_web_profiles": {
+      const r = await mcpListClientWebProfiles(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_client_web_profile": {
+      const r = await mcpCreateClientWebProfile(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_client_web_profile": {
+      const r = await mcpUpdateClientWebProfile(ctx, args);
+      return flattenResult(r);
+    }
+    case "archive_client_web_profile": {
+      const r = await mcpArchiveClientWebProfile(ctx, args);
+      return flattenResult(r);
+    }
     case "list_client_tech_items": {
       const r = await mcpListClientTechItems(ctx, args);
       return flattenResult(r);
@@ -410,6 +453,62 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "mark_client_charge_paid": {
       const r = await mcpMarkClientChargePaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_receivables": {
+      const r = await mcpListReceivables(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_payables": {
+      const r = await mcpListPayables(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_company_payable": {
+      const r = await mcpCreateCompanyPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "mark_company_payable_paid": {
+      const r = await mcpMarkCompanyPayablePaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_company_payable": {
+      const r = await mcpUpdateCompanyPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "delete_company_payable": {
+      const r = await mcpDeleteCompanyPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_referral_partners": {
+      const r = await mcpListReferralPartners(ctx, args);
+      return flattenResult(r);
+    }
+    case "get_referral_partner": {
+      const r = await mcpGetReferralPartner(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_referral_partner": {
+      const r = await mcpCreateReferralPartner(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_referral_partner": {
+      const r = await mcpUpdateReferralPartner(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_client_charge_disbursements": {
+      const r = await mcpListClientChargeDisbursements(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_client_charge_disbursement": {
+      const r = await mcpCreateClientChargeDisbursement(ctx, args);
+      return flattenResult(r);
+    }
+    case "mark_client_charge_disbursement_paid": {
+      const r = await mcpMarkClientChargeDisbursementPaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_client_charge_disbursement": {
+      const r = await mcpUpdateClientChargeDisbursement(ctx, args);
       return flattenResult(r);
     }
     case "update_client_charge": {
@@ -495,6 +594,9 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     case "update_task": {
       const r = await mcpUpdateTask(ctx.supabase, args);
       return r;
+    }
+    case "delete_task": {
+      return flattenResult(await mcpDeleteTask(ctx, args));
     }
     case "change_task_status": {
       const r = await mcpChangeTaskStatus(ctx.supabase, args);

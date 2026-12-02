@@ -26,6 +26,8 @@ export type OperationCostRow = {
   startedAt: string;
   endedAt: string | null;
   notes: string | null;
+  referralPartnerId: string | null;
+  referralPartnerName: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -76,6 +78,8 @@ type RawCostRow = {
   started_at: string;
   ended_at: string | null;
   notes: string | null;
+  referral_partner_id: string | null;
+  referral_partners?: { name: string } | { name: string }[] | null;
   created_at: string;
   updated_at: string;
 };
@@ -101,6 +105,13 @@ function mapCost(
     startedAt: r.started_at,
     endedAt: r.ended_at,
     notes: r.notes,
+    referralPartnerId: r.referral_partner_id ?? null,
+    referralPartnerName: (() => {
+      const p = r.referral_partners;
+      if (!p) return null;
+      if (Array.isArray(p)) return p[0]?.name ?? null;
+      return p.name ?? null;
+    })(),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -179,7 +190,7 @@ export async function listOperationCosts(
       .eq("operation_id", operationId)
       .maybeSingle(),
     applyOperationCostNotVoided(
-      supabase.from("operation_costs").select("*"),
+      supabase.from("operation_costs").select("*, referral_partners(name)"),
     )
       .eq("operation_id", operationId)
       .order("started_at", { ascending: false }),
@@ -207,7 +218,7 @@ export async function getOperationCost(
 ): Promise<OperationCostRow | null> {
   const supabase = await createServer();
   const { data, error } = await applyOperationCostNotVoided(
-    supabase.from("operation_costs").select("*"),
+    supabase.from("operation_costs").select("*, referral_partners(name)"),
   )
     .eq("id", id)
     .maybeSingle();

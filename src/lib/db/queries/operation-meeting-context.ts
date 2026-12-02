@@ -1,4 +1,6 @@
+import { operationCatalogLineLabel } from "@/lib/catalog/operation-catalog-group";
 import { createServer } from "@/lib/db/client";
+import { withCatalogGroupSelectFallback } from "@/lib/db/queries/operation-catalog-fallback";
 import { normalizeEmbedOne } from "@/lib/db/normalize-embed";
 import type { Database } from "@/lib/db/types";
 import { isUuid } from "@/lib/utils/uuid";
@@ -7,14 +9,14 @@ type Op = Database["public"]["Tables"]["operations"]["Row"];
 
 /** Select mínimo para `/operations/[id]/meetings/new` — sem financeiro nem frentes aninhadas. */
 export const OPERATION_MEETING_NEW_SELECT = `
-  id, name, product_line, status,
+  id, name, catalog_group, product_line, status,
   client:clients!fk_operations_client_id!inner(id, name, slug, archived_at)
 `;
 
 export type OperationMeetingContext = {
   id: string;
   name: string;
-  productLine: Op["product_line"];
+  catalogLineLabel: string;
   status: Op["status"];
   client: { id: string; name: string; slug: string };
 };
@@ -36,21 +38,26 @@ export async function getOperationMeetingContext(
   operationId: string,
 ): Promise<OperationMeetingContext | null> {
   const supabase = await createServer();
-  const { data, error } = await supabase
-    .from("operations")
-    .select(OPERATION_MEETING_NEW_SELECT)
-    .eq("id", operationId)
-    .is("archived_at", null)
-    .maybeSingle();
+  const { data, error } = await withCatalogGroupSelectFallback(
+    OPERATION_MEETING_NEW_SELECT,
+    async (select) =>
+      await supabase
+        .from("operations")
+        .select(select)
+        .eq("id", operationId)
+        .is("archived_at", null)
+        .maybeSingle(),
+  );
 
   if (error) {
     throw new Error(`getOperationMeetingContext: ${error.message}`);
   }
   if (!data) return null;
 
-  const row = data as {
+  const row = data as unknown as {
     id: string;
     name: string;
+    catalog_group?: Op["catalog_group"] | null;
     product_line: Op["product_line"];
     status: Op["status"];
     client: ClientEmbed | ClientEmbed[] | null;
@@ -67,7 +74,10 @@ export async function getOperationMeetingContext(
   return {
     id: row.id,
     name: row.name,
-    productLine: row.product_line,
+    catalogLineLabel: operationCatalogLineLabel(
+      row.catalog_group,
+      row.product_line,
+    ),
     status: row.status,
     client: {
       id: clientEmbed.id,

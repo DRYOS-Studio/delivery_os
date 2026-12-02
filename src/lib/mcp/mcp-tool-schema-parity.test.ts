@@ -1,6 +1,7 @@
+import { CATALOG_OFFER_GROUPS } from "@/lib/catalog/catalog-offer";
 import { describe, expect, it } from "vitest";
 import { MCP_TOOL_DEFINITIONS } from "@/lib/mcp/tools/registry";
-import { MCP_TOOL_ZOD_ARGS } from "@/lib/mcp/tool-args/bindings";
+import { applyZodInputSchemas, MCP_TOOL_ZOD_ARGS } from "@/lib/mcp/tool-args/bindings";
 import { mcpInputSchemaFromZod } from "@/lib/mcp/tool-args/mcp-json-schema";
 import {
   createClientContractMcpSchema,
@@ -18,12 +19,15 @@ function toolSchema(name: string) {
 
 describe("MCP tools/list schema parity (Zod-derived)", () => {
   it("generates JSON Schema for every bound write tool without throwing", () => {
+    const withSchemas = applyZodInputSchemas(MCP_TOOL_DEFINITIONS);
     for (const [name, zod] of Object.entries(MCP_TOOL_ZOD_ARGS)) {
       expect(() => mcpInputSchemaFromZod(zod), name).not.toThrow();
-      const def = MCP_TOOL_DEFINITIONS.find((d) => d.name === name);
+      const def = withSchemas.find((d) => d.name === name);
       expect(def, `registry missing tool ${name}`).toBeDefined();
-      if (def) {
-        expect(def.inputSchema).toEqual(mcpInputSchemaFromZod(zod));
+      const published = MCP_TOOL_DEFINITIONS.find((d) => d.name === name);
+      expect(published, `registry missing tool ${name}`).toBeDefined();
+      if (def && published) {
+        expect(published.inputSchema).toEqual(def.inputSchema);
       }
     }
   });
@@ -42,12 +46,43 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
     expect(schema.properties?.first_billing_date).toBeDefined();
     expect(schema.properties?.notes).toBeDefined();
     expect(schema.properties?.idempotency_key).toBeDefined();
+    expect(schema.properties?.operation_id).toBeDefined();
   });
 
   it("update_client_contract exposes the same body fields plus contract_id", () => {
     const schema = toolSchema("update_client_contract");
     expect(schema.properties?.status?.enum).toEqual(["rascunho", "vigente", "encerrada"]);
     expect(schema.required).toEqual(["contract_id"]);
+    expect(schema.properties?.operation_id).toBeDefined();
+  });
+
+  it("update_client_charge aceita operation_id", () => {
+    const schema = toolSchema("update_client_charge");
+    expect(schema.properties?.operation_id).toBeDefined();
+  });
+
+  it("update_company_payable expõe patch parcial", () => {
+    const schema = toolSchema("update_company_payable");
+    expect(schema.properties?.payable_id).toBeDefined();
+    expect(schema.properties?.due_date).toBeDefined();
+    expect(schema.properties?.operation_id).toBeDefined();
+    expect(schema.required).toEqual(["payable_id"]);
+  });
+
+  it("delete_company_payable exige confirm e payable_id", () => {
+    const schema = toolSchema("delete_company_payable");
+    expect(schema.required).toEqual(["payable_id", "confirm"]);
+    const applied = applyZodInputSchemas(MCP_TOOL_DEFINITIONS).find(
+      (d) => d.name === "delete_company_payable",
+    );
+    expect(applied?.inputSchema).toMatchObject({ additionalProperties: false });
+  });
+
+  it("update_client_charge_disbursement expõe campos de ajuste", () => {
+    const schema = toolSchema("update_client_charge_disbursement");
+    expect(schema.properties?.operation_cost_id).toBeDefined();
+    expect(schema.properties?.due_date).toBeDefined();
+    expect(schema.properties?.amount).toBeDefined();
   });
 
   it("update_client_contract aceita patch parcial (metadata + end_date)", () => {
@@ -71,7 +106,9 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
   it("update_operation exposes writable status enum (not truncated client_id-only)", () => {
     const schema = toolSchema("update_operation");
     expect(schema.properties?.status).toBeDefined();
-    expect(schema.properties?.product_line?.enum ?? schema.properties?.product_line).toBeDefined();
+    expect(schema.properties?.catalog_group?.enum).toEqual([
+      ...CATALOG_OFFER_GROUPS,
+    ]);
     expect(schema.required).toEqual(expect.arrayContaining(["operation_id"]));
   });
 

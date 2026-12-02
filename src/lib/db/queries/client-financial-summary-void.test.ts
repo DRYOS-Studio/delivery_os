@@ -22,6 +22,8 @@ describe("consolidado do cliente e custos anulados", () => {
     startedAt: "2026-01-01",
     endedAt: null,
     notes: null,
+    referralPartnerId: null,
+    referralPartnerName: null,
     createdAt: "",
     updatedAt: "",
   };

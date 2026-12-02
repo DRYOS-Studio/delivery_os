@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
 import { ClientIdentitySection } from "@/components/domain/ClientIdentitySection";
+import { ClientWebProfilesSection } from "@/components/domain/ClientWebProfilesSection";
+import { getProfile } from "@/lib/auth/server";
+import { listClientWebProfiles } from "@/lib/db/queries/client-web-profiles";
 import { getClient } from "@/lib/db/queries/clients";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,7 +14,21 @@ export default async function Page({
 }): Promise<React.JSX.Element> {
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
-  const client = await getClient(id);
+  const [client, profile, webProfiles] = await Promise.all([
+    getClient(id),
+    getProfile(),
+    listClientWebProfiles(id),
+  ]);
   if (!client) notFound();
-  return <ClientIdentitySection client={client} />;
+  const isAdmin = profile?.role === "admin";
+  return (
+    <>
+      <ClientIdentitySection client={client} isAdmin={isAdmin} />
+      <ClientWebProfilesSection
+        clientId={id}
+        profiles={webProfiles}
+        isAdmin={isAdmin}
+      />
+    </>
+  );
 }

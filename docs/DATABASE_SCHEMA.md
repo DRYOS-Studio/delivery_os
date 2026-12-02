@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-11-26 (integração Google Calendar — OAuth singleton + sync em meetings)
+**Última análise**: 2026-12-02 (contatos admin-only + web profiles cliente; integração Google Calendar — OAuth singleton + sync em meetings)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -12,10 +12,10 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 | Módulo | Tabelas | Total |
 |---|---|---|
-| **Cliente** | `clients`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 6 |
+| **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 8 |
 | **Operação** | `operations`, `operation_financials` | 2 |
 | **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_assignees` | 5 |
-| **Pessoas** | `persons`, `person_compensation` | 2 |
+| **Pessoas** | `persons`, `person_external_contacts`, `person_compensation` | 3 |
 | **Briefing** | `briefings`, `briefing_versions` | 2 |
 | **Reuniões / Decisões** | `meetings`, `meeting_attendees`, `meeting_agenda_items`, `meeting_agenda_next_steps`, `decisions`, `operation_risk_blockers` | 6 |
 | **Anexos** | `attachments` | 1 |
@@ -34,7 +34,10 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Notificações** | `notifications_log` | 1 |
 | **Auditoria** | `activity_events` | 1 |
 | **Comentários** | `task_comments`, `operation_comments` | 2 |
-| **Total atual** | | **43** |
+| **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
+| **Cliente · recebimento** | `client_charge_disbursements` | 1 |
+| **Financeiro Dryos** | `company_payables` | 1 |
+| **Total atual** | | **51** |
 
 ---
 
@@ -44,34 +47,33 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 ### `clients` — empresa atendida pela DRYOS
 
-Origem de Operações, Pessoas externas, Credenciais (v2).
+Origem de Operações, Pessoas externas, Credenciais (v2). **Campos sensíveis** (CNPJ/CPF, endereço, e-mails/telefones de contato, rep. legal CPF/e-mail) migraram para `client_sensitive_contacts` (RLS admin-only SELECT).
 
 | Coluna | Tipo | Notas |
 |---|---|---|
 | `id` | uuid PK | gen_random_uuid() |
 | `name` | text NOT NULL | nome fantasia / uso interno |
-| `slug` | text UNIQUE NOT NULL | URL-safe; pra futuro link público |
-| `legal_name` | text | razão social (PJ) |
-| `cnpj` | text | só dígitos (14); CHECK length=14; display formata |
-| `inscricao_estadual` | text | nullable |
-| `primary_contact_name` | text | contato principal, texto livre (não FK pra persons) |
-| `primary_contact_email` | text | CHECK shape `%_@_%.%` |
-| `primary_contact_phone` | text | sem máscara (BR/intl) |
-| `address_street`, `address_number`, `address_complement`, `address_district`, `address_city` | text | endereço plano nullable |
-| `address_state` | text | UF 2 chars maiúsculas; CHECK length=2 |
-| `address_zip` | text | só dígitos (8); CHECK length=8; display formata |
-| `person_type` | text | `pf` \| `pj` — qualificação contratual |
-| `cpf` | text | só dígitos (11); PF ou rep. legal |
-| `profession`, `marital_status`, `trade_name` | text | PF/PJ (contrato) |
-| `formal_email` | text | comunicações formais |
-| `focal_point_*`, `financial_contact_*` | text | ponto focal e financeiro |
-| `legal_representative_*` | text | representante legal (PJ), incl. `legal_representative_marital_status` |
-| `notes` | text | livre, max 1000 chars (validado no app) |
-| `journey_status` | enum `client_journey_status` | jornada comercial (distinto de contrato) |
+| `slug` | text UNIQUE NOT NULL | URL-safe |
+| `legal_name`, `trade_name` | text | razão / fantasia (PJ) |
+| `person_type`, `profession`, `marital_status` | text | qualificação contratual |
+| `legal_representative_name`, `legal_representative_role`, `legal_representative_marital_status` | text | rep. legal (sem CPF/e-mail aqui) |
+| `notes` | text | livre |
+| `journey_status` | enum `client_journey_status` | jornada comercial |
 | `created_at`, `updated_at`, `archived_at` | timestamptz | soft-delete via `archived_at` |
 
-CHECKs: `cnpj`, `address_state`, `address_zip` (length), `primary_contact_email` (shape).
-RLS: `authenticated_full_access` (sem 1). Granularidade Admin/Membro entra com `profiles` (sem 2+).
+RLS: `clients_scoped_select` — membro vê Clientes das Operações atribuídas; **não** lê `client_sensitive_contacts`.
+
+### `client_sensitive_contacts` — contatos e documentos (admin)
+
+1:1 com `clients.client_id` PK. Backfill a partir de colunas antigas de `clients` (migration `20261202150000`).
+
+RLS: **somente** `is_admin()` em SELECT/INSERT/UPDATE/DELETE.
+
+### `client_web_profiles` — site e redes sociais
+
+Múltiplos por `kind` (`website`, `instagram`, `tiktok`, `google_business`): `url`, `label` opcional, `sort_order`, `archived_at`.
+
+RLS: membro alocado **lê**; **escreve** só admin. MCP: `list/create/update/archive_client_web_profile`.
 
 ### `client_registration_invitations` — convite de autocadastro por link
 
@@ -133,6 +135,8 @@ Lançamentos pontuais (anúncios, horas comerciais, comissão, ferramentas). **N
 
 Migration: `20261110400000_client_acquisition_costs.sql`
 
+Coluna opcional `referral_partner_id` → `referral_partners` (comissão de indicação atribuída ao parceiro). Migration: `20261129160000_referral_partners_portal.sql`.
+
 ### `client_contracts` — contrato comercial (arquivo + metadados)
 
 Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path prefixado com `<client_id>/`). Apenas **admin** via RLS e policies de Storage. `uploaded_by` → `profiles`.
@@ -141,6 +145,7 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 |---|---|---|
 | `id` | uuid PK | |
 | `client_id` | uuid NOT NULL → clients (CASCADE) | |
+| `operation_id` | uuid → operations | nullable; SET NULL; trigger exige mesmo `client_id` |
 | `label` | text NOT NULL | CHECK trim length ≥ 2 |
 | `monthly_value` | numeric(14,2) | nullable |
 | `implementation_fee` | numeric(14,2) | nullable; taxa de implantação única (≥0) |
@@ -149,7 +154,7 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 | `currency` | text NOT NULL default `BRL` | |
 | `reajuste_notes` | text | nullable |
 | `start_date`, `end_date` | date | nullable; CHECK `end >= start` quando ambos |
-| `payment_day_of_month` | int | nullable; 1–28 |
+| `payment_day_of_month` | int | nullable; 1–30 (meses curtos: vencimento no último dia na geração) |
 | `status` | enum `client_contract_status` | `rascunho` \| `vigente` \| `encerrada` |
 | `notes` | text | nullable |
 | `storage_path` | text NOT NULL | CHECK prefix `<client_id>/` |
@@ -184,6 +189,41 @@ Registro interno de caixa por cliente/contrato/operação. Sem gateway nesta fas
 | `external_provider` / `external_id` | text | futuro emissor/gateway |
 
 Índice único parcial `(client_contract_id, charge_type, competence)` para geração idempotente.
+
+---
+
+### `client_charge_disbursements` — despesas do recebimento (comissão ao parceiro)
+
+Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Categoria `comissao` aceita `referral_partner_id` opcional; `outros` não pode ter parceiro. `operation_cost_id` (UNIQUE com `client_charge_id`) amarra auto-lançamento ao custo de comissão da operação. Migration: `20261130210000_ccd_operation_cost_id.sql`. `paid_at` null = parceiro a receber; preenchido = já pago (visível no portal). Fonte **canônica** de comissão no `/parceiro`; legado (custos operação/CAC) no RPC só quando o cliente não tem despesa de comissão no recebimento. `partner_commission_payouts` manual (`source_charge_disbursement_id IS NULL`) = ajustes avulsos. Admin ALL; parceiro SELECT só linhas com seu `referral_partner_id`. Migration: `20261130120000_client_charge_disbursements.sql`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `client_charge_id` | uuid → client_charges | CASCADE |
+| `client_id` | uuid → clients | denormalizado |
+| `category` | enum | `comissao` \| `outros` |
+| `amount` | numeric(14,2) | > 0 |
+| `referral_partner_id` | uuid → referral_partners | nullable; portal só se preenchido |
+| `paid_at` | date | pagamento ao parceiro |
+| `due_date` | date | vencimento editável (categoria `outros`) |
+
+---
+
+### `company_payables` — contas a pagar internas Dryos
+
+Lançamento manual de saídas de caixa (ferramentas, serviços, time, impostos). Opcional `client_id` / `operation_id` para rastreio. `voided_at` anula sem apagar. `recurrence_monthly` habilita duplicar próximo mês na UI. RLS admin-only. Migration: `20261130130000_company_payables.sql`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `description` | text | 1–500 chars |
+| `category` | enum | ferramentas \| servicos \| time \| impostos \| outros |
+| `amount` | numeric(14,2) | > 0 |
+| `due_date` | date | vencimento |
+| `paid_at` / `paid_amount` | date / numeric | par obrigatório quando pago |
+| `payment_method` | text | forma |
+| `notes` | text | observações |
+| `client_id` / `operation_id` | uuid | opcional |
+| `recurrence_monthly` | boolean | default false |
+| `voided_at` | timestamptz | soft void |
 
 ---
 
@@ -256,6 +296,8 @@ Discriminada por `kind`; campos mutuamente exclusivos via CHECK constraint.
 
 CHECK `chk_persons_kind_consistency`: garante exclusividade.
 
+RLS `persons_scoped_select`: admin; interna com alocação em op visível; interna ligada ao `profiles.person_id` do usuário; interna de colega na mesma operação (`operation_members` + `profiles.person_id`); externa do cliente com op visível; interna em tarefa de área concedida.
+
 ---
 
 ### `person_compensation` — compensação da Pessoa (admin-only)
@@ -272,13 +314,14 @@ CHECK `chk_persons_kind_consistency`: garante exclusividade.
 
 ---
 
-### `operations` — contrato comercial (Core / Spark / Studio)
+### `operations` — contrato comercial (grupo do catálogo)
 
 | Coluna | Tipo | Notas |
 |---|---|---|
 | `id` | uuid PK | |
 | `client_id` | uuid NOT NULL → clients (RESTRICT) | |
-| `product_line` | enum `product_line` | core / spark / studio |
+| `catalog_group` | enum `catalog_offer_group` | nullable; linha de produto (FD, Automações, DRYOS OS, Revenue, Studio) |
+| `product_line` | enum `product_line` | **legado** core / spark / studio — nullable; deprecado em favor de `catalog_group` |
 | `name` | text NOT NULL | |
 | `status` | enum `operation_status` default `em_construcao` | ativos: em_construcao / em_operacao / janela_critica · terminais: concluida / cancelada (e arquivada, legado — nunca escrito). Terminal e `archived_at` são eixos distintos: terminal sai dos agregados, `archived_at` tira da vista |
 | *(financeiro)* | — | MRR, recorrência, custo fixo mensal, alíquota e webhook de notificação migrados para `operation_financials` (RLS admin-only). Colunas removidas de `operations`. |
@@ -466,6 +509,7 @@ Itens de custo com categoria (`operation_cost_category`), recorrência mensal ou
 | `started_at` | date NOT NULL default current_date | |
 | `ended_at` | date | nullable; CHECK >= started_at |
 | `notes` | text | nullable |
+| `referral_partner_id` | uuid → `referral_partners` | nullable; parceiro destinatário (categoria `comissoes`) |
 | `created_at`, `updated_at` | timestamptz | |
 
 Index: `(operation_id, recurrence)`.
@@ -817,7 +861,7 @@ Ofertas canônicas alinhadas ao repo **dryos-conteudo** (`funcionarios_digitais`
 | `slug` | text NOT NULL UNIQUE | CHECK regex `^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$` (URL-safe kebab-case) |
 | `description` | text | opcional, livre |
 | `default_cycle_type` | enum `frente_cycle_type` | nullable; sugestão de ciclo ao usar este produto na Frente |
-| `catalog_group` | enum `catalog_offer_group` | nullable; grupo comercial (FD, Automações, DRYOS OS, Studio) |
+| `catalog_group` | enum `catalog_offer_group` | nullable; grupo comercial (FD, Automações, DRYOS OS, Revenue, Studio) |
 | `catalog_kind` | enum `catalog_offer_kind` | `product` / `plan` / `studio_category`; default `product` |
 | `sort_order` | smallint NOT NULL default 0 | ordem dentro do grupo na UI |
 | `content_ref` | text | path relativo no dryos-conteudo (referência, sem preço) |
@@ -1056,7 +1100,8 @@ cross-tenant.
 
 | Enum | Valores |
 |---|---|
-| `product_line` | core, spark, studio |
+| `catalog_offer_group` | funcionarios_digitais, automacoes, dryos_os, revenue, studio |
+| `product_line` | core, spark, studio (legado em `operations`) |
 | `frente_cycle_type` | a, b, c, d, e |
 | `frente_domain` | infra, dados_analiticos, dados_tecnicos |
 | `operation_status` | em_construcao, em_operacao, janela_critica, concluida, cancelada, arquivada (legado) |
@@ -1070,7 +1115,7 @@ cross-tenant.
 | `sla_incident_status` | open, responded, resolved, cancelled |
 | `severity_level` | low, medium, high, critical |
 | `product_recommendation` | core, spark, studio |
-| `user_role` | admin, member |
+| `user_role` | admin, member, partner |
 | `task_status` | todo, doing, blocked, done |
 | `client_contract_status` | rascunho, vigente, encerrada |
 
@@ -1135,6 +1180,20 @@ cross-tenant.
 | 20261107040000 | client_contracts_implementation_fee | repo — coluna `implementation_fee` opcional |
 | 20261107050000 | client_contracts_billing_semantics | repo — `first_billing_date`, `implementation_fee_paid` |
 | 20261107060000 | client_contracts_metadata_only | repo — contrato sem arquivo (storage NULL) |
+| 20261129155900 | add_partner_role | repo — enum `user_role` + valor `partner` (transação separada, evita 55P04) |
+| 20261129160000 | referral_partners_portal | repo — portal `/parceiro`, RPC `partner_portal_snapshot` (requer `add_partner_role`) |
+| 20261129180000 | partner_portal_snapshot_admin | repo — legado PR #230: `_partner_portal_snapshot_impl` (supersedida por 30120* e 30140000) |
+| 20261130120000 | client_charge_disbursements | repo — despesas do recebimento; comissão → parceiro |
+| 20261130120100 | partner_portal_charge_disbursements | repo — RPC snapshot prioriza recebimento; `source_charge_disbursement_id` anti-duplicação |
+| 20261130120200 | partner_commission_payment_day | repo — `commission_payment_day`, vencimento mês seguinte, `nextPayment` no portal |
+| 20261130130000 | company_payables | repo — contas a pagar internas Dryos + due_date em disbursements |
+| 20261130140000 | partner_portal_snapshot_reconcile | repo — reaplica RPC canônico pós-29180000; drop `_partner_portal_snapshot_impl` |
+| 20261130210000 | ccd_operation_cost_id | repo — idempotência comissão por `operation_cost_id` |
+| 20261130220000 | client_contracts_operation_id | repo — vínculo contrato → operação; cobranças e repoint |
+
+### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
+
+Parceiros indicadores com login opcional (`profiles.role=partner` + `profile_id`). Coluna opcional `commission_payment_day` (1–30 na UI/MCP; DB aceita até 31 em meses longos): vencimento da comissão = esse dia no **mês seguinte** ao fato gerador (mês do `paid_at` da cobrança nas despesas de recebimento; mês de competência no legado MRR/CAC). RPC expõe `dueDate` por linha pendente e `nextPayment` (data mais próxima + total na data). Indicações por cliente; comissão no **recebimento do cliente** (`client_charge_disbursements`) é a fonte principal no portal; pagamento manual em `partner_commission_payouts` só ajustes (`source_charge_disbursement_id` nulo). Prévia admin: `partner_portal_snapshot_for_admin`. Migrations: `20261129155900_add_partner_role.sql`, `20261129160000_referral_partners_portal.sql`, `20261130120000_*`, `20261130120100_*`, `20261130120200_partner_commission_payment_day.sql`, `20261130140000_partner_portal_snapshot_reconcile.sql` (se `20261129180000` foi aplicada isoladamente).
 
 Seeds dev (não-permanentes):
 - `supabase/seed/dev_demo.sql` — 3 Clientes + 3 Operações + 3 Frentes + 2 Pessoas + 3 Alocações

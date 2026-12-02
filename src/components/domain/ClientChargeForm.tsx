@@ -17,12 +17,19 @@ import { canSetChargeBillingStatus } from "@/lib/utils/client-charge-rules";
 const inputCn =
   "w-full rounded border border-line bg-cream-paper px-3 py-2 text-sm";
 
+type OperationOption = { id: string; name: string };
+
 type Props = {
   clientId: string;
   charge: ClientChargeRow;
+  operationOptions: OperationOption[];
 };
 
-export function ClientChargeForm({ clientId, charge }: Props): React.JSX.Element {
+export function ClientChargeForm({
+  clientId,
+  charge,
+  operationOptions,
+}: Props): React.JSX.Element {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +83,22 @@ export function ClientChargeForm({ clientId, charge }: Props): React.JSX.Element
         </p>
       )}
       <form action={onSubmit} className="grid gap-3">
+        <Field label="Operação" htmlFor="operation_id">
+          <select
+            id="operation_id"
+            name="operation_id"
+            defaultValue={charge.operationId ?? ""}
+            className={inputCn}
+            disabled={busy}
+          >
+            <option value="">Sem operação vinculada</option>
+            {operationOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Valor bruto (R$)" htmlFor="amount" required>
           <input
             id="amount"

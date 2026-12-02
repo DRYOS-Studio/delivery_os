@@ -2,8 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ClientChargeDisbursementsPanel } from "@/components/domain/ClientChargeDisbursementsPanel";
 import type { ClientContractRow } from "@/lib/db/queries/client-contracts";
 import type { ClientChargeRow } from "@/lib/db/queries/client-charges";
+import type { ClientChargeDisbursementRow } from "@/lib/db/queries/client-charge-disbursements";
+import type { ReferralPartnerRow } from "@/lib/db/queries/referral-partners";
 import {
   cancelClientChargeAction,
   deleteClientChargeAction,
@@ -31,6 +34,8 @@ type Props = {
   charges: ClientChargeRow[];
   contracts: ClientContractRow[];
   registeredMrr: number;
+  partners?: Pick<ReferralPartnerRow, "id" | "name">[];
+  disbursements?: ClientChargeDisbursementRow[];
 };
 
 const TYPE_LABEL: Record<ClientChargeRow["chargeType"], string> = {
@@ -61,6 +66,8 @@ export function ClientChargesSection({
   charges,
   contracts,
   registeredMrr,
+  partners = [],
+  disbursements = [],
 }: Props): React.JSX.Element {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -321,6 +328,13 @@ export function ClientChargesSection({
                       {c.paymentMethod ? ` · ${c.paymentMethod}` : ""}
                     </p>
                   )}
+                  <ClientChargeDisbursementsPanel
+                    clientId={clientId}
+                    chargeId={c.id}
+                    chargeHasPayment={hasPay}
+                    partners={partners}
+                    disbursements={disbursements}
+                  />
                 </li>
               );
             })}

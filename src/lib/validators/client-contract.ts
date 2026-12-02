@@ -14,6 +14,13 @@ function emptyToNull(s: string | undefined): string | null {
 export const clientContractFormSchema = z
   .object({
   label: z.string().trim().min(2, "Rótulo obrigatório.").max(200),
+  operation_id: z.preprocess(
+    (v) =>
+      v === null || v === undefined || v === ""
+        ? null
+        : String(v).trim(),
+    z.union([z.string().uuid("Operação inválida."), z.null()]),
+  ),
   monthly_value: z
     .string()
     .optional()
@@ -64,8 +71,8 @@ export const clientContractFormSchema = z
     .optional()
     .transform((s) => (s == null || s.trim() === "" ? null : Number(s)))
     .refine(
-      (n) => n === null || (Number.isInteger(n) && n >= 1 && n <= 28),
-      "Dia de pagamento entre 1 e 28.",
+      (n) => n === null || (Number.isInteger(n) && n >= 1 && n <= 30),
+      "Dia de pagamento entre 1 e 30.",
     ),
   status: clientContractStatusSchema,
   notes: z

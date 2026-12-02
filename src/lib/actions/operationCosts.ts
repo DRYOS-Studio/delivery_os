@@ -26,6 +26,9 @@ function parseFormData(formData: FormData) {
     started_at: ((formData.get("started_at") as string | null) ?? "").trim(),
     ended_at: ((formData.get("ended_at") as string | null) ?? "").trim(),
     notes: ((formData.get("notes") as string | null) ?? "").trim(),
+    referral_partner_id: (
+      (formData.get("referral_partner_id") as string | null) ?? ""
+    ).trim(),
   };
 }
 
@@ -56,6 +59,7 @@ function rowFromValidated(data: OperationCostOutput): {
   started_at: string;
   ended_at: string | null;
   notes: string | null;
+  referral_partner_id: string | null;
 } {
   const isPercentCommission =
     data.category === "comissoes" &&
@@ -72,6 +76,10 @@ function rowFromValidated(data: OperationCostOutput): {
     started_at: data.started_at,
     ended_at: data.ended_at ?? null,
     notes: data.notes ?? null,
+    referral_partner_id:
+      data.category === "comissoes" && "referral_partner_id" in data
+        ? (data.referral_partner_id ?? null)
+        : null,
   };
 }
 
@@ -104,6 +112,7 @@ export async function createOperationCostAction(
       started_at: row.started_at,
       ended_at: row.ended_at,
       notes: row.notes,
+      referral_partner_id: row.referral_partner_id,
     })
     .select("id")
     .single();
@@ -140,6 +149,7 @@ export async function updateOperationCostAction(
       started_at: row.started_at,
       ended_at: row.ended_at,
       notes: row.notes,
+      referral_partner_id: row.referral_partner_id,
     })
     .eq("id", id);
   if (error) return dbErr(error, "updateOperationCostAction");
