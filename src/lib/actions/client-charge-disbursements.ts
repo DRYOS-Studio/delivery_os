@@ -13,6 +13,10 @@ import {
 function revalidate(clientId: string) {
   revalidatePath(`/clients/${clientId}/cobrancas`);
   revalidatePath(`/admin/parceiros`);
+  // Ficha do parceiro e portal leem o pagamento desta despesa (paid_at).
+  revalidatePath("/admin/parceiros/[id]", "page");
+  revalidatePath("/admin/parceiros/[id]/previa", "page");
+  revalidatePath("/parceiro");
   revalidatePath("/admin/financeiro");
 }
 

@@ -5,6 +5,7 @@ import type { PartnerPortalSnapshot } from "@/lib/db/queries/partner-portal";
 import { formatMoneyBR } from "@/lib/utils/money";
 import { formatDateBR } from "@/lib/utils/date";
 import { clientJourneyLabel, clientJourneyVariant } from "@/lib/utils/client-journey-status";
+import { partnerCommissionLineStatus } from "@/lib/utils/partner-commission-line-status";
 
 type Props = {
   snapshot: PartnerPortalSnapshot;
@@ -110,46 +111,52 @@ export function PartnerPortalDashboard({
                 <p className="text-sm text-mute">Sem comissões neste período.</p>
               ) : (
                 <ul className="divide-y divide-line">
-                  {ref.lines.map((line) => (
-                    <li
-                      key={`${line.period}-${line.kind}-${line.label}`}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
-                    >
-                      <div>
-                        <p className="text-sm text-ink font-medium">{line.label}</p>
-                        <p className="font-mono text-[10px] text-mute uppercase tracking-wide">
-                          {kindLabel(line.kind)} · {line.period}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-3 text-sm">
-                        <span>
-                          Devido:{" "}
-                          <strong className="text-ink">{formatMoneyBR(line.dueAmount)}</strong>
-                        </span>
-                        <span>
-                          Pago:{" "}
-                          <strong className="text-ink">{formatMoneyBR(line.paidAmount)}</strong>
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <HandCoins className="w-3.5 h-3.5 text-sage-deep" strokeWidth={1.75} />
-                          Pendente:{" "}
-                          <strong className="text-ink">
-                            {formatMoneyBR(line.pendingAmount)}
-                          </strong>
-                        </span>
-                        {line.pendingAmount > 0 && line.kind !== "ajuste_manual" ? (
-                          <span className="text-xs text-mute w-full sm:w-auto">
-                            Vencimento:{" "}
+                  {ref.lines.map((line, idx) => {
+                    const status = partnerCommissionLineStatus(line);
+                    return (
+                      <li
+                        key={`${line.period}-${line.kind}-${line.label}-${idx}`}
+                        className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                      >
+                        <div>
+                          <p className="text-sm text-ink font-medium flex flex-wrap items-center gap-2">
+                            {line.label}
+                            <Pill variant={status.variant}>{status.label}</Pill>
+                          </p>
+                          <p className="font-mono text-[10px] text-mute uppercase tracking-wide">
+                            {kindLabel(line.kind)} · {line.period}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-3 text-sm">
+                          <span>
+                            Devido:{" "}
+                            <strong className="text-ink">{formatMoneyBR(line.dueAmount)}</strong>
+                          </span>
+                          <span>
+                            Pago:{" "}
+                            <strong className="text-ink">{formatMoneyBR(line.paidAmount)}</strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <HandCoins className="w-3.5 h-3.5 text-sage-deep" strokeWidth={1.75} />
+                            Pendente:{" "}
                             <strong className="text-ink">
-                              {line.dueDate
-                                ? formatDateBR(line.dueDate)
-                                : "data a definir"}
+                              {formatMoneyBR(line.pendingAmount)}
                             </strong>
                           </span>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
+                          {line.pendingAmount > 0 && line.kind !== "ajuste_manual" ? (
+                            <span className="text-xs text-mute w-full sm:w-auto">
+                              Vencimento:{" "}
+                              <strong className="text-ink">
+                                {line.dueDate
+                                  ? formatDateBR(line.dueDate)
+                                  : "data a definir"}
+                              </strong>
+                            </span>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </Card>

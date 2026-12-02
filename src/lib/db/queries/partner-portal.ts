@@ -9,6 +9,8 @@ export type PartnerPortalLine = {
   paidAmount: number;
   pendingAmount: number;
   dueDate: string | null;
+  /** Data em que a DRYOS pagou o parceiro (despesa do recebimento ou ajuste manual). */
+  paidAt: string | null;
 };
 
 export type PartnerPortalReferral = {
@@ -30,7 +32,7 @@ export type PartnerPortalSnapshot = {
   referrals: PartnerPortalReferral[];
 };
 
-type RpcPayload = {
+export type PartnerPortalRpcPayload = {
   partner: {
     id: string;
     name: string;
@@ -51,6 +53,7 @@ type RpcPayload = {
       paidAmount: number;
       pendingAmount: number;
       dueDate?: string | null;
+      paidAt?: string | null;
     }>;
   }>;
 };
@@ -69,7 +72,7 @@ function num(v: unknown): number {
   return 0;
 }
 
-function mapPartnerPortalPayload(raw: RpcPayload): PartnerPortalSnapshot {
+export function mapPartnerPortalPayload(raw: PartnerPortalRpcPayload): PartnerPortalSnapshot {
   return {
     partner: raw.partner
       ? {
@@ -104,6 +107,7 @@ function mapPartnerPortalPayload(raw: RpcPayload): PartnerPortalSnapshot {
         paidAmount: num(l.paidAmount),
         pendingAmount: num(l.pendingAmount),
         dueDate: isoDate(l.dueDate),
+        paidAt: isoDate(l.paidAt),
       })),
     })),
   };
@@ -122,7 +126,7 @@ export async function fetchPartnerPortalSnapshot(
   if (!data || typeof data !== "object") {
     return null;
   }
-  return mapPartnerPortalPayload(data as RpcPayload);
+  return mapPartnerPortalPayload(data as PartnerPortalRpcPayload);
 }
 
 export async function fetchPartnerPortalSnapshotForAdmin(
@@ -140,5 +144,5 @@ export async function fetchPartnerPortalSnapshotForAdmin(
   if (!data || typeof data !== "object") {
     return null;
   }
-  return mapPartnerPortalPayload(data as RpcPayload);
+  return mapPartnerPortalPayload(data as PartnerPortalRpcPayload);
 }
