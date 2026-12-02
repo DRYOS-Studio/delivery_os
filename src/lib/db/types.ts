@@ -410,6 +410,63 @@ export type Database = {
       }
       clients: {
         Row: {
+          archived_at: string | null
+          created_at: string
+          id: string
+          journey_status: Database["public"]["Enums"]["client_journey_status"]
+          legal_name: string | null
+          legal_representative_marital_status: string | null
+          legal_representative_name: string | null
+          legal_representative_role: string | null
+          marital_status: string | null
+          name: string
+          notes: string | null
+          person_type: string | null
+          profession: string | null
+          slug: string
+          trade_name: string | null
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          id?: string
+          journey_status?: Database["public"]["Enums"]["client_journey_status"]
+          legal_name?: string | null
+          legal_representative_marital_status?: string | null
+          legal_representative_name?: string | null
+          legal_representative_role?: string | null
+          marital_status?: string | null
+          name: string
+          notes?: string | null
+          person_type?: string | null
+          profession?: string | null
+          slug: string
+          trade_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          id?: string
+          journey_status?: Database["public"]["Enums"]["client_journey_status"]
+          legal_name?: string | null
+          legal_representative_marital_status?: string | null
+          legal_representative_name?: string | null
+          legal_representative_role?: string | null
+          marital_status?: string | null
+          name?: string
+          notes?: string | null
+          person_type?: string | null
+          profession?: string | null
+          slug?: string
+          trade_name?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      client_sensitive_contacts: {
+        Row: {
           address_city: string | null
           address_complement: string | null
           address_district: string | null
@@ -417,7 +474,7 @@ export type Database = {
           address_state: string | null
           address_street: string | null
           address_zip: string | null
-          archived_at: string | null
+          client_id: string
           cnpj: string | null
           cpf: string | null
           created_at: string
@@ -428,25 +485,12 @@ export type Database = {
           focal_point_name: string | null
           focal_point_phone: string | null
           formal_email: string | null
-          id: string
           inscricao_estadual: string | null
-          journey_status: Database["public"]["Enums"]["client_journey_status"]
-          legal_name: string | null
           legal_representative_cpf: string | null
           legal_representative_email: string | null
-          legal_representative_marital_status: string | null
-          legal_representative_name: string | null
-          legal_representative_role: string | null
-          marital_status: string | null
-          name: string
-          person_type: string | null
-          profession: string | null
-          trade_name: string | null
-          notes: string | null
           primary_contact_email: string | null
           primary_contact_name: string | null
           primary_contact_phone: string | null
-          slug: string
           updated_at: string
         }
         Insert: {
@@ -457,7 +501,7 @@ export type Database = {
           address_state?: string | null
           address_street?: string | null
           address_zip?: string | null
-          archived_at?: string | null
+          client_id: string
           cnpj?: string | null
           cpf?: string | null
           created_at?: string
@@ -468,25 +512,12 @@ export type Database = {
           focal_point_name?: string | null
           focal_point_phone?: string | null
           formal_email?: string | null
-          id?: string
           inscricao_estadual?: string | null
-          journey_status?: Database["public"]["Enums"]["client_journey_status"]
-          legal_name?: string | null
           legal_representative_cpf?: string | null
           legal_representative_email?: string | null
-          legal_representative_marital_status?: string | null
-          legal_representative_name?: string | null
-          legal_representative_role?: string | null
-          marital_status?: string | null
-          name: string
-          notes?: string | null
-          person_type?: string | null
-          profession?: string | null
           primary_contact_email?: string | null
           primary_contact_name?: string | null
           primary_contact_phone?: string | null
-          slug: string
-          trade_name?: string | null
           updated_at?: string
         }
         Update: {
@@ -497,7 +528,7 @@ export type Database = {
           address_state?: string | null
           address_street?: string | null
           address_zip?: string | null
-          archived_at?: string | null
+          client_id?: string
           cnpj?: string | null
           cpf?: string | null
           created_at?: string
@@ -508,28 +539,99 @@ export type Database = {
           focal_point_name?: string | null
           focal_point_phone?: string | null
           formal_email?: string | null
-          id?: string
           inscricao_estadual?: string | null
-          journey_status?: Database["public"]["Enums"]["client_journey_status"]
-          legal_name?: string | null
           legal_representative_cpf?: string | null
           legal_representative_email?: string | null
-          legal_representative_marital_status?: string | null
-          legal_representative_name?: string | null
-          legal_representative_role?: string | null
-          marital_status?: string | null
-          name?: string
-          notes?: string | null
-          person_type?: string | null
-          profession?: string | null
           primary_contact_email?: string | null
           primary_contact_name?: string | null
           primary_contact_phone?: string | null
-          slug?: string
-          trade_name?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fk_client_sensitive_contacts_client"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_web_profiles: {
+        Row: {
+          archived_at: string | null
+          client_id: string
+          created_at: string
+          id: string
+          kind: Database["public"]["Enums"]["client_web_profile_kind"]
+          label: string | null
+          sort_order: number
+          updated_at: string
+          url: string
+        }
+        Insert: {
+          archived_at?: string | null
+          client_id: string
+          created_at?: string
+          id?: string
+          kind: Database["public"]["Enums"]["client_web_profile_kind"]
+          label?: string | null
+          sort_order?: number
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          archived_at?: string | null
+          client_id?: string
+          created_at?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["client_web_profile_kind"]
+          label?: string | null
+          sort_order?: number
+          updated_at?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_client_web_profiles_client"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      person_external_contacts: {
+        Row: {
+          created_at: string
+          email: string | null
+          person_id: string
+          phone: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          person_id: string
+          phone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          person_id?: string
+          phone?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_person_external_contacts_person"
+            columns: ["person_id"]
+            isOneToOne: true
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       client_registration_invitations: {
         Row: {
@@ -3490,6 +3592,11 @@ export type Database = {
         | "aprovado"
         | "expirado"
         | "cancelado"
+      client_web_profile_kind:
+        | "website"
+        | "instagram"
+        | "tiktok"
+        | "google_business"
       client_journey_status:
         | "em_cadastro"
         | "onboarding_pendente"
@@ -3726,6 +3833,12 @@ export const Constants = {
         "aprovado",
         "expirado",
         "cancelado",
+      ],
+      client_web_profile_kind: [
+        "website",
+        "instagram",
+        "tiktok",
+        "google_business",
       ],
       client_journey_status: [
         "em_cadastro",

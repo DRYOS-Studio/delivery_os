@@ -1,8 +1,9 @@
 import type { ClientDetail } from "@/lib/db/queries/clients";
-import { formatCep, formatCnpj } from "@/lib/utils/mask";
+import { formatCep, formatCnpj, formatCpf } from "@/lib/utils/mask";
 
 type Props = {
   client: ClientDetail;
+  isAdmin?: boolean;
 };
 
 function hasAny(...vals: Array<string | null | undefined>): boolean {
@@ -38,8 +39,14 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-export function ClientIdentitySection({ client }: Props) {
+export function ClientIdentitySection({ client, isAdmin = false }: Props) {
   const hasPJ = hasAny(client.legal_name, client.cnpj, client.inscricao_estadual);
+  const hasLegalRep = hasAny(
+    client.legal_representative_name,
+    client.legal_representative_role,
+    isAdmin ? client.legal_representative_cpf : null,
+    isAdmin ? client.legal_representative_email : null,
+  );
   const hasContact = hasAny(
     client.primary_contact_name,
     client.primary_contact_email,
@@ -54,7 +61,7 @@ export function ClientIdentitySection({ client }: Props) {
     client.address_state,
     client.address_zip,
   );
-  if (!hasPJ && !hasContact && !hasAddress) return null;
+  if (!hasPJ && !hasContact && !hasAddress && !hasLegalRep) return null;
 
   const cnpj = formatCnpj(client.cnpj);
   const addressLine = formatAddressLine(client);
@@ -123,6 +130,36 @@ export function ClientIdentitySection({ client }: Props) {
               Endereço
             </h3>
             <p className="text-sm text-ink leading-relaxed">{addressLine}</p>
+          </div>
+        )}
+
+        {hasLegalRep && (
+          <div className="bg-card border border-line rounded p-4 space-y-3">
+            <h3 className="font-mono text-[10px] uppercase tracking-wide text-mute">
+              Representante legal
+            </h3>
+            {client.legal_representative_name && (
+              <Row label="Nome" value={client.legal_representative_name} />
+            )}
+            {client.legal_representative_role && (
+              <Row label="Cargo" value={client.legal_representative_role} />
+            )}
+            {isAdmin && client.legal_representative_cpf && (
+              <Row label="CPF" value={formatCpf(client.legal_representative_cpf)} />
+            )}
+            {isAdmin && client.legal_representative_email && (
+              <Row
+                label="E-mail"
+                value={
+                  <a
+                    href={`mailto:${client.legal_representative_email}`}
+                    className="text-oak hover:underline"
+                  >
+                    {client.legal_representative_email}
+                  </a>
+                }
+              />
+            )}
           </div>
         )}
 

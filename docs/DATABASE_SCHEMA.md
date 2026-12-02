@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-11-30 (parceiro vencimento comissão + financeiro admin + company_payables)
+**Última análise**: 2026-12-02 (contatos admin-only + web profiles cliente)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -12,10 +12,10 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 | Módulo | Tabelas | Total |
 |---|---|---|
-| **Cliente** | `clients`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 6 |
+| **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 8 |
 | **Operação** | `operations`, `operation_financials` | 2 |
 | **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_assignees` | 5 |
-| **Pessoas** | `persons`, `person_compensation` | 2 |
+| **Pessoas** | `persons`, `person_external_contacts`, `person_compensation` | 3 |
 | **Briefing** | `briefings`, `briefing_versions` | 2 |
 | **Reuniões / Decisões** | `meetings`, `meeting_attendees`, `meeting_agenda_items`, `meeting_agenda_next_steps`, `decisions`, `operation_risk_blockers` | 6 |
 | **Anexos** | `attachments` | 1 |
@@ -37,7 +37,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
 | **Financeiro Dryos** | `company_payables` | 1 |
-| **Total atual** | | **48** |
+| **Total atual** | | **51** |
 
 ---
 
@@ -47,34 +47,33 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 ### `clients` — empresa atendida pela DRYOS
 
-Origem de Operações, Pessoas externas, Credenciais (v2).
+Origem de Operações, Pessoas externas, Credenciais (v2). **Campos sensíveis** (CNPJ/CPF, endereço, e-mails/telefones de contato, rep. legal CPF/e-mail) migraram para `client_sensitive_contacts` (RLS admin-only SELECT).
 
 | Coluna | Tipo | Notas |
 |---|---|---|
 | `id` | uuid PK | gen_random_uuid() |
 | `name` | text NOT NULL | nome fantasia / uso interno |
-| `slug` | text UNIQUE NOT NULL | URL-safe; pra futuro link público |
-| `legal_name` | text | razão social (PJ) |
-| `cnpj` | text | só dígitos (14); CHECK length=14; display formata |
-| `inscricao_estadual` | text | nullable |
-| `primary_contact_name` | text | contato principal, texto livre (não FK pra persons) |
-| `primary_contact_email` | text | CHECK shape `%_@_%.%` |
-| `primary_contact_phone` | text | sem máscara (BR/intl) |
-| `address_street`, `address_number`, `address_complement`, `address_district`, `address_city` | text | endereço plano nullable |
-| `address_state` | text | UF 2 chars maiúsculas; CHECK length=2 |
-| `address_zip` | text | só dígitos (8); CHECK length=8; display formata |
-| `person_type` | text | `pf` \| `pj` — qualificação contratual |
-| `cpf` | text | só dígitos (11); PF ou rep. legal |
-| `profession`, `marital_status`, `trade_name` | text | PF/PJ (contrato) |
-| `formal_email` | text | comunicações formais |
-| `focal_point_*`, `financial_contact_*` | text | ponto focal e financeiro |
-| `legal_representative_*` | text | representante legal (PJ), incl. `legal_representative_marital_status` |
-| `notes` | text | livre, max 1000 chars (validado no app) |
-| `journey_status` | enum `client_journey_status` | jornada comercial (distinto de contrato) |
+| `slug` | text UNIQUE NOT NULL | URL-safe |
+| `legal_name`, `trade_name` | text | razão / fantasia (PJ) |
+| `person_type`, `profession`, `marital_status` | text | qualificação contratual |
+| `legal_representative_name`, `legal_representative_role`, `legal_representative_marital_status` | text | rep. legal (sem CPF/e-mail aqui) |
+| `notes` | text | livre |
+| `journey_status` | enum `client_journey_status` | jornada comercial |
 | `created_at`, `updated_at`, `archived_at` | timestamptz | soft-delete via `archived_at` |
 
-CHECKs: `cnpj`, `address_state`, `address_zip` (length), `primary_contact_email` (shape).
-RLS: `authenticated_full_access` (sem 1). Granularidade Admin/Membro entra com `profiles` (sem 2+).
+RLS: `clients_scoped_select` — membro vê Clientes das Operações atribuídas; **não** lê `client_sensitive_contacts`.
+
+### `client_sensitive_contacts` — contatos e documentos (admin)
+
+1:1 com `clients.client_id` PK. Backfill a partir de colunas antigas de `clients` (migration `20261202150000`).
+
+RLS: **somente** `is_admin()` em SELECT/INSERT/UPDATE/DELETE.
+
+### `client_web_profiles` — site e redes sociais
+
+Múltiplos por `kind` (`website`, `instagram`, `tiktok`, `google_business`): `url`, `label` opcional, `sort_order`, `archived_at`.
+
+RLS: membro alocado **lê**; **escreve** só admin. MCP: `list/create/update/archive_client_web_profile`.
 
 ### `client_registration_invitations` — convite de autocadastro por link
 

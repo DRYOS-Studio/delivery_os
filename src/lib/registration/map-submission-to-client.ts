@@ -1,39 +1,8 @@
+import type { ClientInsertFromRegistration } from "@/lib/db/client-payload";
 import type { ClientRegistrationSubmission } from "@/lib/validators/client-registration";
 import { slugify } from "@/lib/utils/slug";
 
-export type ClientInsertFromSubmission = {
-  name: string;
-  slug: string;
-  legal_name: string | null;
-  cnpj: string | null;
-  cpf: string | null;
-  person_type: "pf" | "pj";
-  profession: string | null;
-  marital_status: string | null;
-  trade_name: string | null;
-  formal_email: string | null;
-  primary_contact_name: string;
-  primary_contact_email: string;
-  primary_contact_phone: string;
-  focal_point_name: string;
-  focal_point_email: string;
-  focal_point_phone: string;
-  financial_contact_name: string;
-  financial_contact_email: string;
-  financial_contact_phone: string;
-  legal_representative_name: string | null;
-  legal_representative_role: string | null;
-  legal_representative_cpf: string | null;
-  legal_representative_email: string | null;
-  legal_representative_marital_status: string | null;
-  address_street: string;
-  address_number: string;
-  address_complement: string | null;
-  address_district: string;
-  address_city: string;
-  address_state: string;
-  address_zip: string;
-};
+export type ClientInsertFromSubmission = ClientInsertFromRegistration;
 
 function uniqueSlug(base: string, attempt: number): string {
   const slug = slugify(base);

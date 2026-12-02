@@ -1,39 +1,43 @@
 import { getClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  CLIENT_PUBLIC_COLUMNS,
+  mergeClientRows,
+  splitClientFormPayload,
+} from "@/lib/db/client-payload";
 import type { Database } from "@/lib/db/types";
 import { clientSchema } from "@/lib/validators/client";
 import { isClientJourneyStatus } from "@/lib/utils/client-journey-status";
 import {
   clampLimit,
   clampOffset,
+  mcpCallerIsAdmin,
   mcpRequireAdmin,
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
 import { z } from "zod";
 
-const CLIENT_SELECT =
-  "id, name, slug, notes, legal_name, cnpj, cpf, person_type, marital_status, legal_representative_name, legal_representative_role, legal_representative_cpf, legal_representative_marital_status, legal_representative_email, primary_contact_name, primary_contact_email, primary_contact_phone, address_city, address_state, journey_status, created_at, updated_at, archived_at";
+const CLIENT_PUBLIC_SELECT = CLIENT_PUBLIC_COLUMNS;
 
-function clientPayload(data: z.infer<typeof clientSchema>) {
-  return {
-    name: data.name,
-    slug: data.slug,
-    notes: data.notes ?? null,
-    legal_name: data.legal_name ?? null,
-    cnpj: data.cnpj ?? null,
-    inscricao_estadual: data.inscricao_estadual ?? null,
-    primary_contact_name: data.primary_contact_name ?? null,
-    primary_contact_email: data.primary_contact_email ?? null,
-    primary_contact_phone: data.primary_contact_phone ?? null,
-    address_street: data.address_street ?? null,
-    address_number: data.address_number ?? null,
-    address_complement: data.address_complement ?? null,
-    address_district: data.address_district ?? null,
-    address_city: data.address_city ?? null,
-    address_state: data.address_state ?? null,
-    address_zip: data.address_zip ?? null,
-  };
+async function attachSensitiveIfAdmin(
+  ctx: McpHandlerContext,
+  rows: Database["public"]["Tables"]["clients"]["Row"][],
+): Promise<unknown[]> {
+  const isAdmin = await mcpCallerIsAdmin(ctx.supabase, ctx.callerUserId);
+  if (!isAdmin) {
+    return rows.map((r) =>
+      mergeClientRows(r, null),
+    );
+  }
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const { data: sens, error } = await ctx.supabase
+    .from("client_sensitive_contacts")
+    .select("*")
+    .in("client_id", ids);
+  if (error) throw new Error(error.message);
+  const byId = new Map((sens ?? []).map((s) => [s.client_id, s]));
+  return rows.map((r) => mergeClientRows(r, byId.get(r.id) ?? null));
 }
 
 export async function mcpListClients(
@@ -47,7 +51,7 @@ export async function mcpListClients(
     typeof args.journey_status === "string" ? args.journey_status.trim() : "";
   let q = ctx.supabase
     .from("clients")
-    .select(CLIENT_SELECT)
+    .select(CLIENT_PUBLIC_SELECT)
     .order("name", { ascending: true })
     .range(offset, offset + limit - 1);
   if (!includeArchived) q = q.is("archived_at", null);
@@ -59,7 +63,8 @@ export async function mcpListClients(
   }
   const { data, error } = await q;
   if (error) return { ok: false, message: error.message };
-  return { ok: true, data: { clients: data ?? [] } };
+  const clients = await attachSensitiveIfAdmin(ctx, data ?? []);
+  return { ok: true, data: { clients } };
 }
 
 export async function mcpGetClientFinancialSummary(
@@ -68,6 +73,8 @@ export async function mcpGetClientFinancialSummary(
 ): Promise<McpToolResult<Record<string, unknown>>> {
   const id = typeof args.client_id === "string" ? args.client_id.trim() : "";
   if (!id) return { ok: false, message: "client_id obrigatório." };
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
   try {
     const s = await getClientFinancialSummary(
       id,
@@ -111,12 +118,13 @@ export async function mcpGetClient(
   if (!id) return { ok: false, message: "client_id obrigatório." };
   const { data, error } = await ctx.supabase
     .from("clients")
-    .select(CLIENT_SELECT)
+    .select(CLIENT_PUBLIC_SELECT)
     .eq("id", id)
     .maybeSingle();
   if (error) return { ok: false, message: error.message };
   if (!data) return { ok: false, message: "Cliente não encontrado.", notFound: true };
-  return { ok: true, data: { client: data } };
+  const [client] = await attachSensitiveIfAdmin(ctx, [data]);
+  return { ok: true, data: { client } };
 }
 
 const createClientArgs = clientSchema;
@@ -131,9 +139,10 @@ export async function mcpCreateClient(
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
+  const { public: publicRow, sensitive } = splitClientFormPayload(parsed.data);
   const { data, error } = await ctx.supabase
     .from("clients")
-    .insert(clientPayload(parsed.data))
+    .insert(publicRow)
     .select("id, slug")
     .single();
   if (error) {
@@ -141,6 +150,13 @@ export async function mcpCreateClient(
     return { ok: false, message: error.message };
   }
   if (!data) return { ok: false, message: "Falha ao criar." };
+  const { error: sensErr } = await ctx.supabase
+    .from("client_sensitive_contacts")
+    .upsert({ client_id: data.id, ...sensitive }, { onConflict: "client_id" });
+  if (sensErr) {
+    await ctx.supabase.from("clients").delete().eq("id", data.id);
+    return { ok: false, message: sensErr.message };
+  }
   return { ok: true, data };
 }
 
@@ -153,18 +169,22 @@ export async function mcpUpdateClient(
   const id = typeof args.client_id === "string" ? args.client_id.trim() : "";
   if (!id) return { ok: false, message: "client_id obrigatório." };
   const { client_id: _cid, idempotency_key: _ik, ...rest } = args;
+  void _cid;
+  void _ik;
   const parsed = createClientArgs.safeParse(rest);
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
-  const { error } = await ctx.supabase
-    .from("clients")
-    .update(clientPayload(parsed.data))
-    .eq("id", id);
+  const { public: publicRow, sensitive } = splitClientFormPayload(parsed.data);
+  const { error } = await ctx.supabase.from("clients").update(publicRow).eq("id", id);
   if (error) {
     if (error.code === "23505") return { ok: false, message: "Slug já em uso." };
     return { ok: false, message: error.message };
   }
+  const { error: sensErr } = await ctx.supabase
+    .from("client_sensitive_contacts")
+    .upsert({ client_id: id, ...sensitive }, { onConflict: "client_id" });
+  if (sensErr) return { ok: false, message: sensErr.message };
   return { ok: true, data: { id } };
 }
 

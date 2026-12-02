@@ -35,6 +35,12 @@ import {
   mcpUpdateClientTechItem,
 } from "@/lib/mcp/tools/client-tooling-tools";
 import {
+  mcpArchiveClientWebProfile,
+  mcpCreateClientWebProfile,
+  mcpListClientWebProfiles,
+  mcpUpdateClientWebProfile,
+} from "@/lib/mcp/tools/client-web-profiles-tools";
+import {
   mcpCreateRepositoryLink,
   mcpDeleteRepositoryLink,
   mcpListRepositoryLinks,
@@ -355,6 +361,22 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "delete_repository_link": {
       const r = await mcpDeleteRepositoryLink(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_client_web_profiles": {
+      const r = await mcpListClientWebProfiles(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_client_web_profile": {
+      const r = await mcpCreateClientWebProfile(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_client_web_profile": {
+      const r = await mcpUpdateClientWebProfile(ctx, args);
+      return flattenResult(r);
+    }
+    case "archive_client_web_profile": {
+      const r = await mcpArchiveClientWebProfile(ctx, args);
       return flattenResult(r);
     }
     case "list_client_tech_items": {

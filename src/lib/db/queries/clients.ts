@@ -1,5 +1,11 @@
 import { getProfile } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
+import {
+  CLIENT_PUBLIC_COLUMNS,
+  mergeClientRows,
+  type ClientDetail,
+} from "@/lib/db/client-payload";
+import { getClientSensitiveContacts } from "@/lib/db/queries/client-sensitive-contacts";
 import { sumClientAcquisitionCosts } from "@/lib/db/queries/client-acquisition-costs";
 import {
   ACTIVE_STATUSES,
@@ -7,7 +13,7 @@ import {
 } from "@/lib/utils/operation-status";
 import type { Database } from "@/lib/db/types";
 
-export type ClientDetail = Database["public"]["Tables"]["clients"]["Row"];
+export type { ClientDetail };
 
 export type ClientListItem = {
   id: string;
@@ -96,12 +102,14 @@ export async function getClient(id: string): Promise<ClientDetail | null> {
   const supabase = await createServer();
   const { data, error } = await supabase
     .from("clients")
-    .select("*")
+    .select(CLIENT_PUBLIC_COLUMNS)
     .eq("id", id)
     .is("archived_at", null)
     .maybeSingle();
   if (error) throw new Error(`getClient: ${error.message}`);
-  return data;
+  if (!data) return null;
+  const sensitive = await getClientSensitiveContacts(id);
+  return mergeClientRows(data, sensitive);
 }
 
 export async function countActiveClients(): Promise<number> {
