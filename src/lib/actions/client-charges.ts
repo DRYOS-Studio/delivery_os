@@ -24,6 +24,10 @@ function revalidateChargePaths(clientId: string) {
   revalidatePath(`/clients/${clientId}/cobrancas`);
   revalidatePath("/admin/dashboard");
   revalidatePath("/admin/financeiro");
+  // Recebimento cria/remove despesas de comissão lidas pela ficha do parceiro e pelo portal.
+  revalidatePath("/admin/parceiros/[id]", "page");
+  revalidatePath("/admin/parceiros/[id]/previa", "page");
+  revalidatePath("/parceiro");
 }
 
 export async function generateClientChargesAction(
