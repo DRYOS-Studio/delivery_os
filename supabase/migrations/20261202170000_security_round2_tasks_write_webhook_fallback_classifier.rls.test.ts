@@ -58,7 +58,7 @@ describe("migration 20261202170000 — classificador final (A1/A2)", () => {
   const start = "CREATE OR REPLACE FUNCTION public.is_sensitive_activity_event(";
   const header = slice(start, "AS $$");
   const body = slice(start, "$$;\n").slice(header.length);
-  const lists = [...body.matchAll(/\(([a-z_|]+)\)/g)].map((m) => m[1].split("|"));
+  const lists = [...body.matchAll(/\(([a-z_|]+)\)/g)].map((m) => (m[1] ?? "").split("|"));
 
   it("não é SECURITY DEFINER (só o cabeçalho; o COMMENT também cita a expressão)", () => {
     expect(header).not.toMatch(/SECURITY DEFINER/i);
