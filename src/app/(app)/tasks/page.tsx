@@ -11,6 +11,7 @@ import {
   parseTaskListScopeParams,
   resolveTaskListScope,
 } from "@/lib/tasks/task-list-scope";
+import { resolveTasksPageAssignee } from "@/lib/tasks/tasks-page-assignee";
 
 type SearchParams = Promise<{
   filter?: string;
@@ -34,18 +35,10 @@ export default async function Page({
   const raw = await searchParams;
   const filter = parseFilter(raw.filter);
 
-  let effectiveAssignee: string | undefined;
-  let selectedAssignee: string;
-  if (raw.assignee === "all") {
-    effectiveAssignee = undefined;
-    selectedAssignee = "all";
-  } else if (raw.assignee) {
-    effectiveAssignee = raw.assignee;
-    selectedAssignee = raw.assignee;
-  } else {
-    effectiveAssignee = profile.personId ?? undefined;
-    selectedAssignee = profile.personId ?? "all";
-  }
+  const { effectiveAssignee, selectedAssignee } = resolveTasksPageAssignee(
+    raw.assignee,
+    profile.personId,
+  );
 
   const scopeOptions = await listTaskScopeFilterOptions();
   const scope = resolveTaskListScope(
