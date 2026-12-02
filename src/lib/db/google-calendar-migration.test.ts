@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 describe("google calendar migration", () => {
   it("define tabela singleton e colunas em meetings", () => {
     const sql = readFileSync(
-      "supabase/migrations/20261126120000_google_calendar_integration.sql",
+      "supabase/migrations/20261202190000_google_calendar_integration.sql",
       "utf8",
     );
     expect(sql).toContain("google_calendar_connections");

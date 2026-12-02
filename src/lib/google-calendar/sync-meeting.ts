@@ -45,19 +45,43 @@ async function loadMeetingForSync(
   return data;
 }
 
+/**
+ * E-mails dos participantes. Pessoa interna: persons.email. Pessoa externa (cliente):
+ * person_external_contacts.email — desde 20261202150100 o e-mail externo não fica em persons.
+ */
+export function mergeAttendeeEmails(
+  persons: { id: string; email: string | null }[],
+  externalContacts: { person_id: string; email: string | null }[],
+): string[] {
+  const externalByPerson = new Map(
+    externalContacts.map((c) => [c.person_id, c.email] as const),
+  );
+  const emails = persons
+    .map((p) => (p.email?.trim() || externalByPerson.get(p.id)?.trim() || "").toLowerCase())
+    .filter((e) => e.includes("@"));
+  return [...new Set(emails)];
+}
+
 async function loadAttendeeEmails(personIds: string[]): Promise<string[]> {
   if (personIds.length === 0) return [];
   const admin = createAdmin();
   const { data, error } = await admin
     .from("persons")
-    .select("email")
+    .select("id, email")
     .in("id", personIds)
     .is("archived_at", null);
   if (error) throw new Error(error.message);
-  const emails = (data ?? [])
-    .map((p) => p.email?.trim())
-    .filter((e): e is string => Boolean(e && e.includes("@")));
-  return [...new Set(emails)];
+  const persons = data ?? [];
+  if (persons.length === 0) return [];
+  const { data: contacts, error: cErr } = await admin
+    .from("person_external_contacts")
+    .select("person_id, email")
+    .in(
+      "person_id",
+      persons.map((p) => p.id),
+    );
+  if (cErr) throw new Error(cErr.message);
+  return mergeAttendeeEmails(persons, contacts ?? []);
 }
 
 async function loadOperationContext(operationId: string): Promise<{
