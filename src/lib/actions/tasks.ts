@@ -269,11 +269,19 @@ export async function changeTaskStatusAction(
   if (!current) return err("Tarefa não encontrada.", "not_found");
 
   const supabase = await createServer();
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from("tasks")
     .update({ status: parsed.data })
-    .eq("id", taskId);
+    .eq("id", taskId)
+    .select("id")
+    .maybeSingle();
   if (error) return dbErr(error, "changeTaskStatusAction");
+  if (!updated) {
+    return err(
+      "A tarefa não foi alterada. Ela pode não estar mais disponível ou você não tem permissão para movê-la.",
+      "not_updated",
+    );
+  }
 
   revalidateForTask(current.operationId, current.frenteId);
   return ok({ id: taskId });

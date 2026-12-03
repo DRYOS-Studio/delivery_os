@@ -1,0 +1,106 @@
+/**
+ * Modo de visualização do `/tasks` (Lista · Kanban · Calendário). Estado na
+ * URL (`?view=`); a última escolha fica num cookie para quando a URL não traz
+ * `view` — lido no servidor, então o primeiro render já sai no modo certo.
+ */
+import type { TaskStatus } from "@/lib/db/queries/tasks";
+import { compareByDueUrgency } from "@/lib/tasks/due-badge";
+
+export const TASKS_VIEWS = ["lista", "kanban", "calendario"] as const;
+export type TasksView = (typeof TASKS_VIEWS)[number];
+
+export const TASKS_VIEW_COOKIE = "dryos_tasks_view";
+/** Janela da coluna Concluída no Kanban. */
+export const KANBAN_DONE_WINDOW_DAYS = 30;
+
+const BASE_PATH = "/tasks";
+
+export function parseTasksView(raw: string | undefined | null): TasksView | null {
+  return (TASKS_VIEWS as readonly string[]).includes(raw ?? "")
+    ? (raw as TasksView)
+    : null;
+}
+
+/** URL vence; sem URL válida usa a lembrada; senão Lista. */
+export function resolveTasksView(
+  urlRaw: string | undefined,
+  rememberedRaw: string | undefined,
+): TasksView {
+  return parseTasksView(urlRaw) ?? parseTasksView(rememberedRaw) ?? "lista";
+}
+
+/** Troca só o `view`, preservando todos os outros params. */
+export function tasksViewHref(currentQuery: string, view: TasksView): string {
+  const params = new URLSearchParams(currentQuery);
+  params.set("view", view);
+  return `${BASE_PATH}?${params.toString()}`;
+}
+
+/** "Ver todas" da coluna Concluída: lista de concluídas, mesmos filtros. */
+export function kanbanDoneListHref(currentQuery: string): string {
+  const params = new URLSearchParams(currentQuery);
+  params.set("view", "lista");
+  params.set("filter", "done");
+  return `${BASE_PATH}?${params.toString()}`;
+}
+
+/**
+ * Início (00:00 de São Paulo, UTC-03 fixo desde 2019) do dia `days` antes de
+ * `today` — corte de `completed_at` da coluna Concluída.
+ */
+export function kanbanDoneSinceIso(
+  today: string,
+  days: number = KANBAN_DONE_WINDOW_DAYS,
+): string {
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const since = new Date(Date.UTC(y, m - 1, d - days));
+  const ymd = since.toISOString().slice(0, 10);
+  return `${ymd}T00:00:00-03:00`;
+}
+
+/** Mesmo destino do título na Lista: tarefa de área edita pela rota de área. */
+export function taskEditHref(task: {
+  id: string;
+  operationId: string;
+  frenteId: string | null;
+  areaId: string | null;
+}): string {
+  return task.areaId
+    ? `/operations/${task.operationId}/areas/${task.id}/edit`
+    : `/operations/${task.operationId}/frentes/${task.frenteId}/tasks/${task.id}/edit`;
+}
+
+/** Prefixo técnico de `dbErr` (`changeTaskStatusAction: …`) sai da mensagem. */
+const TECH_PREFIX = /^[a-z][a-zA-Z0-9_]*: /;
+
+export function kanbanMoveErrorMessage(
+  title: string,
+  targetLabel: string,
+  serverError: string,
+): string {
+  const reason = serverError.replace(TECH_PREFIX, "").trim().replace(/\.$/, "");
+  return `Não foi possível mover “${title}” para ${targetLabel}: ${reason}. A tarefa voltou para a coluna original.`;
+}
+
+export const KANBAN_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string }> = [
+  { status: "todo", label: "A fazer" },
+  { status: "doing", label: "Fazendo" },
+  { status: "blocked", label: "Bloqueada" },
+  { status: "done", label: "Concluída" },
+];
+
+export function groupTasksForKanban<
+  T extends { status: TaskStatus; dueDate: string | null; createdAt: string },
+>(tasks: T[]): Record<TaskStatus, T[]> {
+  const groups: Record<TaskStatus, T[]> = {
+    todo: [],
+    doing: [],
+    blocked: [],
+    done: [],
+  };
+  for (const t of tasks) groups[t.status].push(t);
+  for (const key of Object.keys(groups) as TaskStatus[]) {
+    groups[key].sort(compareByDueUrgency);
+  }
+  return groups;
+}

@@ -503,6 +503,80 @@ export async function listTasks(
   return filtered.map(mapCrossFrenteRow);
 }
 
+export type KanbanTasks = {
+  tasks: CrossFrenteTaskRow[];
+  /** Abertas além do teto (`TASKS_PAGE_LIMIT`) ficaram de fora. */
+  openTruncated: boolean;
+  /** Concluídas recentes além do teto ficaram de fora. */
+  doneTruncated: boolean;
+};
+
+/**
+ * Dados do Kanban: abertas (todo/doing/blocked) + concluídas com
+ * `completed_at >= doneSinceIso`. Mesmos filtros de `listTasks` (escopo,
+ * responsável com herança, Operação arquivada some). Duas consultas, cada
+ * uma com teto `TASKS_PAGE_LIMIT` (pede +1 linha só pra saber se cortou) —
+ * evita combinar o `.or()` de status com o `.or()` de herança do responsável.
+ */
+export async function listKanbanTasks(
+  assigneePersonId: string | undefined,
+  scope: TaskListScope | undefined,
+  doneSinceIso: string,
+): Promise<KanbanTasks> {
+  const supabase = await createServer();
+
+  let assignedIds: Set<string> | null = null;
+  let orFilter = "";
+  if (assigneePersonId) {
+    const inh = await resolveInheritanceFilter(supabase, assigneePersonId);
+    if (inh.ids.length === 0) {
+      return { tasks: [], openTruncated: false, doneTruncated: false };
+    }
+    assignedIds = new Set(inh.ids);
+    orFilter = inh.orFilter;
+  }
+
+  const base = () => {
+    let q = supabase
+      .from("tasks")
+      .select(crossFrenteSelect(Boolean(assigneePersonId)))
+      .is("operation.archived_at", null);
+    q = applyTaskListScope(q, scope);
+    if (orFilter) q = q.or(orFilter);
+    return q;
+  };
+
+  const [openRes, doneRes] = await Promise.all([
+    base()
+      .in("status", OPEN_STATUSES)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .limit(TASKS_PAGE_LIMIT + 1),
+    base()
+      .eq("status", "done")
+      .gte("completed_at", doneSinceIso)
+      .order("completed_at", { ascending: false })
+      .limit(TASKS_PAGE_LIMIT + 1),
+  ]);
+  const firstErr = openRes.error ?? doneRes.error;
+  if (firstErr) throw new Error(`listKanbanTasks: ${firstErr.message}`);
+
+  const openRows = (openRes.data ?? []) as unknown as CrossFrenteJoinedRow[];
+  const doneRows = (doneRes.data ?? []) as unknown as CrossFrenteJoinedRow[];
+  const openTruncated = openRows.length > TASKS_PAGE_LIMIT;
+  const doneTruncated = doneRows.length > TASKS_PAGE_LIMIT;
+  const rows = [
+    ...openRows.slice(0, TASKS_PAGE_LIMIT),
+    ...doneRows.slice(0, TASKS_PAGE_LIMIT),
+  ];
+  const filtered = assignedIds ? filterInheritedRows(rows, assignedIds) : rows;
+  return {
+    tasks: filtered.map(mapCrossFrenteRow),
+    openTruncated,
+    doneTruncated,
+  };
+}
+
 const COUNT_SELECT = `
   id, parent_task_id, status, operation_id, frente_id,
   assigneeLinks:task_assignees ( person_id ),
