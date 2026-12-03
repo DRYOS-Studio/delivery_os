@@ -448,6 +448,7 @@ Substitui `tasks.assignee_person_id`. Sem "responsável principal" — todos igu
 
 Index: `person_id`.
 RLS: gated por `can_see_task(task_id)` (cobre task de entrega via operação e task de área via área). Sem policy UPDATE (junção é insert/delete).
+Pessoa permitida (desde `20261203120000`): interna visível OU externa com `persons.client_id = operations.client_id` da tarefa. Policy INSERT + trigger `validate_task_assignee` (vale para admin). Substituição via RPC `replace_task_assignees(p_task_id, p_person_ids)` — SECURITY INVOKER, valida antes de apagar, atômica. Não altera `persons_scoped_select` nem `person_external_contacts`.
 
 ---
 
@@ -1168,6 +1169,7 @@ cross-tenant.
 | 20261130140000 | partner_portal_snapshot_reconcile | repo — reaplica RPC canônico pós-29180000; drop `_partner_portal_snapshot_impl` |
 | 20261130210000 | ccd_operation_cost_id | repo — idempotência comissão por `operation_cost_id` |
 | 20261130220000 | client_contracts_operation_id | repo — vínculo contrato → operação; cobranças e repoint |
+| 20261203120000 | external_task_assignees | repo, NÃO aplicada — externo do mesmo cliente como responsável; trigger cross-client; RPC atômica `replace_task_assignees` |
 
 ### `referral_partners` / `partner_referrals` / `partner_commission_payouts`
 

@@ -517,6 +517,7 @@ export async function countActiveOperations(): Promise<number> {
 export type OperationWithFrentes = {
   id: string;
   name: string;
+  clientId: string | null;
   clientName: string;
   frentes: { id: string; name: string }[];
 };
@@ -535,7 +536,7 @@ export async function listOperationsWithFrentes(): Promise<
     .select(
       `
       id, name,
-      client:clients!fk_operations_client_id!inner (name, archived_at),
+      client:clients!fk_operations_client_id!inner (id, name, archived_at),
       frentes (id, name, archived_at)
       `,
     )
@@ -549,7 +550,7 @@ export async function listOperationsWithFrentes(): Promise<
   type Row = {
     id: string;
     name: string;
-    client: { name: string } | { name: string }[] | null;
+    client: { id: string; name: string } | { id: string; name: string }[] | null;
     frentes:
       | { id: string; name: string; archived_at: string | null }[]
       | null;
@@ -565,6 +566,7 @@ export async function listOperationsWithFrentes(): Promise<
       return {
         id: op.id,
         name: op.name,
+        clientId: client?.id ?? null,
         clientName: client?.name ?? "—",
         frentes,
       };

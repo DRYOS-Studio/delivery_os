@@ -100,6 +100,9 @@ export function AreaTasksSection({
                       ))}
                     </div>
                   )}
+                  {t.assignees.some((a) => a.kind === "external") && (
+                    <Pill variant="neutral">externo</Pill>
+                  )}
                   {duePill && <Pill variant={duePill.variant}>{duePill.text}</Pill>}
                   {isAdmin && <DeleteTaskButton taskId={t.id} title={t.title} />}
                 </li>

@@ -19,7 +19,7 @@ const TASK_SELECT = `
     id, name, status,
     client:clients!fk_operations_client_id ( id, name, slug )
   ),
-  assignees:task_assignees ( person_id, person:persons!fk_task_assignees_person_id ( id, name ) )
+  assignees:task_assignees ( person_id, person:persons!fk_task_assignees_person_id ( id, name, kind ) )
 `;
 
 const listArgs = z.object({
@@ -112,14 +112,11 @@ async function syncAssignees(
   taskId: string,
   personIds: string[],
 ): Promise<string | null> {
-  const { error: delError } = await supabase.from("task_assignees").delete().eq("task_id", taskId);
-  if (delError) return delError.message;
-  const unique = Array.from(new Set(personIds));
-  if (unique.length === 0) return null;
-  const { error: insError } = await supabase
-    .from("task_assignees")
-    .insert(unique.map((person_id) => ({ task_id: taskId, person_id })));
-  return insError?.message ?? null;
+  const { error } = await supabase.rpc("replace_task_assignees", {
+    p_task_id: taskId,
+    p_person_ids: Array.from(new Set(personIds)),
+  });
+  return error?.message ?? null;
 }
 
 const createDeliveryArgs = z
@@ -175,7 +172,12 @@ export async function mcpCreateDeliveryTask(
   if (!row) return { ok: false, message: "Falha ao criar." };
 
   const syncErr = await syncAssignees(supabase, row.id, data.assignee_person_ids);
-  if (syncErr) return { ok: false, message: syncErr };
+  if (syncErr) {
+    return {
+      ok: false,
+      message: `Tarefa criada (id ${row.id}), mas o responsável foi recusado: ${syncErr} Use update_task para ajustar; não recrie a tarefa.`,
+    };
+  }
 
   return { ok: true, id: row.id, operation_id: row.operation_id };
 }
@@ -221,7 +223,12 @@ export async function mcpCreateAreaTask(
   if (error) return { ok: false, message: error.message };
   if (!row) return { ok: false, message: "Falha ao criar." };
   const syncErr = await syncAssignees(supabase, row.id, data.assignee_person_ids);
-  if (syncErr) return { ok: false, message: syncErr };
+  if (syncErr) {
+    return {
+      ok: false,
+      message: `Tarefa criada (id ${row.id}), mas o responsável foi recusado: ${syncErr} Use update_task para ajustar; não recrie a tarefa.`,
+    };
+  }
   return { ok: true, id: row.id, operation_id: row.operation_id };
 }
 

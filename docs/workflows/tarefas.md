@@ -1,6 +1,7 @@
 # Tarefas — fluxo de navegação e gestão
 
-**Última revisão**: 2026-09-03 — reconciliado com AD-019 (herança de
+**Última revisão**: 2026-12-03 — responsáveis externos do mesmo cliente
+(migration `20261203120000_external_task_assignees`). Anteriormente 2026-09-03 — reconciliado com AD-019 (herança de
 visibilidade em `/tasks` + lista inline de subtarefas). Anteriormente
 2026-08-21, reconciliado com AD-010 a AD-014 (PRs #97 a #133).
 A revisão anterior (2026-05-18, PR #52) descrevia o modelo pré-área: tarefa
@@ -149,10 +150,27 @@ estender este modelo.
 
 N:N via junção `task_assignees(task_id, person_id)`, **todos iguais** — não
 existe "responsável principal" (AD-011). A coluna `assignee_person_id` foi
-dropada; a junção é fonte única. Só pessoa interna pode ser responsável (RLS).
+dropada; a junção é fonte única. Pode ser responsável uma pessoa **interna**
+visível ou uma pessoa **externa do mesmo cliente da operação**
+(`persons.client_id = operations.client_id` via `tasks.operation_id`; não existe
+outra camada de organização). Externo de outro cliente é recusado no banco
+(policy `task_assignees_scoped_insert` + trigger `validate_task_assignee`, vale
+até para admin) com a mensagem "Responsável inválido: … mesmo cliente da
+operação". Ser responsável não dá login nem acesso ao app; contatos continuam
+admin-only em `person_external_contacts` e parceiro continua só em `/parceiro`.
 
-Nos forms é checkbox múltiplo; na lista por Frente vira grupo de avatares; em
-`/tasks` os nomes vêm concatenados.
+App (`createTaskAction`, `createAreaTaskAction`, `updateTaskAction`) e MCP
+(`create_task`, `create_area_task`, `update_task`) substituem os responsáveis
+pela RPC `replace_task_assignees(p_task_id, p_person_ids)` (migration
+`20261203120000`): SECURITY INVOKER (RLS do chamador), valida antes de apagar e
+roda numa transação — falha não remove os responsáveis atuais. Lista vazia
+limpa. O MCP devolve o motivo do banco em vez de "Erro.".
+
+Nos forms é seleção múltipla com internos + externos do cliente da operação
+(`listTaskAssigneeOptions`, só `id/name/kind/client_id`); externo aparece como
+"Nome (externo)" nos forms, em `/tasks`, na lista da Frente e no hub do
+cliente; na aba de área vira Pill "externo". Em `/tasks/new` os externos são
+filtrados pela Operação escolhida. Em `/tasks` os nomes vêm concatenados.
 
 ## Datas e conclusão
 

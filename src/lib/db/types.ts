@@ -3369,6 +3369,10 @@ export type Database = {
       }
     }
     Functions: {
+      replace_task_assignees: {
+        Args: { p_task_id: string; p_person_ids: string[] }
+        Returns: undefined
+      }
       archive_client_cascade: {
         Args: { p_client_id: string }
         Returns: undefined

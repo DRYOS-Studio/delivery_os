@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { getProfile, requireUser } from "@/lib/auth/server";
 import { getFrenteDetail } from "@/lib/db/queries/frentes";
 import { listIncidentsByOperation } from "@/lib/db/queries/incidents";
-import { listInternalPersons } from "@/lib/db/queries/persons";
+import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
 import { listQuickWinsByOperation } from "@/lib/db/queries/quick-wins";
 import { listEligibleParents } from "@/lib/db/queries/tasks";
 
@@ -22,7 +22,7 @@ export default async function Page({
     await Promise.all([
       getProfile(),
       getFrenteDetail(fid),
-      listInternalPersons(),
+      listTaskAssigneeOptions(id),
       listQuickWinsByOperation(id),
       listIncidentsByOperation(id, { excludeCancelled: true }),
       listEligibleParents(fid),

@@ -47,28 +47,39 @@ function validate(formData: FormData) {
   return ok(parsed.data);
 }
 
-/**
- * Sincroniza os responsáveis (N:N) de uma task: apaga os atuais e insere os
- * novos. Volume baixo, diff completo é suficiente. Dedup defensivo.
- */
+/** Substituição atômica no banco: uma falha nunca apaga os responsáveis atuais. */
 async function syncAssignees(
   supabase: Awaited<ReturnType<typeof createServer>>,
   taskId: string,
   personIds: string[],
-): Promise<{ message: string } | null> {
-  const { error: delError } = await supabase
-    .from("task_assignees")
-    .delete()
-    .eq("task_id", taskId);
-  if (delError) return delError;
+): Promise<{ code?: string; message: string } | null> {
+  const { error } = await supabase.rpc("replace_task_assignees", {
+    p_task_id: taskId,
+    p_person_ids: Array.from(new Set(personIds)),
+  });
+  return error ?? null;
+}
 
-  const unique = Array.from(new Set(personIds));
-  if (unique.length === 0) return null;
-
-  const { error: insError } = await supabase
-    .from("task_assignees")
-    .insert(unique.map((person_id) => ({ task_id: taskId, person_id })));
-  return insError ?? null;
+/**
+ * Recusa conhecida da `replace_task_assignees` (23514 pessoa fora do cliente,
+ * 42501 sem permissão, 22004 lista nula) vira mensagem limpa no toast, sem o
+ * prefixo técnico do `dbErr`. Em criação, avisa que a tarefa já foi gravada
+ * para o usuário não reenviar e duplicar.
+ */
+function assigneesErr(
+  error: { code?: string; message: string },
+  context: string,
+  created: boolean,
+): ActionResult<never> {
+  if (error.code === "23514" || error.code === "42501" || error.code === "22004") {
+    return err(
+      created
+        ? `Tarefa criada, mas o responsável foi recusado: ${error.message} Edite a tarefa para ajustar.`
+        : error.message,
+      "assignee_rejected",
+    );
+  }
+  return dbErr(error, context);
 }
 
 /**
@@ -150,7 +161,7 @@ export async function createTaskAction(
     row.id,
     data.assignee_person_ids,
   );
-  if (syncError) return dbErr(syncError, "createTaskAction.assignees");
+  if (syncError) return assigneesErr(syncError, "createTaskAction.assignees", true);
 
   revalidateForTask(row.operation_id, frenteId);
   return ok({ id: row.id, frenteId });
@@ -196,7 +207,7 @@ export async function createAreaTaskAction(
     row.id,
     data.assignee_person_ids,
   );
-  if (syncError) return dbErr(syncError, "createAreaTaskAction.assignees");
+  if (syncError) return assigneesErr(syncError, "createAreaTaskAction.assignees", true);
 
   revalidateForTask(operationId, null);
   return ok({ id: row.id });
@@ -238,7 +249,7 @@ export async function updateTaskAction(
     taskId,
     data.assignee_person_ids,
   );
-  if (syncError) return dbErr(syncError, "updateTaskAction.assignees");
+  if (syncError) return assigneesErr(syncError, "updateTaskAction.assignees", false);
 
   revalidateForTask(current.operationId, current.frenteId);
   return ok({ id: taskId, frenteId: current.frenteId });

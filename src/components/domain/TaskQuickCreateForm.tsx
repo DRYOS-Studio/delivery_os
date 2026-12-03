@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/Button";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { createTaskAction } from "@/lib/actions/tasks";
 import type { OperationWithFrentes } from "@/lib/db/queries/operations";
-import type { InternalPersonItem } from "@/lib/db/queries/persons";
+import { assigneeOptionsForClient, type TaskAssigneeOption } from "@/lib/utils/task-assignees";
 
 type Props = {
   operations: OperationWithFrentes[];
-  assignees: InternalPersonItem[];
+  assignees: TaskAssigneeOption[];
 };
 
 const STATUS_OPTIONS = [
@@ -85,6 +85,12 @@ export function TaskQuickCreateForm({
       operations.find((op) => op.id === selectedOperationId)?.frentes ?? [],
     [operations, selectedOperationId],
   );
+  const selectedClientId =
+    operations.find((op) => op.id === selectedOperationId)?.clientId ?? null;
+  const assigneeOptions = useMemo(
+    () => assigneeOptionsForClient(assignees, selectedClientId),
+    [assignees, selectedClientId],
+  );
 
   async function onSubmit(values: FormShape) {
     setGeneralError(null);
@@ -97,7 +103,8 @@ export function TaskQuickCreateForm({
     fd.set("title", values.title);
     fd.set("description", values.description);
     fd.set("status", values.status);
-    for (const id of values.assignee_person_ids) {
+    const allowedAssignees = new Set(assigneeOptions.map((o) => o.id));
+    for (const id of values.assignee_person_ids.filter((v) => allowedAssignees.has(v))) {
       fd.append("assignee_person_ids", id);
     }
     fd.set("start_date", values.start_date);
@@ -234,12 +241,12 @@ export function TaskQuickCreateForm({
             render={({ field }) => (
               <MultiSelect
                 id="assignee_person_ids"
-                options={assignees}
+                options={assigneeOptions}
                 value={field.value}
                 onChange={field.onChange}
                 disabled={isSubmitting}
                 placeholder="— sem responsável"
-                emptyText="Nenhuma pessoa interna cadastrada."
+                emptyText="Nenhuma pessoa disponível."
               />
             )}
           />

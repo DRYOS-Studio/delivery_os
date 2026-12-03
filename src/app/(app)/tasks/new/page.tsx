@@ -4,13 +4,13 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { requireUser } from "@/lib/auth/server";
 import { listOperationsWithFrentes } from "@/lib/db/queries/operations";
-import { listInternalPersons } from "@/lib/db/queries/persons";
+import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
 
 export default async function Page() {
   await requireUser();
   const [operations, assignees] = await Promise.all([
     listOperationsWithFrentes(),
-    listInternalPersons(),
+    listTaskAssigneeOptions(),
   ]);
 
   return (

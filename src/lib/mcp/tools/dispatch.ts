@@ -585,15 +585,18 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "create_task": {
       const r = await mcpCreateDeliveryTask(ctx.supabase, args);
-      return r;
+      return r.ok ? r : { ok: false, error: r.message };
     }
     case "create_area_task": {
       const r = await mcpCreateAreaTask(ctx.supabase, args);
-      return r;
+      return r.ok ? r : { ok: false, error: r.message };
     }
     case "update_task": {
       const r = await mcpUpdateTask(ctx.supabase, args);
-      return r;
+      if (r.ok) return r;
+      return r.notFound
+        ? { ok: false, error: r.message, code: "not_found" }
+        : { ok: false, error: r.message };
     }
     case "delete_task": {
       return flattenResult(await mcpDeleteTask(ctx, args));

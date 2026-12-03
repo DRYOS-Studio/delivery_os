@@ -26,7 +26,11 @@ export function isOpenStatus(status: TaskStatus): boolean {
   return TASK_STATUS_OPEN[status];
 }
 
-export type TaskAssignee = { id: string; name: string };
+export type TaskAssignee = {
+  id: string;
+  name: string;
+  kind: Database["public"]["Enums"]["person_kind"];
+};
 /** Área da tarefa (FK areas) embedada pra exibição. null = tarefa de entrega. */
 export type TaskAreaRef = { id: string; name: string };
 
@@ -125,7 +129,7 @@ const TASK_SELECT = `
   created_at, updated_at, completed_at,
   source_meeting:meetings!fk_tasks_source_meeting_id ( id, title ),
   area:areas!fk_tasks_area_id ( id, name ),
-  assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name) )
+  assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name, kind) )
 `;
 
 export async function listTasksByFrente(frenteId: string): Promise<TaskRow[]> {
@@ -305,7 +309,7 @@ function crossFrenteSelect(withAssigneeLinks: boolean): string {
     quick_win_id, sla_incident_id,
     created_at, updated_at, completed_at,
     area:areas!fk_tasks_area_id ( id, name ),
-    assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name) ),
+    assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name, kind) ),
     ${withAssigneeLinks ? "assigneeLinks:task_assignees ( person_id )," : ""}
     frente:frentes!fk_tasks_frente_id ( name ),
     operation:operations!fk_tasks_operation_id!inner (

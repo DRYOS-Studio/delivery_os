@@ -8,7 +8,8 @@ import { listActivityForTask } from "@/lib/db/queries/activity";
 import { listTaskComments } from "@/lib/db/queries/comments";
 import { getFrenteDetail } from "@/lib/db/queries/frentes";
 import { listIncidentsByOperation } from "@/lib/db/queries/incidents";
-import { listInternalPersons } from "@/lib/db/queries/persons";
+import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
+import { withCurrentAssignees } from "@/lib/utils/task-assignees";
 import { listQuickWinsByOperation } from "@/lib/db/queries/quick-wins";
 import {
   getTask,
@@ -29,12 +30,13 @@ export default async function Page({
     getProfile(),
     getFrenteDetail(fid),
     getTask(tid),
-    listInternalPersons(),
+    listTaskAssigneeOptions(id),
     listQuickWinsByOperation(id),
     listIncidentsByOperation(id, { excludeCancelled: true }),
   ]);
   if (!frente || frente.operationId !== id) notFound();
   if (!task || task.frenteId !== fid) notFound();
+  const assigneeOptions = withCurrentAssignees(assignees, task.assignees);
 
   // Subtarefa não pode ter filhas (hierarquia de 1 nível, enforce_task_parent)
   // — pula a query em vez de confiar que ela voltaria vazia.
@@ -73,7 +75,7 @@ export default async function Page({
         frenteId={fid}
         operationId={id}
         initialData={task}
-        assignees={assignees}
+        assignees={assigneeOptions}
         quickWins={quickWins.map((q) => ({ id: q.id, title: q.title }))}
         incidents={incidents.map((i) => ({ id: i.id, title: i.title }))}
         parents={parents}
