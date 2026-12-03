@@ -79,7 +79,7 @@ export function AreaTasksSection({
                 t.status === "done" ? "line-through text-mute" : "text-ink";
               return (
                 <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                  <StatusCycleButton taskId={t.id} currentStatus={t.status} />
+                  <StatusCycleButton taskId={t.id} currentStatus={t.status} taskKind={t.taskKind} />
                   <Link
                     href={`/operations/${operationId}/areas/${t.id}/edit`}
                     className={`flex-1 min-w-0 font-medium ${titleStyle} hover:underline truncate`}

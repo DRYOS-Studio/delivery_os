@@ -95,7 +95,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
       // ...e tarefas de Operação arquivada, senão o painel mostra "operações
       // ativas" sem o Cliente arquivado e "tarefas abertas" com as dele.
       .is("operation.archived_at", null)
-      .in("status", ["todo", "doing", "blocked"]),
+      .in("status", ["todo", "doing", "blocked", "review"]),
     getActiveOperationsMonthlyCostsTotal(),
   ]);
 

@@ -9,6 +9,8 @@ import {
 } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getTask } from "@/lib/db/queries/tasks";
+import { removeStoredTaskFiles } from "@/lib/tasks/task-file-store";
+import { TASK_FILES_BUCKET } from "@/lib/tasks/task-files";
 import { z } from "zod";
 
 const bodySchema = z
@@ -22,6 +24,7 @@ function revalidateTaskPaths(
   frenteId: string | null,
   taskId: string,
 ) {
+  revalidatePath(`/tasks/${taskId}`);
   revalidatePath(`/operations/${operationId}`);
   if (frenteId) {
     revalidatePath(
@@ -133,8 +136,38 @@ export async function deleteTaskCommentAction(
     }
   }
 
-  const { error } = await supabase.from("task_comments").delete().eq("id", commentId);
+  // Arquivos primeiro (DRY-291): a FK RESTRICT impede apagar o comentário com anexos;
+  // se a remoção não for confirmada, o comentário fica intacto.
+  const { data: files, error: filesErr } = await supabase
+    .from("task_files")
+    .select("id, storage_path")
+    .eq("comment_id", commentId)
+    .eq("task_id", taskId);
+  if (filesErr) return dbErr(filesErr, "deleteTaskCommentAction.files");
+  const removed = await removeStoredTaskFiles(
+    {
+      remove: async (paths) => {
+        const { data, error } = await supabase.storage.from(TASK_FILES_BUCKET).remove(paths);
+        return { error, count: data?.length ?? 0 };
+      },
+      deleteFiles: async (ids) => {
+        const { data, error } = await supabase.from("task_files").delete().in("id", ids).select("id");
+        return { error, count: data?.length ?? 0 };
+      },
+    },
+    (files ?? []).map((f) => ({ id: f.id, storagePath: f.storage_path })),
+    { allowMissingObjects: true },
+  );
+  if (!removed.ok) return err(removed.error, "cleanup_failed");
+
+  const { data: deleted, error } = await supabase
+    .from("task_comments")
+    .delete()
+    .eq("id", commentId)
+    .select("id")
+    .maybeSingle();
   if (error) return dbErr(error, "deleteTaskCommentAction");
+  if (!deleted) return err("O comentário não foi apagado.", "not_updated");
 
   revalidateTaskPaths(task.operationId, task.frenteId, taskId);
   return ok({ id: commentId });

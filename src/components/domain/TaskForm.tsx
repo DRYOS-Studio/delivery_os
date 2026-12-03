@@ -7,6 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/Button";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { DeleteTaskButton } from "@/components/domain/DeleteTaskButton";
+import { TaskKindFields, appendTaskKindFields } from "@/components/domain/TaskKindFields";
 import { createTaskAction, updateTaskAction } from "@/lib/actions/tasks";
 import type { TaskRow } from "@/lib/db/queries/tasks";
 
@@ -40,13 +41,14 @@ const STATUS_OPTIONS = [
   { value: "todo", label: "A fazer" },
   { value: "doing", label: "Em andamento" },
   { value: "blocked", label: "Bloqueada" },
+  { value: "review", label: "Em revisão" },
   { value: "done", label: "Concluída" },
 ] as const;
 
 type FormShape = {
   title: string;
   description: string;
-  status: "todo" | "doing" | "blocked" | "done";
+  status: "todo" | "doing" | "blocked" | "review" | "done";
   assignee_person_ids: string[];
   parent_task_id: string;
   start_date: string;
@@ -54,6 +56,7 @@ type FormShape = {
   tags_raw: string;
   quick_win_id: string;
   sla_incident_id: string;
+  task_kind?: string;
 };
 
 function mapErrorToFields(
@@ -119,7 +122,7 @@ export function TaskForm(props: Props): React.JSX.Element {
     defaultValues,
   });
 
-  async function onSubmit(values: FormShape) {
+  async function onSubmit(values: FormShape, event?: React.BaseSyntheticEvent) {
     setGeneralError(null);
     const fd = new FormData();
     fd.set("title", values.title);
@@ -134,6 +137,7 @@ export function TaskForm(props: Props): React.JSX.Element {
     fd.set("tags", values.tags_raw);
     fd.set("quick_win_id", values.quick_win_id);
     fd.set("sla_incident_id", values.sla_incident_id);
+    appendTaskKindFields(fd, event?.target instanceof HTMLFormElement ? event.target : null);
 
     const result = isEdit
       ? await updateTaskAction(props.initialData.id, fd)
@@ -161,6 +165,15 @@ export function TaskForm(props: Props): React.JSX.Element {
           {generalError}
         </div>
       )}
+
+      <TaskKindFields
+        operationId={props.operationId}
+        areaId={null}
+        initialKind={isEdit ? props.initialData.taskKind : "general"}
+        initialDesign={isEdit ? props.initialData.design : null}
+        disabled={isSubmitting}
+      />
+      {errors.task_kind?.message ? <p className="text-critical text-xs">{errors.task_kind.message}</p> : null}
 
       <Field label="Título" htmlFor="title" required error={errors.title?.message}>
         <input

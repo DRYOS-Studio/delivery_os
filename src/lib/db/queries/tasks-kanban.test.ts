@@ -107,7 +107,7 @@ describe("listKanbanTasks — consulta real com Supabase simulado (não banco re
     const requests = supabaseMock(result([]), result([]));
     await listKanbanTasks(undefined, undefined, since);
     expect(since).toBe("2026-11-03T00:00:00-03:00");
-    expect(requests[0]?.calls).toContainEqual(["in", "status", ["todo", "doing", "blocked"]]);
+    expect(requests[0]?.calls).toContainEqual(["in", "status", ["todo", "doing", "blocked", "review"]]);
     expect(requests[0]?.calls).toContainEqual(["order", "due_date", { ascending: true, nullsFirst: false }]);
     expect(requests[0]?.calls).toContainEqual(["order", "created_at", { ascending: false }]);
     expect(requests[1]?.calls).toContainEqual(["eq", "status", "done"]);

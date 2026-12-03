@@ -8,7 +8,10 @@ import {
   updateTaskCommentAction,
 } from "@/lib/actions/comments";
 import type { CommentRow } from "@/lib/db/queries/comments";
+import type { WorkbenchFile } from "@/lib/db/queries/design-workbench";
 import { Button } from "@/components/ui/Button";
+import { MAX_TASK_FILES_PER_COMMENT, TASK_FILE_ACCEPT, formatFileSize, validateTaskUploadBatch } from "@/lib/tasks/task-files";
+import { uploadTaskFilesFromBrowser } from "@/lib/tasks/upload-client";
 import { formatDateTimeBR } from "@/lib/utils/date";
 import { profileDisplayLabel } from "@/lib/utils/profile-display-label";
 
@@ -17,6 +20,8 @@ type Props = {
   comments: CommentRow[];
   currentUserId: string;
   isAdmin: boolean;
+  /** Arquivos verificados por comentário (DRY-291). */
+  commentFiles?: Record<string, WorkbenchFile[]>;
 };
 
 export function TaskCommentsSection({
@@ -24,6 +29,7 @@ export function TaskCommentsSection({
   comments,
   currentUserId,
   isAdmin,
+  commentFiles = {},
 }: Props): React.JSX.Element {
   const router = useRouter();
   const createFormRef = useRef<HTMLFormElement>(null);
@@ -33,13 +39,27 @@ export function TaskCommentsSection({
 
   async function onCreate(formData: FormData) {
     setError(null);
+    const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+    formData.delete("files");
+    const batchError = validateTaskUploadBatch(files);
+    if (batchError) { setError(batchError); return; }
     startTransition(async () => {
       const res = await createTaskCommentAction(taskId, formData);
-      if (!res.ok) setError(res.error);
-      else {
-        createFormRef.current?.reset();
-        router.refresh();
+      if (!res.ok) { setError(res.error); return; }
+      if (files.length > 0) {
+        const up = await uploadTaskFilesFromBrowser(taskId, "comment", res.data.id, files);
+        if (!up.ok) {
+          // Rollback: comentário sem os arquivos prometidos não fica publicado.
+          const rollback = await deleteTaskCommentAction(res.data.id, taskId).catch(() => null);
+          setError(rollback?.ok
+            ? `Comentário não publicado: ${up.error}`
+            : `${up.error} O comentário ficou publicado sem anexos; apague-o ou tente anexar de novo.`);
+          router.refresh();
+          return;
+        }
       }
+      createFormRef.current?.reset();
+      router.refresh();
     });
   }
 
@@ -120,8 +140,19 @@ export function TaskCommentsSection({
                   </div>
                 </form>
               ) : (
-                <p className="text-ink-soft whitespace-pre-wrap">{c.body}</p>
+                <p className="text-ink-soft whitespace-pre-wrap break-words">{c.body}</p>
               )}
+              {(commentFiles[c.id] ?? []).length > 0 ? (
+                <ul className="mt-2 flex flex-col gap-1">
+                  {(commentFiles[c.id] ?? []).map((f) => (
+                    <li key={f.id} className="min-w-0">
+                      <a href={`/api/tasks/${taskId}/files/${f.id}`} download className="text-oak hover:underline break-all text-xs">
+                        {f.filename} <span className="font-mono text-[10px] text-mute">{formatFileSize(f.sizeBytes)}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {canEdit && editingId !== c.id && (
                 <div className="flex gap-2 mt-2">
                   <Button
@@ -163,8 +194,14 @@ export function TaskCommentsSection({
           placeholder="Escreva um comentário…"
           className="w-full rounded border border-line bg-cream-paper px-3 py-2 text-sm text-ink"
         />
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={`task-comment-files-${taskId}`} className="font-mono text-[10px] text-mute uppercase">
+            Arquivos (até {MAX_TASK_FILES_PER_COMMENT}, 5 MB cada: PNG, JPG, WebP, GIF, PDF, ZIP)
+          </label>
+          <input id={`task-comment-files-${taskId}`} name="files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={pending} className="min-w-0 max-w-full text-xs" />
+        </div>
         <Button type="submit" disabled={pending}>
-          Comentar
+          {pending ? "Enviando…" : "Comentar"}
         </Button>
       </form>
     </section>

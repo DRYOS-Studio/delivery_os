@@ -37,6 +37,7 @@ const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   doing: "Em andamento",
   done: "Concluída",
   blocked: "Bloqueada",
+  review: "Em revisão",
 };
 
 const FIELD_LABELS: Record<string, string> = {

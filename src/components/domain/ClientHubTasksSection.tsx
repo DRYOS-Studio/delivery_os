@@ -11,6 +11,8 @@ function statusVariant(status: ClientHubTask["status"]): PillVariant {
       return "sage";
     case "blocked":
       return "warning";
+    case "review":
+      return "oak";
     case "done":
       return "ok";
     default: {
@@ -24,6 +26,7 @@ const STATUS_LABEL: Record<ClientHubTask["status"], string> = {
   todo: "A fazer",
   doing: "Em andamento",
   blocked: "Bloqueada",
+  review: "Em revisão",
   done: "Concluída",
 };
 

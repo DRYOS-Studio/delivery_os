@@ -1,6 +1,8 @@
 # Tarefas — fluxo de navegação e gestão
 
-**Última revisão**: 2026-12-03 — responsáveis externos do mesmo cliente
+**Última revisão**: 2026-12-03 — Geral/Design, bancada de design, status
+"Em revisão" e arquivos privados (DRY-294/DRY-291/DRY-293; migrations
+`20261203173000`..`20261203173200`). Antes: responsáveis externos do mesmo cliente
 (migration `20261203120000_external_task_assignees`). Anteriormente 2026-09-03 — reconciliado com AD-019 (herança de
 visibilidade em `/tasks` + lista inline de subtarefas). Anteriormente
 2026-08-21, reconciliado com AD-010 a AD-014 (PRs #97 a #133).
@@ -10,6 +12,56 @@ sem view cross-Frente. Nada disso vale mais.
 
 Esta nota descreve onde as tarefas vivem na UI, como você chega até elas e
 quais ações estão disponíveis em cada ponto.
+
+## Geral ou Design (`task_kind`)
+
+Independente do XOR entrega/área: toda tarefa é **Geral** (padrão; todas as
+existentes) ou **Design**. Qualquer pessoa que já pode criar tarefa escolhe o tipo
+no formulário da Frente, na criação rápida (`/tasks/new`) e na tarefa de área.
+Design exige, no banco (`check_tasks_design`): briefing, texto aprovado, formato,
+dimensões, quantidade (1–1000) e revisor. O revisor é um profile admin/member,
+não banido, com acesso real àquela tarefa (`design_profile_can_access`); escolher
+não concede membership. Opções vêm de `list_design_reviewers` (só id/nome; sem
+contatos externos).
+
+Lista e Kanban mostram o selo **Design**; o título abre a **bancada** em painel
+sobre o próprio `/tasks` (`?task=<id>`, filtros e scroll preservados). URL direta
+e compartilhável: `/tasks/<id>` (Geral nessa URL redireciona para a edição atual).
+Bancada: cabeçalho (cliente, operação, status, responsáveis, prazo, revisor),
+briefing/copy/referências (links http/https e arquivos)/checklist, entregas
+(versão atual + anteriores), revisão, conversa com anexos e atividade recolhida;
+no celular vira abas.
+
+### Revisão interna (DRY-293)
+
+`task_status` ganhou `review` ("Em revisão"), aberto, 5ª coluna do Kanban.
+Tarefa Geral pode entrar/sair de revisão normalmente. Tarefa Design só pelo fluxo:
+`create_design_delivery_version` (nova versão atômica, uma atual, invalida
+aprovação e volta para "Em andamento"), `submit_design_review` (exige entrega
+atual) e `decide_design_review` (só revisor designado ou admin, motivo
+obrigatório, versão exata com lock; conflito = erro 40001). Aprovar conclui;
+ajustes voltam para "Em andamento". Trilha em `task_review_events`. UPDATE
+direto de cliente autenticado não consegue pôr/tirar Design de revisão, concluir
+sem aprovação ou forjar aprovação (`guard_design_workflow`). Aprovação do
+cliente e envio externo **não** fazem parte deste fluxo.
+
+### Arquivos privados (DRY-291)
+
+Bucket privado `task-comment-files` (não é o bucket `attachments` da operação).
+Até 5 arquivos por comentário e 5 MiB (5.242.880 bytes) por arquivo; PNG, JPG,
+WebP, GIF, PDF e ZIP. SVG é recusado. Upload em duas fases: o servidor registra
+metadados pendentes (`task_files`, caminho `<task_id>/<file_id>`), o navegador
+envia direto ao bucket (policy aceita só o caminho registrado pelo próprio
+usuário) e o servidor baixa o objeto, confere tamanho + assinatura binária e
+chama `finalize_task_file`. Falha em qualquer passo remove objeto e metadado;
+comentário cujo anexo falhou é desfeito. Limite declarado: a assinatura confere o
+cabeçalho do arquivo, não é antivírus; o banco confere dono, escopo, existência do
+objeto e coerência de tipo/tamanho. Download só por `/api/tasks/<tid>/files/<fid>`
+com sessão (sem URL pública/assinada), sempre como anexo, `nosniff`, `no-store`.
+Leitura exige `can_see_task`; escrever comentário/arquivo exige `can_write_task`
+(mesma regra de escrita da tarefa — leitura por área concedida não basta). Apagar
+comentário remove os arquivos antes (FK RESTRICT impede o contrário); só autor ou
+admin. Portal do parceiro, relatório público e cliente não veem nada disso.
 
 ## Os dois tipos de tarefa (XOR)
 
@@ -109,8 +161,8 @@ A última escolha vai para o cookie `dryos_tasks_view` (gravado no clique, lido
 no servidor): sem `view` na URL, a página abre no modo lembrado. Calendário é
 placeholder "Em breve" (DRY-292).
 
-**Kanban** — 4 colunas pelos status (A fazer · Fazendo · Bloqueada ·
-Concluída), mesmos filtros de responsável (com herança) e escopo; as abas
+**Kanban** — 5 colunas pelos status (A fazer · Fazendo · Bloqueada ·
+Em revisão · Concluída), mesmos filtros de responsável (com herança) e escopo; as abas
 Abertas/Concluídas/Todas somem nesse modo. Dados de `listKanbanTasks`: duas
 consultas (abertas; concluídas com `completed_at` nos últimos 30 dias, corte
 00:00 de São Paulo), cada uma com teto `TASKS_PAGE_LIMIT`. As três colunas

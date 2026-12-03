@@ -10,6 +10,7 @@ import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
 import { withCurrentAssignees } from "@/lib/utils/task-assignees";
 import { listActivityForTask } from "@/lib/db/queries/activity";
 import { listTaskComments } from "@/lib/db/queries/comments";
+import { listTaskCommentFiles } from "@/lib/db/queries/design-workbench";
 import { getTask } from "@/lib/db/queries/tasks";
 
 export default async function Page({
@@ -19,7 +20,7 @@ export default async function Page({
 }) {
   await requireUser();
   const { id, tid } = await params;
-  const [profile, operation, task, assignees, areas, activityEvents, taskComments] =
+  const [profile, operation, task, assignees, areas, activityEvents, taskComments, commentFiles] =
     await Promise.all([
       getProfile(),
       getOperation(id),
@@ -28,6 +29,7 @@ export default async function Page({
       listAreas(),
       listActivityForTask(tid),
       listTaskComments(tid),
+      listTaskCommentFiles(tid),
     ]);
   if (!operation) notFound();
   // Só tarefa de área desta Operação.
@@ -58,6 +60,7 @@ export default async function Page({
           comments={taskComments}
           currentUserId={profile.user.id}
           isAdmin={profile.role === "admin"}
+          commentFiles={commentFiles}
         />
       ) : null}
     </>

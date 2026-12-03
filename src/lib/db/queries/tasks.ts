@@ -14,6 +14,7 @@ const TASK_STATUS_OPEN: Record<TaskStatus, boolean> = {
   todo: true,
   doing: true,
   blocked: true,
+  review: true,
   done: false,
 };
 
@@ -34,8 +35,23 @@ export type TaskAssignee = {
 /** Área da tarefa (FK areas) embedada pra exibição. null = tarefa de entrega. */
 export type TaskAreaRef = { id: string; name: string };
 
+export type TaskKind = Database["public"]["Tables"]["tasks"]["Row"]["task_kind"];
+export type TaskDesignFields = {
+  briefing: string;
+  copy: string;
+  format: string;
+  dimensions: string;
+  quantity: number;
+  reviewerId: string;
+  approvedVersionId: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+};
+
 export type TaskRow = {
   id: string;
+  taskKind: TaskKind;
+  design: TaskDesignFields | null;
   frenteId: string | null;
   operationId: string;
   areaId: string | null;
@@ -59,7 +75,41 @@ export type TaskRow = {
 
 type AssigneeJoin = { person: TaskAssignee | TaskAssignee[] | null };
 
-type TaskJoinedRow = {
+type DesignColumns = {
+  task_kind: TaskKind;
+  design_briefing: string | null;
+  design_copy: string | null;
+  design_format: string | null;
+  design_dimensions: string | null;
+  design_quantity: number | null;
+  design_reviewer_id: string | null;
+  design_approved_version_id: string | null;
+  design_approved_by: string | null;
+  design_approved_at: string | null;
+};
+
+/** Design só com o contrato completo (o CHECK do banco garante); senão trata como dado ausente. */
+export function mapDesignFields(row: DesignColumns): TaskDesignFields | null {
+  if (row.task_kind !== "design") return null;
+  if (!row.design_briefing || !row.design_copy || !row.design_format || !row.design_dimensions
+    || row.design_quantity == null || !row.design_reviewer_id) return null;
+  return {
+    briefing: row.design_briefing,
+    copy: row.design_copy,
+    format: row.design_format,
+    dimensions: row.design_dimensions,
+    quantity: row.design_quantity,
+    reviewerId: row.design_reviewer_id,
+    approvedVersionId: row.design_approved_version_id,
+    approvedBy: row.design_approved_by,
+    approvedAt: row.design_approved_at,
+  };
+}
+
+const DESIGN_SELECT = `task_kind, design_briefing, design_copy, design_format, design_dimensions,
+  design_quantity, design_reviewer_id, design_approved_version_id, design_approved_by, design_approved_at`;
+
+type TaskJoinedRow = DesignColumns & {
   id: string;
   frente_id: string | null;
   operation_id: string;
@@ -100,6 +150,8 @@ function sourceMeetingTitle(
 function mapRow(row: TaskJoinedRow): TaskRow {
   return {
     id: row.id,
+    taskKind: row.task_kind,
+    design: mapDesignFields(row),
     frenteId: row.frente_id,
     operationId: row.operation_id,
     areaId: row.area_id,
@@ -123,6 +175,7 @@ function mapRow(row: TaskJoinedRow): TaskRow {
 }
 
 const TASK_SELECT = `
+  ${DESIGN_SELECT},
   id, frente_id, operation_id, area_id, title, description, status, parent_task_id,
   start_date, due_date, tags,
   quick_win_id, sla_incident_id, source_meeting_id,
@@ -304,6 +357,7 @@ function pickOne<T>(v: ToOne<T>): T | null {
  */
 function crossFrenteSelect(withAssigneeLinks: boolean): string {
   return `
+    ${DESIGN_SELECT},
     id, frente_id, operation_id, area_id, title, description, status, parent_task_id,
     start_date, due_date, tags,
     quick_win_id, sla_incident_id,
@@ -400,6 +454,8 @@ function mapCrossFrenteRow(row: CrossFrenteJoinedRow): CrossFrenteTaskRow {
   const client = pickOne(operation?.client ?? null);
   return {
     id: row.id,
+    taskKind: row.task_kind,
+    design: mapDesignFields(row),
     frenteId: row.frente_id,
     operationId: row.operation_id,
     areaId: row.area_id,
