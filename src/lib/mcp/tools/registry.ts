@@ -588,7 +588,7 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "create_task",
     access: "write",
     idempotent: true,
-    description: "Cria tarefa de entrega.",
+    description: "Cria tarefa de entrega Geral/Design. task_kind general (padrão), geral (alias) ou design. Design exige design_briefing/copy/format/dimensions/quantity/reviewer_id; revisor é profiles.id interno com acesso existente, não persons.id.",
     inputSchema: {
       type: "object",
       properties: { frente_id: { type: "string" }, title: { type: "string" }, ...idem },
@@ -622,6 +622,13 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
       },
       required: ["task_id", "confirm"],
     },
+  },
+  {
+    name: "register_design_delivery_version",
+    access: "write",
+    idempotent: true,
+    description: "Registra nova versão Design por link http/https ou descrição (ou ambos). Invalida aprovação anterior. Não aprova nem pede ajustes; decisão só na bancada por revisor/admin. Use idempotency_key em retries.",
+    inputSchema: { type: "object", properties: {} },
   },
   {
     name: "change_task_status",

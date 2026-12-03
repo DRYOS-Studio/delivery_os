@@ -84,7 +84,7 @@ describe("mcpUpdateTask frente_id", () => {
           update: (patch: Record<string, unknown>) => ({
             eq: (col: string, val: string) => {
               updates.push({ table, patch, filter: { [col]: val } });
-              return Promise.resolve({ error: null });
+              return { error: null, select: () => ({ maybeSingle: async () => ({ data: { id: TASK_ID }, error: null }) }) };
             },
           }),
         };

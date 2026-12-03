@@ -11,6 +11,7 @@ export type WorkbenchFile = {
 export type WorkbenchVersion = {
   id: string; versionNo: number; isCurrent: boolean; note: string | null; createdAt: string;
   authorId: string; authorName: string | null; file: WorkbenchFile | null;
+  deliveryUrl: string | null; deliveryDescription: string | null;
 };
 export type WorkbenchReference = { id: string; url: string; label: string; createdBy: string; createdAt: string };
 export type WorkbenchChecklistItem = { id: string; label: string; done: boolean };
@@ -53,7 +54,7 @@ export async function listTaskCommentFiles(taskId: string): Promise<Record<strin
 export async function getDesignWorkbench(taskId: string, reviewerId: string | null): Promise<DesignWorkbenchData> {
   const supabase = await createServer();
   const [versions, files, references, checklist, events] = await Promise.all([
-    supabase.from("task_delivery_versions").select("id, version_no, is_current, note, created_at, created_by, file_id")
+    supabase.from("task_delivery_versions").select("id, version_no, is_current, note, created_at, created_by, file_id, delivery_url, delivery_description")
       .eq("task_id", taskId).order("version_no", { ascending: false }),
     supabase.from("task_files").select("*").eq("task_id", taskId).in("purpose", ["delivery", "reference"])
       .not("verified_at", "is", null),
@@ -74,7 +75,8 @@ export async function getDesignWorkbench(taskId: string, reviewerId: string | nu
   return {
     versions: (versions.data ?? []).map((v) => ({
       id: v.id, versionNo: v.version_no, isCurrent: v.is_current, note: v.note, createdAt: v.created_at,
-      authorId: v.created_by, authorName: pickProfileDisplayName(names, v.created_by), file: fileById.get(v.file_id) ?? null,
+      authorId: v.created_by, authorName: pickProfileDisplayName(names, v.created_by), file: v.file_id ? fileById.get(v.file_id) ?? null : null,
+      deliveryUrl: v.delivery_url, deliveryDescription: v.delivery_description,
     })),
     references: (references.data ?? []).map((r) => ({ id: r.id, url: r.url, label: r.label, createdBy: r.created_by, createdAt: r.created_at })),
     referenceFiles: [...fileById.values()].filter((f) => f.purpose === "reference"),

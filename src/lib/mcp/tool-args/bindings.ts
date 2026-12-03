@@ -32,7 +32,8 @@ import {
   mcpMeetingUpdateBodySchema,
   mcpUpdateMeetingNextStepSchema,
 } from "@/lib/mcp/tool-args/meeting-update";
-import { taskFieldsSchema, taskStatusEnum } from "@/lib/validators/task";
+import { taskStatusEnum } from "@/lib/validators/task";
+import { mcpTaskCreateFields, mcpRegisterDesignDeliverySchema } from "@/lib/mcp/tool-args/task-design";
 import { CATALOG_OFFER_GROUPS } from "@/lib/catalog/catalog-offer";
 import { WRITABLE_STATUSES } from "@/lib/utils/operation-status";
 import type { McpToolDefinition } from "@/lib/mcp/tools/registry-types";
@@ -128,13 +129,14 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   create_frente: frenteSchema.and(z.object({ operation_id: uuid })),
   update_frente: frenteSchema.and(z.object({ frente_id: uuid })),
   archive_frente: z.object({ frente_id: uuid, confirm: z.literal(true) }),
-  create_task: taskFieldsSchema.extend({ frente_id: uuid }),
+  create_task: mcpTaskCreateFields.safeExtend({ frente_id: uuid }),
   update_task: mcpUpdateTaskSchema,
+  register_design_delivery_version: mcpRegisterDesignDeliverySchema,
   delete_task: mcpDeleteTaskSchema,
   change_task_status: z.object({ task_id: uuid, status: taskStatusEnum }),
   add_task_comment: z.object({ task_id: uuid, body: z.string().min(1).max(8000) }),
-  create_area_task: taskFieldsSchema
-    .extend({ operation_id: uuid })
+  create_area_task: mcpTaskCreateFields
+    .safeExtend({ operation_id: uuid })
     .refine((d) => Boolean(d.area_id), { message: "area_id obrigatório" }),
   create_person: personSchema,
   update_person: z.intersection(personSchema, z.object({ person_id: uuid })),
@@ -262,6 +264,7 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
 
 /** Ferramentas com schema Zod `.strict()` — catálogo publica additionalProperties: false. */
 const MCP_STRICT_INPUT_TOOLS = new Set([
+  "register_design_delivery_version",
   "update_task",
   "delete_task",
   "delete_company_payable",

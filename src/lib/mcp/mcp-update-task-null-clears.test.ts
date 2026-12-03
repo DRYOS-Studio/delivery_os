@@ -33,7 +33,7 @@ describe("mcpUpdateTaskSchema", () => {
 describe("mcpUpdateTask handler", () => {
   it("envia null ao Supabase e remove assignees quando assignee_person_ids é null", async () => {
     const update = vi.fn(() => ({
-      eq: () => ({ error: null }),
+      eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: { id: TASK_ID }, error: null }) }) }),
     }));
     const deleteAssignees = vi.fn(() => ({ eq: () => ({ error: null }) }));
     const selectTasks = vi.fn(() => ({

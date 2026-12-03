@@ -61,6 +61,16 @@ export function FileLink({ taskId, file }: { taskId: string; file: WorkbenchFile
   );
 }
 
+function DeliveryMaterial({ taskId, version }: { taskId: string; version: WorkbenchVersion }) {
+  const safeUrl = version.deliveryUrl && /^https?:\/\/[^\s<>"]+$/i.test(version.deliveryUrl) ? version.deliveryUrl : null;
+  return <>
+    {version.file ? <FileLink taskId={taskId} file={version.file} /> : null}
+    {safeUrl ? <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="block text-sm text-oak hover:underline break-all">{safeUrl}</a> : null}
+    {version.deliveryDescription ? <p className="text-sm text-ink-soft whitespace-pre-wrap break-words">{version.deliveryDescription}</p> : null}
+    {!version.file && !safeUrl && !version.deliveryDescription ? <p className="text-xs text-mute">Arquivo indisponível.</p> : null}
+  </>;
+}
+
 export function DeliveriesPanel({ taskId, versions, canWrite }: { taskId: string; versions: WorkbenchVersion[]; canWrite: boolean }) {
   const { busy, message, setMessage, run } = useRun();
   const [file, setFile] = useState<File | null>(null);
@@ -86,7 +96,7 @@ export function DeliveriesPanel({ taskId, versions, canWrite }: { taskId: string
       {current ? (
         <div className="border border-line rounded p-3 bg-surface/50 space-y-1">
           <p className="font-mono text-[10px] uppercase text-mute">Versão atual · v{current.versionNo}</p>
-          {current.file ? <FileLink taskId={taskId} file={current.file} /> : <p className="text-xs text-mute">Arquivo indisponível.</p>}
+          <DeliveryMaterial taskId={taskId} version={current} />
           <p className="font-mono text-[10px] text-mute-soft">{current.authorName ?? "Perfil interno"} · {formatDateTimeBR(current.createdAt)}</p>
           {current.note ? <p className="text-sm text-ink-soft whitespace-pre-wrap break-words">{current.note}</p> : null}
         </div>
@@ -109,7 +119,8 @@ export function DeliveriesPanel({ taskId, versions, canWrite }: { taskId: string
             {history.map((v) => (
               <li key={v.id} className="text-xs space-y-0.5">
                 <span className="font-mono text-mute">v{v.versionNo} · {formatDateTimeBR(v.createdAt)} · {v.authorName ?? "Perfil interno"}</span>
-                <div>{v.file ? <FileLink taskId={taskId} file={v.file} /> : null}</div>
+                <DeliveryMaterial taskId={taskId} version={v} />
+                {v.note ? <p className="text-sm text-ink-soft whitespace-pre-wrap break-words">{v.note}</p> : null}
               </li>
             ))}
           </ul>
