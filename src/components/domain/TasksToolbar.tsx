@@ -30,6 +30,8 @@ type Props = {
   myPersonId: string | null;
   scope: TaskListScope;
   scopeOptions: TaskScopeFilterOptions;
+  /** Abas Abertas/Concluídas/Todas — escondidas no Kanban (colunas já são o status). */
+  showStatusTabs?: boolean;
 };
 
 const EMPTY = "";
@@ -42,6 +44,7 @@ export function TasksToolbar({
   myPersonId,
   scope,
   scopeOptions,
+  showStatusTabs = true,
 }: Props): React.JSX.Element {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -160,27 +163,29 @@ export function TasksToolbar({
   return (
     <div className="mb-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
-          {TABS.map((tab) => {
-            const isActive = tab.key === filter;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => goToTab(tab.key)}
-                className={cn(
-                  "inline-flex items-center gap-2 px-3 py-1 rounded text-xs font-mono uppercase tracking-wide transition-colors",
-                  isActive
-                    ? "bg-ink text-bg"
-                    : "bg-surface text-mute hover:text-ink",
-                )}
-              >
-                {tab.label}
-                <span className="text-[10px] opacity-70">{counts[tab.key]}</span>
-              </button>
-            );
-          })}
-        </div>
+        {showStatusTabs ? (
+          <div className="flex gap-2">
+            {TABS.map((tab) => {
+              const isActive = tab.key === filter;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => goToTab(tab.key)}
+                  className={cn(
+                    "inline-flex items-center gap-2 px-3 py-1 rounded text-xs font-mono uppercase tracking-wide transition-colors",
+                    isActive
+                      ? "bg-ink text-bg"
+                      : "bg-surface text-mute hover:text-ink",
+                  )}
+                >
+                  {tab.label}
+                  <span className="text-[10px] opacity-70">{counts[tab.key]}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
         <label className="flex items-center gap-2 text-xs font-mono uppercase tracking-wide text-mute">
           Responsável

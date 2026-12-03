@@ -2,6 +2,7 @@ import Link from "next/link";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
 import type { CrossFrenteTaskRow } from "@/lib/db/queries/tasks";
+import { taskEditHref } from "@/lib/tasks/tasks-view";
 import { assigneeDisplayName } from "@/lib/utils/task-assignees";
 
 type Props = {
@@ -44,9 +45,7 @@ export function MyTaskListItem({ task, showAssignee = false }: Props) {
     ? `início ${formatShortDate(task.startDate)}`
     : null;
   // Tarefa de área não tem Frente → edita pela rota de área.
-  const editHref = task.areaId
-    ? `/operations/${task.operationId}/areas/${task.id}/edit`
-    : `/operations/${task.operationId}/frentes/${task.frenteId}/tasks/${task.id}/edit`;
+  const editHref = taskEditHref(task);
   const contextLabel = task.area?.name ?? task.frenteName ?? "—";
 
   return (

@@ -101,6 +101,37 @@ Postgres não sabe aplicar sozinho o filtro de "subtarefa sem responsável" —
 esse é o único caminho que precisa da herança, e é o mesmo mecanismo de
 `listTasks` (`resolveInheritanceFilter` compartilhada), pra não divergir.
 
+#### Modos de visualização (DRY-290)
+
+Seletor **Lista · Kanban · Calendário** no topo, em `?view=lista|kanban|calendario`
+(default `lista`). Trocar de modo só mexe em `view` — os outros params ficam.
+A última escolha vai para o cookie `dryos_tasks_view` (gravado no clique, lido
+no servidor): sem `view` na URL, a página abre no modo lembrado. Calendário é
+placeholder "Em breve" (DRY-292).
+
+**Kanban** — 4 colunas pelos status (A fazer · Fazendo · Bloqueada ·
+Concluída), mesmos filtros de responsável (com herança) e escopo; as abas
+Abertas/Concluídas/Todas somem nesse modo. Dados de `listKanbanTasks`: duas
+consultas (abertas; concluídas com `completed_at` nos últimos 30 dias, corte
+00:00 de São Paulo), cada uma com teto `TASKS_PAGE_LIMIT`. As três colunas
+abertas compartilham o teto: mostram a quantidade exibida em cada uma, sem
+`+`, e o corte aparece em um aviso global. Concluída tem corte independente:
+mostra `+` na quantidade exibida e aviso específico quando corta. A coluna Concluída tem
+"ver todas" → `?view=lista&filter=done` com os mesmos filtros.
+
+Cada cartão abre com o **selo de prazo** (`src/lib/tasks/due-badge.ts`, "hoje"
+calculado no servidor no fuso de São Paulo): dd/mm + "Atrasada há N dia(s)"
+(crítico), "Vence hoje"/"Vence amanhã" (alerta), "Vence em N dias" (neutro),
+"Sem prazo" (discreto); concluída mostra o prazo neutro. Coluna ordenada por
+prazo (sem prazo por último, desempate `created_at` mais recente). Mover:
+arrastar e soltar (HTML5 nativo) ou o select "Mover para…" do cartão; usa
+`changeTaskStatusAction` com atualização otimista que volta o cartão e mostra
+o motivo do servidor se a mudança for recusada. Uma mudança só é confirmada
+se o UPDATE retorna uma linha; zero linhas não é sucesso, mesmo sem erro do
+banco. Atualizar os dados após mover uma tarefa não apaga a movimentação
+otimista de outra tarefa ainda pendente. O selo quebra linha quando preciso,
+mantendo a data destacada mesmo em cartões estreitos.
+
 A ordenação inteira mora no banco: com teto, reordenar em JS depois do fetch
 reordenaria só a fatia trazida. Na aba **Todas**, `completed_at` entra como
 chave primária (nulos primeiro), o que coloca aberta antes de concluída — o
