@@ -1,5 +1,6 @@
 import { taskStatusEnum } from "@/lib/validators/task";
 import { z } from "zod";
+import { mcpDesignPatchFields } from "@/lib/mcp/tool-args/task-design";
 import {
   mcpClearableDate,
   mcpClearableStringArray,
@@ -18,6 +19,7 @@ export const mcpUpdateTaskSchema = z
   .object({
     task_id: z.string().uuid(),
     title: z.string().trim().min(3).max(200).optional(),
+    ...mcpDesignPatchFields,
     description: mcpClearableText(5000),
     status: taskStatusEnum.optional(),
     area_id: mcpClearableUuid(),

@@ -11,18 +11,72 @@ import {
 } from "@/lib/mcp/tools/shared";
 import { taskSchema, taskStatusEnum } from "@/lib/validators/task";
 import { z } from "zod";
+import { DESIGN_KEYS, mcpTaskCreateFields, mcpRegisterDesignDeliverySchema } from "@/lib/mcp/tool-args/task-design";
+
+export async function mcpRegisterDesignDeliveryVersion(supabase: SupabaseClient<Database>, rawArgs: Record<string, unknown>): Promise<{ ok: true; version_id: string } | { ok: false; message: string }> {
+  const parsed = mcpRegisterDesignDeliverySchema.safeParse(rawArgs);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Entrega inválida." };
+  const a = parsed.data;
+  const { data, error } = await supabase.rpc("register_design_delivery_version", {
+    p_task_id: a.task_id, p_delivery_url: a.delivery_url ?? null,
+    p_delivery_description: a.delivery_description ?? null, p_note: a.note ?? null,
+  });
+  if (error) return { ok: false, message: error.message };
+  if (!data) return { ok: false, message: "Versão não registrada." };
+  return { ok: true, version_id: data };
+}
 
 const TASK_SELECT = `
   id, frente_id, operation_id, area_id, title, description, status, parent_task_id,
   start_date, due_date, tags, quick_win_id, sla_incident_id, created_at, updated_at, completed_at,
   task_kind, design_briefing, design_copy, design_format, design_dimensions, design_quantity,
-  design_reviewer_id, design_approved_version_id, design_approved_at,
+  design_reviewer_id, design_approved_version_id, design_approved_by, design_approved_at,
   operation:operations!fk_tasks_operation_id (
     id, name, status,
     client:clients!fk_operations_client_id ( id, name, slug )
   ),
   assignees:task_assignees ( person_id, person:persons!fk_task_assignees_person_id ( id, name, kind ) )
 `;
+
+const designTaskSnapshot = z.object({
+  id: z.string().uuid(), frente_id: z.string().uuid().nullable(), operation_id: z.string().uuid(), area_id: z.string().uuid().nullable(),
+  title: z.string(), description: z.string().nullable(), status: taskStatusEnum, parent_task_id: z.string().uuid().nullable(),
+  start_date: z.string().nullable(), due_date: z.string().nullable(), tags: z.array(z.string()).nullable(),
+  quick_win_id: z.string().uuid().nullable(), sla_incident_id: z.string().uuid().nullable(),
+  created_at: z.string(), updated_at: z.string(), completed_at: z.string().nullable(), task_kind: z.literal("design"),
+  design_briefing: z.string(), design_copy: z.string(), design_format: z.string(), design_dimensions: z.string(),
+  design_quantity: z.number().int().positive(), design_reviewer_id: z.string().uuid(),
+  design_approved_version_id: z.string().uuid().nullable(), design_approved_by: z.string().uuid().nullable(), design_approved_at: z.string().nullable(),
+});
+
+async function withDeliverySummaries<T extends { id: string; task_kind: string; operation_id: string; frente_id: string | null; area_id: string | null }>(supabase: SupabaseClient<Database>, tasks: T[]) {
+  const ids = tasks.filter(t => t.task_kind === "design").map(t => t.id);
+  type Summary = Database["public"]["Functions"]["get_design_delivery_summaries"]["Returns"][number];
+  const summaries = new Map<string, Summary & { snapshot: z.infer<typeof designTaskSnapshot> }>();
+  const retry = { ok: false as const, message: "Não foi possível ler a revisão atual; consulte a tarefa novamente." };
+  if (ids.length) {
+    const { data, error } = await supabase.rpc("get_design_delivery_summaries", { p_task_ids: ids });
+    if (error) return { ok: false as const, message: error.message };
+    for (const summary of data ?? []) {
+      const task = tasks.find(t => t.id === summary.task_id);
+      const parsed = designTaskSnapshot.safeParse(summary.task_snapshot);
+      if (!task || task.task_kind !== "design" || !parsed.success || parsed.data.id !== task.id
+          || parsed.data.operation_id !== task.operation_id || parsed.data.frente_id !== task.frente_id
+          || parsed.data.area_id !== task.area_id || summaries.has(task.id)) return retry;
+      summaries.set(task.id, { ...summary, snapshot: parsed.data });
+    }
+    if (ids.some(id => !summaries.has(id))) return retry;
+  }
+  // All exposed task columns and review/version come from one SQL snapshot.
+  // Nested operation/assignees remain from the first read; scope changes fail closed above.
+  return { ok: true as const, tasks: tasks.map(t => {
+    const summary = summaries.get(t.id);
+    return { ...t, ...summary?.snapshot,
+      current_delivery_version: summary?.current_delivery_version ?? null,
+      review: summary?.review ?? null,
+    };
+  }) };
+}
 
 const listArgs = z.object({
   limit: z.number().int().min(1).max(50).optional(),
@@ -86,7 +140,7 @@ export async function mcpListTasks(
 
   const { data, error } = await q;
   if (error) return { ok: false, message: error.message };
-  return { ok: true, tasks: data ?? [] };
+  return withDeliverySummaries(supabase, data ?? []);
 }
 
 const getArgs = z.object({ task_id: z.string().uuid() });
@@ -106,11 +160,12 @@ export async function mcpGetTask(
     .maybeSingle();
   if (error) return { ok: false, message: error.message };
   if (!data) return { ok: false, message: "Tarefa não encontrada ou sem acesso.", notFound: true };
-  return { ok: true, task: data };
+  const result = await withDeliverySummaries(supabase, [data]);
+  return result.ok ? { ok: true, task: result.tasks[0] } : result;
 }
 
 /** Mesmo contrato do app: geral grava nulos; design grava os campos tipados (o banco valida revisor). */
-function mcpKindColumns(data: z.infer<typeof taskSchema>) {
+function mcpKindColumns(data: z.infer<typeof mcpTaskCreateFields>) {
   const design = data.task_kind === "design";
   return {
     task_kind: data.task_kind,
@@ -140,7 +195,7 @@ const createDeliveryArgs = z
     frente_id: z.string().uuid(),
     idempotency_key: z.string().min(8).max(200).optional(),
   })
-  .merge(taskSchema);
+  .and(mcpTaskCreateFields).refine(d => taskSchema.safeParse(d).success, { message: "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design; confira as datas." });
 
 export async function mcpCreateDeliveryTask(
   supabase: SupabaseClient<Database>,
@@ -204,7 +259,8 @@ const createAreaArgs = z
     operation_id: z.string().uuid(),
     idempotency_key: z.string().min(8).max(200).optional(),
   })
-  .merge(taskSchema)
+  .and(mcpTaskCreateFields)
+  .refine(d => taskSchema.safeParse(d).success, { message: "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design; confira as datas." })
   .refine((d) => Boolean(d.area_id), { message: "area_id obrigatório.", path: ["area_id"] });
 
 export async function mcpCreateAreaTask(
@@ -269,13 +325,44 @@ export async function mcpUpdateTask(
 
   const { data: existing, error: exErr } = await supabase
     .from("tasks")
-    .select("id, area_id, frente_id, operation_id, parent_task_id")
+    .select("id, area_id, frente_id, operation_id, parent_task_id, task_kind, title, status, design_briefing, design_copy, design_format, design_dimensions, design_quantity, design_reviewer_id")
     .eq("id", taskId)
     .maybeSingle();
   if (exErr) return { ok: false, message: exErr.message };
   if (!existing) return { ok: false, message: "Tarefa não encontrada.", notFound: true };
 
   const patch: TaskUpdate = {};
+  const kind = rest.task_kind ?? existing.task_kind;
+  if (existing.task_kind === "general" && kind === "design" && rest.status === undefined
+      && (existing.status === "done" || existing.status === "review")) {
+    return { ok: false, message: "Para converter Geral em Design, informe um status inicial explícito: todo ou doing; revisão e conclusão exigem o fluxo de Design." };
+  }
+  if (kind === "design" && (rest.status === "done" || rest.status === "review")) {
+    return { ok: false, message: rest.status === "done"
+      ? "Design só conclui pela aprovação do revisor designado ou admin na bancada."
+      : "Use change_task_status com review para enviar a versão atual à revisão; edite os campos separadamente." };
+  }
+  const designChanged = rest.task_kind !== undefined || DESIGN_KEYS.some(k => rest[k] !== undefined);
+  if (designChanged) {
+    if (kind !== "design" && DESIGN_KEYS.some(k => rest[k] !== undefined)) {
+      return { ok: false, message: "Campos design_* exigem task_kind design; não são descartados em tarefa Geral." };
+    }
+    if (kind === "design") {
+      const merged = taskSchema.safeParse({ ...existing, ...rest, task_kind: kind });
+      if (!merged.success) return { ok: false, message: merged.error.issues[0]?.message ?? "Design incompleto." };
+      if (DESIGN_KEYS.some(k => rest[k] === null)) return { ok: false, message: "Não é possível limpar campo obrigatório de Design." };
+      if (rest.design_briefing !== undefined) patch.design_briefing = rest.design_briefing;
+      if (rest.design_copy !== undefined) patch.design_copy = rest.design_copy;
+      if (rest.design_format !== undefined) patch.design_format = rest.design_format;
+      if (rest.design_dimensions !== undefined) patch.design_dimensions = rest.design_dimensions;
+      if (rest.design_quantity !== undefined) patch.design_quantity = rest.design_quantity;
+      if (rest.design_reviewer_id !== undefined) patch.design_reviewer_id = rest.design_reviewer_id;
+    }
+    if (rest.task_kind !== undefined) {
+      patch.task_kind = rest.task_kind;
+      if (kind === "general" && existing.task_kind === "design") Object.assign(patch, mcpKindColumns(taskSchema.parse({ title: existing.title, status: existing.status, task_kind: "general" })));
+    }
+  }
   if (rest.title !== undefined) patch.title = rest.title;
   if (rest.status !== undefined) patch.status = rest.status;
   if (rest.area_id !== undefined) patch.area_id = rest.area_id;
@@ -338,8 +425,9 @@ export async function mcpUpdateTask(
     movedFrenteId !== null && patch.operation_id !== undefined ? patch.operation_id : null;
 
   if (Object.keys(patch).length > 0) {
-    const { error } = await supabase.from("tasks").update(patch).eq("id", taskId);
+    const { data: written, error } = await supabase.from("tasks").update(patch).eq("id", taskId).select("id").maybeSingle();
     if (error) return { ok: false, message: error.message };
+    if (!written) return { ok: false, message: "Tarefa não encontrada ou sem permissão para editar.", notFound: true };
     if (movedFrenteId !== null && movedOperationId !== null) {
       const { error: childErr } = await supabase
         .from("tasks")
@@ -418,6 +506,18 @@ export async function mcpChangeTaskStatus(
   const parsed = statusArgs.safeParse(rawArgs);
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+  const { data: task, error: readError } = await supabase.from("tasks").select("task_kind").eq("id", parsed.data.task_id).maybeSingle();
+  if (readError) return { ok: false, message: readError.message };
+  if (!task) return { ok: false, message: "Tarefa não encontrada ou sem acesso.", notFound: true };
+  if (task.task_kind === "design") {
+    if (parsed.data.status === "done") return { ok: false, message: "Design só conclui pela aprovação do revisor designado ou admin na bancada." };
+    if (parsed.data.status === "review") {
+      const { data: version, error: submitError } = await supabase.rpc("submit_design_review", { p_task_id: parsed.data.task_id });
+      if (submitError) return { ok: false, message: submitError.message };
+      if (!version) return { ok: false, message: "Não foi possível enviar a versão à revisão." };
+      return { ok: true, id: parsed.data.task_id };
+    }
   }
   const { data: updated, error } = await supabase
     .from("tasks")

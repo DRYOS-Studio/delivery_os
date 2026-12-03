@@ -3240,7 +3240,9 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string
-          file_id: string
+          file_id: string | null
+          delivery_url: string | null
+          delivery_description: string | null
           id: string
           is_current: boolean
           note: string | null
@@ -3250,7 +3252,9 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by: string
-          file_id: string
+          file_id?: string | null
+          delivery_url?: string | null
+          delivery_description?: string | null
           id?: string
           is_current?: boolean
           note?: string | null
@@ -3260,7 +3264,9 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string
-          file_id?: string
+          file_id?: string | null
+          delivery_url?: string | null
+          delivery_description?: string | null
           id?: string
           is_current?: boolean
           note?: string | null
@@ -3576,6 +3582,14 @@ export type Database = {
       create_design_delivery_version: {
         Args: { p_file_id: string; p_note?: string | null; p_task_id: string }
         Returns: string
+      }
+      register_design_delivery_version: {
+        Args: { p_task_id: string; p_delivery_url?: string | null; p_delivery_description?: string | null; p_note?: string | null }
+        Returns: string
+      }
+      get_design_delivery_summaries: {
+        Args: { p_task_ids: string[] }
+        Returns: { task_id: string; task_snapshot: Json; current_delivery_version: Json; review: Json }[]
       }
       decide_design_review: {
         Args: { p_decision: string; p_reason: string; p_task_id: string; p_version_id: string }

@@ -83,13 +83,21 @@ Opcional: `idempotency_key` (8–200 caracteres) nos tools de escrita. O servido
 | `list_tasks` | read | Filtros: `operation_id`, `client_id`, `frente_id`, `status[]`, `assignee_person_id`, `area_tasks_only`, `limit`, `offset` |
 | `list_activity_events` | read | `task_id` **ou** `operation_id`; filtros `category`, `date_preset` (`today`/`7d`/`30d`), `limit`, `offset` |
 | `get_task` | read | `task_id` |
-| `create_task` | write | Tarefa de **entrega**: `frente_id` obrigatório; demais campos alinhados a `taskSchema` (título, status, datas, tags, `quick_win_id`, `sla_incident_id`, `assignee_person_ids`, …). **Não** cria tarefa de área pelo MCP. |
+| `create_task` | write | Tarefa de **entrega**: `frente_id` obrigatório; título, status, datas, tags, `quick_win_id`, `sla_incident_id`, `assignee_person_ids` e Geral/Design. Para área use `create_area_task`. |
 | `update_task` | write | `task_id` + campos opcionais (`frente_id` move entrega na mesma operação); extras rejeitados; `assignee_person_ids` substitui a lista |
+| `create_area_task` | write | `operation_id` + `area_id`; Geral/Design, mesma regra de acesso da área |
+| `register_design_delivery_version` | write | `task_id` + link http/https ou descrição; invalida aprovação; idempotency_key em retry; não decide revisão |
 | `delete_task` | admin | `task_id` + `confirm: true`; hard delete (cascata subtarefas) |
 | `change_task_status` | write | `task_id`, `status` |
 | `add_task_comment` | write | `task_id`, `body`; autor = perfil do token |
 
 Saídas compactas (JSON em `content` de texto) para reduzir tokens.
+
+DRY-295 (candidata local, depende de `20261203204500`, não aplicada): criar/editar
+aceita `task_kind` general (default), geral (alias explícito de entrada) ou design
+e os seis campos design_*. Revisor usa profiles.id interno com acesso real, sem
+conceder membership. get/list incluem versão atual e estado de revisão; decisão
+continua só na bancada. Contrato completo e ordem de deploy em `mcp-tools.md`.
 
 ### 6.4 Limitações de segurança e produto
 

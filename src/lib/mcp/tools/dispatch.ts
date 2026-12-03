@@ -202,6 +202,7 @@ import {
   mcpGetTask,
   mcpListTasks,
   mcpUpdateTask,
+  mcpRegisterDesignDeliveryVersion,
 } from "@/lib/mcp/tools/task-tools";
 import { mcpListActivityEvents } from "@/lib/mcp/tools/activity-tools";
 
@@ -591,6 +592,11 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
       const r = await mcpCreateAreaTask(ctx.supabase, args);
       return r.ok ? r : { ok: false, error: r.message };
     }
+    case "register_design_delivery_version": {
+      const r = await mcpRegisterDesignDeliveryVersion(ctx.supabase, args);
+      return r.ok ? r : { ok: false, error: r.message };
+    }
+
     case "update_task": {
       const r = await mcpUpdateTask(ctx.supabase, args);
       if (r.ok) return r;
@@ -603,7 +609,7 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "change_task_status": {
       const r = await mcpChangeTaskStatus(ctx.supabase, args);
-      return r;
+      return r.ok ? r : { ok: false, error: r.message, ...(r.notFound ? { code: "not_found" } : {}) };
     }
     case "add_task_comment": {
       const r = await mcpAddTaskComment(ctx.supabase, args, ctx.callerUserId);

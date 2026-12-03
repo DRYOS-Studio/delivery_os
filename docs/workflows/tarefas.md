@@ -45,6 +45,30 @@ direto de cliente autenticado não consegue pôr/tirar Design de revisão, concl
 sem aprovação ou forjar aprovação (`guard_design_workflow`). Aprovação do
 cliente e envio externo **não** fazem parte deste fluxo.
 
+### MCP e entregas por link/descrição (DRY-295)
+
+`create_task`, `create_area_task` e `update_task` aceitam os campos Design acima;
+`task_kind: geral` é alias só de entrada para `general` (padrão preservado).
+Update preserva campos omitidos; null não limpa obrigatório Design; campos
+`design_*` em Geral são recusados. Revisor é **profiles.id**, nunca persons.id,
+interno com acesso já existente (nenhuma concessão automática).
+
+`register_design_delivery_version` registra link http/https sem espaços (até
+2000 caracteres) ou descrição simples não vazia (até 5000); ambos juntos são
+permitidos, nota opcional até 2000. Usa o mesmo histórico `task_delivery_versions`
+dos uploads, lock da tarefa, autor autenticado e invalidação atômica da aprovação.
+A bancada exibe o material atual e anterior; arquivos privados continuam iguais.
+Não há ferramenta MCP de aprovação/ajustes: só revisor/admin decide na bancada.
+`change_task_status` com review envia a entrega pelo fluxo formal; done em Design
+é recusado com orientação para a bancada.
+
+`get_task`/`list_tasks` devolvem `current_delivery_version` e `review` com estados
+not_submitted, pending, in_review, approved ou changes_requested (definidos em
+`docs/mcp-tools.md`). Geral recebe resumos null; falha ao ler revisão é erro.
+Leitura em lote com RLS do usuário, membro alocado apenas; parceiro sem acesso.
+Depende da migration nova `20261203204500_mcp_design_delivery_versions.sql`,
+posterior a `20261203173200`; candidata local, **não aplicada em produção**.
+
 ### Arquivos privados (DRY-291)
 
 Bucket privado `task-comment-files` (não é o bucket `attachments` da operação).
