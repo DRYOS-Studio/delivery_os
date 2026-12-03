@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { getProfile, requireUser } from "@/lib/auth/server";
 import { listAreas } from "@/lib/db/queries/areas";
 import { getOperation } from "@/lib/db/queries/operations";
-import { listInternalPersons } from "@/lib/db/queries/persons";
+import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
+import { withCurrentAssignees } from "@/lib/utils/task-assignees";
 import { listActivityForTask } from "@/lib/db/queries/activity";
 import { listTaskComments } from "@/lib/db/queries/comments";
 import { getTask } from "@/lib/db/queries/tasks";
@@ -23,7 +24,7 @@ export default async function Page({
       getProfile(),
       getOperation(id),
       getTask(tid),
-      listInternalPersons(),
+      listTaskAssigneeOptions(id),
       listAreas(),
       listActivityForTask(tid),
       listTaskComments(tid),
@@ -31,6 +32,7 @@ export default async function Page({
   if (!operation) notFound();
   // Só tarefa de área desta Operação.
   if (!task || task.operationId !== id || task.areaId === null) notFound();
+  const assigneeOptions = withCurrentAssignees(assignees, task.assignees);
 
   return (
     <>
@@ -42,7 +44,7 @@ export default async function Page({
         mode="edit"
         operationId={id}
         initialData={task}
-        assignees={assignees}
+        assignees={assigneeOptions}
         areas={areas.map((a) => ({ id: a.id, name: a.name }))}
         isAdmin={profile?.role === "admin"}
       />

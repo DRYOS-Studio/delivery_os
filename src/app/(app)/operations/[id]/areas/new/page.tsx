@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { getProfile, requireUser } from "@/lib/auth/server";
 import { listCreatableAreasForOperation } from "@/lib/db/queries/areas";
 import { getOperation } from "@/lib/db/queries/operations";
-import { listInternalPersons } from "@/lib/db/queries/persons";
+import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
 
 export default async function Page({
   params,
@@ -17,7 +17,7 @@ export default async function Page({
   const isAdmin = profile?.role === "admin";
   const [operation, assignees, areas] = await Promise.all([
     getOperation(id),
-    listInternalPersons(),
+    listTaskAssigneeOptions(id),
     listCreatableAreasForOperation(id, isAdmin),
   ]);
   if (!operation) notFound();

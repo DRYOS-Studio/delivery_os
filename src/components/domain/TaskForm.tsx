@@ -226,7 +226,7 @@ export function TaskForm(props: Props): React.JSX.Element {
                 onChange={field.onChange}
                 disabled={isSubmitting}
                 placeholder="— sem responsável"
-                emptyText="Nenhuma pessoa interna cadastrada."
+                emptyText="Nenhuma pessoa disponível."
               />
             )}
           />

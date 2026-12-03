@@ -2,6 +2,7 @@ import { getProfile } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getPersonExternalContact, getPersonExternalContactsMap } from "@/lib/db/queries/person-external-contacts";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
+import { assigneeDisplayName, type TaskAssigneeOption } from "@/lib/utils/task-assignees";
 import type { Database } from "@/lib/db/types";
 
 export type PersonDetail = Database["public"]["Tables"]["persons"]["Row"] & {
@@ -257,6 +258,40 @@ export async function listInternalPersons(): Promise<InternalPersonItem[]> {
     .order("name", { ascending: true });
   if (error) throw new Error(`listInternalPersons: ${error.message}`);
   return data ?? [];
+}
+
+/**
+ * Opções de responsável de tarefa: internos + externos do cliente da operação.
+ * Sem operationId (criação rápida), traz externos visíveis pela RLS com clientId
+ * pro form filtrar pela operação escolhida. Nunca seleciona contato.
+ */
+export async function listTaskAssigneeOptions(
+  operationId?: string,
+): Promise<TaskAssigneeOption[]> {
+  const supabase = await createServer();
+  let externalFilter = "kind.eq.external";
+  if (operationId) {
+    const { data: op, error: opError } = await supabase
+      .from("operations")
+      .select("client_id")
+      .eq("id", operationId)
+      .maybeSingle();
+    if (opError) throw new Error(`listTaskAssigneeOptions: ${opError.message}`);
+    externalFilter = op ? `and(kind.eq.external,client_id.eq.${op.client_id})` : "";
+  }
+  const { data, error } = await supabase
+    .from("persons")
+    .select("id, name, kind, client_id")
+    .is("archived_at", null)
+    .or(externalFilter ? `kind.eq.internal,${externalFilter}` : "kind.eq.internal")
+    .order("name", { ascending: true });
+  if (error) throw new Error(`listTaskAssigneeOptions: ${error.message}`);
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    name: assigneeDisplayName(p),
+    kind: p.kind,
+    clientId: p.client_id,
+  }));
 }
 
 export async function getExternalPersonsByClient(

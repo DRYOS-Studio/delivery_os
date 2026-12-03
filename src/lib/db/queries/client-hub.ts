@@ -1,5 +1,6 @@
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
+import { assigneeDisplayName } from "@/lib/utils/task-assignees";
 import { isOpenStatus, OPEN_STATUSES, type TaskStatus } from "@/lib/db/queries/tasks";
 
 const TASK_SELECT = `
@@ -18,10 +19,11 @@ const TASK_SELECT = `
   ),
   frente:frentes ( id, name ),
   area:areas ( id, name ),
-  assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name) )
+  assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name, kind) )
 `;
 
-type AssigneeJoin = { person: { id: string; name: string } | { id: string; name: string }[] | null };
+type AssigneePerson = { id: string; name: string; kind: "internal" | "external" };
+type AssigneeJoin = { person: AssigneePerson | AssigneePerson[] | null };
 
 type HubTaskRow = {
   id: string;
@@ -53,8 +55,9 @@ function pickOne<T>(v: T | T[] | null): T | null {
 function mapAssignees(rows: AssigneeJoin[] | null): string[] {
   if (!rows) return [];
   return rows
-    .map((r) => pickOne(r.person)?.name)
-    .filter((n): n is string => Boolean(n && n.trim()));
+    .map((r) => pickOne(r.person))
+    .filter((p): p is AssigneePerson => Boolean(p && p.name.trim()))
+    .map(assigneeDisplayName);
 }
 
 export type ClientHubTask = {

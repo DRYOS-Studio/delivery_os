@@ -2,6 +2,7 @@ import Link from "next/link";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
 import type { CrossFrenteTaskRow } from "@/lib/db/queries/tasks";
+import { assigneeDisplayName } from "@/lib/utils/task-assignees";
 
 type Props = {
   task: CrossFrenteTaskRow;
@@ -36,7 +37,7 @@ export function MyTaskListItem({ task, showAssignee = false }: Props) {
     task.status === "done" ? "line-through text-mute" : "text-ink";
   const assigneeLabel = showAssignee
     ? task.assignees.length > 0
-      ? task.assignees.map((a) => a.name).join(", ")
+      ? task.assignees.map(assigneeDisplayName).join(", ")
       : "Sem responsável"
     : null;
   const startLabel = task.startDate

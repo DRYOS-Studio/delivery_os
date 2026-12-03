@@ -6,6 +6,7 @@ import { DeleteTaskButton } from "@/components/domain/DeleteTaskButton";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import type { TaskRow } from "@/lib/db/queries/tasks";
 import { getInitials } from "@/lib/utils/initials";
+import { assigneeDisplayName } from "@/lib/utils/task-assignees";
 
 type Props = {
   task: TaskRow;
@@ -119,9 +120,11 @@ export function TaskListItem({
                 ))}
               </div>
               <span className="font-mono text-[10px] text-mute md:truncate">
-                {task.assignees.length === 1
-                  ? task.assignees[0]?.name
-                  : `${task.assignees.length} pessoas`}
+                {task.assignees.length === 1 && task.assignees[0]
+                  ? assigneeDisplayName(task.assignees[0])
+                  : `${task.assignees.length} pessoas${
+                      task.assignees.some((a) => a.kind === "external") ? " (inclui externo)" : ""
+                    }`}
               </span>
             </div>
           ) : (

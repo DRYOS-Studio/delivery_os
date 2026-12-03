@@ -42,7 +42,9 @@ describe("mcpUpdateTask handler", () => {
       }),
     }));
 
+    const rpc = vi.fn(async () => ({ error: null }));
     const supabase = {
+      rpc,
       from(table: string) {
         if (table === "tasks") {
           return {
@@ -74,6 +76,10 @@ describe("mcpUpdateTask handler", () => {
       sla_incident_id: null,
       due_date: null,
     });
-    expect(deleteAssignees).toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith("replace_task_assignees", {
+      p_task_id: TASK_ID,
+      p_person_ids: [],
+    });
+    expect(deleteAssignees).not.toHaveBeenCalled();
   });
 });
