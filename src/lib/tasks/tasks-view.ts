@@ -70,6 +70,34 @@ export function taskEditHref(task: {
     : `/operations/${task.operationId}/frentes/${task.frenteId}/tasks/${task.id}/edit`;
 }
 
+const TASK_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Valida o `?task=` do painel; inválido = sem painel. */
+export function parseTaskPanelId(raw: string | undefined): string | null {
+  return raw && TASK_UUID.test(raw) ? raw : null;
+}
+
+/**
+ * Design abre a bancada como painel sobre o `/tasks` atual (mesmos filtros e modo);
+ * a URL é compartilhável e `/tasks/<id>` é a página direta. Geral segue no fluxo de edição.
+ */
+export function taskOpenHref(
+  task: { id: string; operationId: string; frenteId: string | null; areaId: string | null; taskKind: "general" | "design" },
+  currentQuery: string,
+): string {
+  if (task.taskKind !== "design") return taskEditHref(task);
+  const params = new URLSearchParams(currentQuery);
+  params.set("task", task.id);
+  return `${BASE_PATH}?${params.toString()}`;
+}
+
+export function taskPanelCloseHref(currentQuery: string): string {
+  const params = new URLSearchParams(currentQuery);
+  params.delete("task");
+  const q = params.toString();
+  return q ? `${BASE_PATH}?${q}` : BASE_PATH;
+}
+
 /** Prefixo técnico de `dbErr` (`changeTaskStatusAction: …`) sai da mensagem. */
 const TECH_PREFIX = /^[a-z][a-zA-Z0-9_]*: /;
 
@@ -86,6 +114,7 @@ export const KANBAN_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string }
   { status: "todo", label: "A fazer" },
   { status: "doing", label: "Fazendo" },
   { status: "blocked", label: "Bloqueada" },
+  { status: "review", label: "Em revisão" },
   { status: "done", label: "Concluída" },
 ];
 
@@ -96,6 +125,7 @@ export function groupTasksForKanban<
     todo: [],
     doing: [],
     blocked: [],
+    review: [],
     done: [],
   };
   for (const t of tasks) groups[t.status].push(t);

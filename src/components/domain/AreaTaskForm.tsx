@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { DeleteTaskButton } from "@/components/domain/DeleteTaskButton";
+import { TaskKindFields, appendTaskKindFields } from "@/components/domain/TaskKindFields";
 import { Button } from "@/components/ui/Button";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { createAreaTaskAction, updateTaskAction } from "@/lib/actions/tasks";
@@ -26,13 +27,14 @@ const STATUS_OPTIONS = [
   { value: "todo", label: "A fazer" },
   { value: "doing", label: "Em andamento" },
   { value: "blocked", label: "Bloqueada" },
+  { value: "review", label: "Em revisão" },
   { value: "done", label: "Concluída" },
 ] as const;
 
 type FormShape = {
   title: string;
   description: string;
-  status: "todo" | "doing" | "blocked" | "done";
+  status: "todo" | "doing" | "blocked" | "review" | "done";
   area_id: string;
   assignee_person_ids: string[];
   start_date: string;
@@ -96,12 +98,14 @@ export function AreaTaskForm(props: Props): React.JSX.Element {
     handleSubmit,
     control,
     setError,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<FormShape>({ defaultValues });
+  const selectedAreaId = watch("area_id");
 
   const backHref = `/operations/${props.operationId}`;
 
-  async function onSubmit(values: FormShape) {
+  async function onSubmit(values: FormShape, event?: React.BaseSyntheticEvent) {
     setGeneralError(null);
     const fd = new FormData();
     fd.set("title", values.title);
@@ -114,6 +118,7 @@ export function AreaTaskForm(props: Props): React.JSX.Element {
     fd.set("start_date", values.start_date);
     fd.set("due_date", values.due_date);
     fd.set("tags", values.tags_raw);
+    appendTaskKindFields(fd, event?.target instanceof HTMLFormElement ? event.target : null);
 
     const result = isEdit
       ? await updateTaskAction(props.initialData.id, fd)
@@ -124,7 +129,7 @@ export function AreaTaskForm(props: Props): React.JSX.Element {
       router.refresh();
       return;
     }
-    if (result.code?.startsWith("validation_")) {
+    if (result.code?.startsWith("validation_") && result.code !== "validation_task_kind") {
       const field = result.code.replace("validation_", "");
       const key = (field === "tags" ? "tags_raw" : field) as keyof FormShape;
       setError(key, { message: result.error });
@@ -140,6 +145,14 @@ export function AreaTaskForm(props: Props): React.JSX.Element {
           {generalError}
         </div>
       )}
+
+      <TaskKindFields
+        operationId={props.operationId}
+        areaId={selectedAreaId || null}
+        initialKind={isEdit ? props.initialData.taskKind : "general"}
+        initialDesign={isEdit ? props.initialData.design : null}
+        disabled={isSubmitting}
+      />
 
       <Field label="Título" htmlFor="title" required error={errors.title?.message}>
         <input

@@ -29,7 +29,7 @@ import { TasksKanban } from "./TasksKanban";
 
 function task(id: string, status: TaskStatus = "todo"): CrossFrenteTaskRow {
   return {
-    id, status, title: id, operationId: "op", frenteId: "f", areaId: null, area: null,
+    id, status, title: id, taskKind: "general", design: null, operationId: "op", frenteId: "f", areaId: null, area: null,
     description: null, assignees: [], parentTaskId: null, startDate: null,
     dueDate: "2026-02-06", tags: null, quickWinId: null, slaIncidentId: null,
     sourceMeetingId: null, sourceMeetingTitle: null, createdAt: "2026-01-01", updatedAt: "2026-01-01",

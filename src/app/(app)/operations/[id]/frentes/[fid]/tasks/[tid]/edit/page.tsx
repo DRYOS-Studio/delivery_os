@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { getProfile, requireUser } from "@/lib/auth/server";
 import { listActivityForTask } from "@/lib/db/queries/activity";
 import { listTaskComments } from "@/lib/db/queries/comments";
+import { listTaskCommentFiles } from "@/lib/db/queries/design-workbench";
 import { getFrenteDetail } from "@/lib/db/queries/frentes";
 import { listIncidentsByOperation } from "@/lib/db/queries/incidents";
 import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
@@ -40,12 +41,13 @@ export default async function Page({
 
   // Subtarefa não pode ter filhas (hierarquia de 1 nível, enforce_task_parent)
   // — pula a query em vez de confiar que ela voltaria vazia.
-  const [subtasks, activityEvents, taskComments] = await Promise.all([
+  const [subtasks, activityEvents, taskComments, commentFiles] = await Promise.all([
     task.parentTaskId === null
       ? listSubtasksOf(tid)
       : Promise.resolve([]),
     listActivityForTask(tid),
     listTaskComments(tid),
+    listTaskCommentFiles(tid),
   ]);
   // Task com subtarefas não pode virar subtarefa → não oferece pai.
   const childCount = subtasks.length;
@@ -58,6 +60,7 @@ export default async function Page({
       <PageHeader
         title="Editar tarefa"
         subtitle={`Frente: ${frente.name}`}
+        actions={task.taskKind === "design" ? <Link href={`/tasks/${task.id}`} className="text-sm text-oak underline">Abrir bancada de design</Link> : undefined}
       />
       {task.sourceMeetingId && (
         <p className="text-sm text-mute mb-4">
@@ -91,6 +94,7 @@ export default async function Page({
           comments={taskComments}
           currentUserId={profile.user.id}
           isAdmin={isAdmin}
+          commentFiles={commentFiles}
         />
       ) : null}
       {subtasks.length > 0 && (

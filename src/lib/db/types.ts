@@ -3206,8 +3206,188 @@ export type Database = {
           },
         ]
       }
+      task_checklist_items: {
+        Row: {
+          created_at: string
+          created_by: string
+          done: boolean
+          id: string
+          label: string
+          task_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          done?: boolean
+          id?: string
+          label: string
+          task_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          done?: boolean
+          id?: string
+          label?: string
+          task_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      task_delivery_versions: {
+        Row: {
+          created_at: string
+          created_by: string
+          file_id: string
+          id: string
+          is_current: boolean
+          note: string | null
+          task_id: string
+          version_no: number
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          file_id: string
+          id?: string
+          is_current?: boolean
+          note?: string | null
+          task_id: string
+          version_no: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          file_id?: string
+          id?: string
+          is_current?: boolean
+          note?: string | null
+          task_id?: string
+          version_no?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_delivery_versions_file_id_fkey"
+            columns: ["file_id"]
+            isOneToOne: true
+            referencedRelation: "task_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_design_references: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          label: string
+          task_id: string
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          label: string
+          task_id: string
+          url: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          label?: string
+          task_id?: string
+          url?: string
+        }
+        Relationships: []
+      }
+      task_files: {
+        Row: {
+          comment_id: string | null
+          created_at: string
+          filename: string
+          id: string
+          mime_type: string
+          purpose: "comment" | "reference" | "delivery"
+          size_bytes: number
+          storage_path: string
+          task_id: string
+          uploaded_by: string
+          verified_at: string | null
+        }
+        Insert: {
+          comment_id?: string | null
+          created_at?: string
+          filename: string
+          id?: string
+          mime_type: string
+          purpose: "comment" | "reference" | "delivery"
+          size_bytes: number
+          storage_path: string
+          task_id: string
+          uploaded_by?: string
+          verified_at?: string | null
+        }
+        Update: {
+          comment_id?: string | null
+          created_at?: string
+          filename?: string
+          id?: string
+          mime_type?: string
+          purpose?: "comment" | "reference" | "delivery"
+          size_bytes?: number
+          storage_path?: string
+          task_id?: string
+          uploaded_by?: string
+          verified_at?: string | null
+        }
+        Relationships: []
+      }
+      task_review_events: {
+        Row: {
+          action: "submitted" | "approved" | "changes_requested" | "version_added"
+          actor_profile_id: string
+          created_at: string
+          id: string
+          reason: string | null
+          task_id: string
+          version_id: string | null
+        }
+        Insert: {
+          action: "submitted" | "approved" | "changes_requested" | "version_added"
+          actor_profile_id: string
+          created_at?: string
+          id?: string
+          reason?: string | null
+          task_id: string
+          version_id?: string | null
+        }
+        Update: {
+          action?: "submitted" | "approved" | "changes_requested" | "version_added"
+          actor_profile_id?: string
+          created_at?: string
+          id?: string
+          reason?: string | null
+          task_id?: string
+          version_id?: string | null
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
+          design_approved_at: string | null
+          design_approved_by: string | null
+          design_approved_version_id: string | null
+          task_kind: "general" | "design"
+          design_briefing: string | null
+          design_copy: string | null
+          design_format: string | null
+          design_dimensions: string | null
+          design_quantity: number | null
+          design_reviewer_id: string | null
           area_id: string | null
           completed_at: string | null
           created_at: string
@@ -3227,6 +3407,16 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          design_approved_at?: string | null
+          design_approved_by?: string | null
+          design_approved_version_id?: string | null
+          task_kind?: "general" | "design"
+          design_briefing?: string | null
+          design_copy?: string | null
+          design_format?: string | null
+          design_dimensions?: string | null
+          design_quantity?: number | null
+          design_reviewer_id?: string | null
           area_id?: string | null
           completed_at?: string | null
           created_at?: string
@@ -3246,6 +3436,16 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          design_approved_at?: string | null
+          design_approved_by?: string | null
+          design_approved_version_id?: string | null
+          task_kind?: "general" | "design"
+          design_briefing?: string | null
+          design_copy?: string | null
+          design_format?: string | null
+          design_dimensions?: string | null
+          design_quantity?: number | null
+          design_reviewer_id?: string | null
           area_id?: string | null
           completed_at?: string | null
           created_at?: string
@@ -3369,6 +3569,30 @@ export type Database = {
       }
     }
     Functions: {
+      finalize_task_file: {
+        Args: { p_file_id: string; p_mime: string; p_size: number }
+        Returns: string
+      }
+      create_design_delivery_version: {
+        Args: { p_file_id: string; p_note?: string | null; p_task_id: string }
+        Returns: string
+      }
+      decide_design_review: {
+        Args: { p_decision: string; p_reason: string; p_task_id: string; p_version_id: string }
+        Returns: string
+      }
+      submit_design_review: {
+        Args: { p_task_id: string }
+        Returns: string
+      }
+      can_write_task: {
+        Args: { t_id: string }
+        Returns: boolean
+      }
+      list_design_reviewers: {
+        Args: { p_area_id?: string | null; p_operation_id: string }
+        Returns: { id: string; name: string }[]
+      }
       replace_task_assignees: {
         Args: { p_task_id: string; p_person_ids: string[] }
         Returns: undefined
@@ -3587,7 +3811,7 @@ export type Database = {
       sla_incident_status: "open" | "responded" | "resolved" | "cancelled"
       sla_problem_origin: "dryos" | "client" | "vendor" | "unclassified"
       sla_severity: "low" | "medium" | "high"
-      task_status: "todo" | "doing" | "blocked" | "done"
+      task_status: "todo" | "doing" | "blocked" | "review" | "done"
       user_role: "admin" | "member" | "partner"
       client_contract_status: "rascunho" | "vigente" | "encerrada"
       client_registration_invitation_status:
@@ -3828,7 +4052,7 @@ export const Constants = {
       sla_incident_status: ["open", "responded", "resolved", "cancelled"],
       sla_problem_origin: ["dryos", "client", "vendor", "unclassified"],
       sla_severity: ["low", "medium", "high"],
-      task_status: ["todo", "doing", "blocked", "done"],
+      task_status: ["todo", "doing", "blocked", "review", "done"],
       user_role: ["admin", "member", "partner"],
       client_contract_status: ["rascunho", "vigente", "encerrada"],
       client_registration_invitation_status: [

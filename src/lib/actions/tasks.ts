@@ -33,6 +33,29 @@ function parseFormData(formData: FormData) {
     tags: parseTags(formData.get("tags") as string | null),
     quick_win_id: ((formData.get("quick_win_id") as string | null) ?? "").trim(),
     sla_incident_id: ((formData.get("sla_incident_id") as string | null) ?? "").trim(),
+    task_kind: ((formData.get("task_kind") as string | null) ?? "general").trim(),
+    design_briefing: ((formData.get("design_briefing") as string | null) ?? "").trim(),
+    design_copy: ((formData.get("design_copy") as string | null) ?? "").trim(),
+    design_format: ((formData.get("design_format") as string | null) ?? "").trim(),
+    design_dimensions: ((formData.get("design_dimensions") as string | null) ?? "").trim(),
+    design_quantity: ((formData.get("design_quantity") as string | null) ?? "").trim(),
+    design_reviewer_id: ((formData.get("design_reviewer_id") as string | null) ?? "").trim(),
+  };
+}
+
+type ValidTask = Extract<ReturnType<typeof validate>, { ok: true }>["data"];
+
+/** Colunas tipadas Geral/Design. Geral grava nulos: nada de briefing solto em tarefa geral. */
+function kindColumns(data: ValidTask) {
+  const design = data.task_kind === "design";
+  return {
+    task_kind: data.task_kind,
+    design_briefing: design ? (data.design_briefing ?? null) : null,
+    design_copy: design ? (data.design_copy ?? null) : null,
+    design_format: design ? (data.design_format ?? null) : null,
+    design_dimensions: design ? (data.design_dimensions ?? null) : null,
+    design_quantity: design ? (data.design_quantity ?? null) : null,
+    design_reviewer_id: design ? (data.design_reviewer_id ?? null) : null,
   };
 }
 
@@ -150,6 +173,7 @@ export async function createTaskAction(
       tags: data.tags ?? null,
       quick_win_id: data.quick_win_id ?? null,
       sla_incident_id: data.sla_incident_id ?? null,
+      ...kindColumns(data),
     })
     .select("id, operation_id")
     .single();
@@ -196,6 +220,7 @@ export async function createAreaTaskAction(
       start_date: data.start_date ?? null,
       due_date: data.due_date ?? null,
       tags: data.tags ?? null,
+      ...kindColumns(data),
     })
     .select("id")
     .single();
@@ -228,7 +253,8 @@ export async function updateTaskAction(
   const data = v.data;
 
   const supabase = await createServer();
-  const { error } = await supabase
+  // Formulário sem `task_kind` (ex.: tarefa de área antiga) preserva tipo e briefing atuais.
+  const { data: updated, error } = await supabase
     .from("tasks")
     .update({
       title: data.title,
@@ -240,9 +266,15 @@ export async function updateTaskAction(
       tags: data.tags ?? null,
       quick_win_id: data.quick_win_id ?? null,
       sla_incident_id: data.sla_incident_id ?? null,
+      ...(formData.has("task_kind") ? kindColumns(data) : {}),
     })
-    .eq("id", taskId);
+    .eq("id", taskId)
+    .select("id")
+    .maybeSingle();
   if (error) return mapTaskError(error, "updateTaskAction");
+  if (!updated) {
+    return err("A tarefa não foi alterada. Ela pode não estar mais disponível ou você não tem permissão.", "not_updated");
+  }
 
   const syncError = await syncAssignees(
     supabase,

@@ -2,12 +2,14 @@ import Link from "next/link";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
 import type { CrossFrenteTaskRow } from "@/lib/db/queries/tasks";
-import { taskEditHref } from "@/lib/tasks/tasks-view";
+import { taskOpenHref } from "@/lib/tasks/tasks-view";
 import { assigneeDisplayName } from "@/lib/utils/task-assignees";
 
 type Props = {
   task: CrossFrenteTaskRow;
   showAssignee?: boolean;
+  /** Query atual do /tasks: Design abre a bancada em painel mantendo filtros. */
+  currentQuery?: string;
 };
 
 function dueDatePill(
@@ -32,7 +34,7 @@ function formatShortDate(iso: string): string {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-export function MyTaskListItem({ task, showAssignee = false }: Props) {
+export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }: Props) {
   const duePill = dueDatePill(task.dueDate, task.status);
   const titleStyle =
     task.status === "done" ? "line-through text-mute" : "text-ink";
@@ -45,19 +47,21 @@ export function MyTaskListItem({ task, showAssignee = false }: Props) {
     ? `início ${formatShortDate(task.startDate)}`
     : null;
   // Tarefa de área não tem Frente → edita pela rota de área.
-  const editHref = taskEditHref(task);
+  const editHref = taskOpenHref(task, currentQuery);
   const contextLabel = task.area?.name ?? task.frenteName ?? "—";
 
   return (
     <li className="flex items-start gap-3 px-4 py-3 border-b border-line last:border-b-0">
       <div className="shrink-0 pt-0.5">
-        <StatusCycleButton taskId={task.id} currentStatus={task.status} />
+        <StatusCycleButton taskId={task.id} currentStatus={task.status} taskKind={task.taskKind} />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
+          {task.taskKind === "design" && <Pill variant="sage">Design</Pill>}
           {task.area && <Pill variant="oak">{task.area.name}</Pill>}
           <Link
             href={editHref}
+            scroll={task.taskKind !== "design"}
             className={`font-medium ${titleStyle} hover:underline truncate`}
           >
             {task.title}

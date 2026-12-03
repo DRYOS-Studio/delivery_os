@@ -4,36 +4,33 @@ import { AlertOctagon, CheckSquare, CircleDashed, Square } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
-import type { TaskStatus } from "@/lib/db/queries/tasks";
-
-const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
-  todo: "doing",
-  doing: "done",
-  done: "todo",
-  blocked: "blocked",
-};
+import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
+import { nextCycleStatus } from "@/lib/tasks/status-cycle";
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   todo: "A fazer",
   doing: "Em andamento",
   done: "Concluída",
   blocked: "Bloqueada",
+  review: "Em revisão",
 };
 
 export function StatusCycleButton({
   taskId,
   currentStatus,
+  taskKind = "general",
 }: {
   taskId: string;
   currentStatus: TaskStatus;
+  taskKind?: TaskKind;
 }): React.JSX.Element {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const next = nextCycleStatus(currentStatus, taskKind);
 
   async function handleClick() {
-    if (currentStatus === "blocked") return;
+    if (next === null) return;
     setBusy(true);
-    const next = NEXT_STATUS[currentStatus];
     const result = await changeTaskStatusAction(taskId, next);
     if (result.ok) {
       router.refresh();
@@ -61,19 +58,23 @@ export function StatusCycleButton({
           ? "text-warning"
           : "text-mute";
 
-  const cursor =
-    currentStatus === "blocked" ? "cursor-default" : "cursor-pointer";
+  const cursor = next === null ? "cursor-default" : "cursor-pointer";
+
+  const title =
+    next !== null
+      ? `${STATUS_LABEL[currentStatus]} → ${STATUS_LABEL[next]}`
+      : currentStatus === "blocked"
+        ? "Bloqueada — edite a tarefa pra mudar"
+        : taskKind === "design"
+          ? `${STATUS_LABEL[currentStatus]} — revisão e conclusão pela bancada de design`
+          : `${STATUS_LABEL[currentStatus]} — edite a tarefa pra mudar`;
 
   return (
     <button
       type="button"
       onClick={handleClick}
-      disabled={busy || currentStatus === "blocked"}
-      title={
-        currentStatus === "blocked"
-          ? "Bloqueada — edite a tarefa pra mudar"
-          : `${STATUS_LABEL[currentStatus]} → ${STATUS_LABEL[NEXT_STATUS[currentStatus]]}`
-      }
+      disabled={busy || next === null}
+      title={title}
       className={`inline-flex items-center justify-center w-6 h-6 ${color} ${cursor} disabled:opacity-50 transition-colors`}
       aria-label={`Status: ${STATUS_LABEL[currentStatus]}`}
     >

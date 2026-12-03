@@ -32,7 +32,7 @@ const optionalTags = z.preprocess(
   z.array(z.string().trim().min(1).max(30, "Tag máx 30 caracteres.")).optional(),
 );
 
-export const taskStatusEnum = z.enum(["todo", "doing", "blocked", "done"], {
+export const taskStatusEnum = z.enum(["todo", "doing", "blocked", "review", "done"], {
   message: "Status obrigatório.",
 });
 
@@ -43,6 +43,13 @@ const taskDateOrderMessage = {
 
 /** Campos de tarefa sem refinamento — use para `.partial()` em updates (Zod proíbe `.partial()` em schemas com `.refine`). */
 export const taskFieldsSchema = z.object({
+  task_kind: z.enum(["general", "design"]).default("general"),
+  design_briefing: optionalText,
+  design_copy: optionalText,
+  design_format: optionalText,
+  design_dimensions: optionalText,
+  design_quantity: z.preprocess(v => v === "" || v == null ? undefined : v, z.coerce.number().int().min(1).max(1000).optional()),
+  design_reviewer_id: optionalUuid,
   title: z
     .string()
     .trim()
@@ -63,6 +70,9 @@ export const taskFieldsSchema = z.object({
 export const taskSchema = taskFieldsSchema.refine(
   (d) => !d.start_date || !d.due_date || d.start_date <= d.due_date,
   taskDateOrderMessage,
+).refine(
+  d => d.task_kind !== "design" || Boolean(d.design_briefing?.trim() && d.design_copy?.trim() && d.design_format?.trim() && d.design_dimensions?.trim() && d.design_quantity && d.design_reviewer_id),
+  { message: "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design.", path: ["task_kind"] },
 );
 
 /** Update parcial: todos os campos opcionais, mesma regra de datas quando ambas presentes. */

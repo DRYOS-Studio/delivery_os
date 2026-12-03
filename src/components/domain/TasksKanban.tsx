@@ -13,7 +13,7 @@ import {
   groupTasksForKanban,
   kanbanDoneListHref,
   kanbanMoveErrorMessage,
-  taskEditHref,
+  taskOpenHref,
 } from "@/lib/tasks/tasks-view";
 import { cn } from "@/lib/utils/cn";
 import { assigneeDisplayName } from "@/lib/utils/task-assignees";
@@ -221,6 +221,7 @@ export function TasksKanban({
                     <KanbanCard
                       key={t.id}
                       task={t}
+                      currentQuery={searchParams.toString()}
                       today={today}
                       busy={pending.has(t.id)}
                       dragging={dragging?.id === t.id}
@@ -244,6 +245,7 @@ export function TasksKanban({
 
 function KanbanCard({
   task,
+  currentQuery,
   today,
   busy,
   dragging,
@@ -252,6 +254,7 @@ function KanbanCard({
   onMove,
 }: {
   task: CrossFrenteTaskRow;
+  currentQuery: string;
   today: string;
   busy: boolean;
   dragging: boolean;
@@ -261,9 +264,12 @@ function KanbanCard({
 }): React.JSX.Element {
   const badge = dueBadge(task.dueDate, task.status, today);
   const tags = task.tags ?? [];
+  // Design entra/sai de revisão e conclui só pela bancada (o banco também recusa).
+  const designLocked = task.taskKind === "design";
+  const moveDisabled = busy || (designLocked && (task.status === "review" || task.status === "done"));
   return (
     <li
-      draggable={!busy}
+      draggable={!moveDisabled}
       onDragStart={(e) => {
         e.dataTransfer.setData("text/plain", task.id);
         e.dataTransfer.effectAllowed = "move";
@@ -278,12 +284,18 @@ function KanbanCard({
         (busy || dragging) && "opacity-60",
       )}
     >
-      <div className="min-w-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <DueBadgeView badge={badge} />
+        {task.taskKind === "design" ? (
+          <span className="inline-flex px-2 py-0.5 rounded-pill bg-sage-bg text-sage-deep font-mono text-[10px] font-medium">
+            Design
+          </span>
+        ) : null}
       </div>
 
       <Link
-        href={taskEditHref(task)}
+        href={taskOpenHref(task, currentQuery)}
+        scroll={task.taskKind !== "design"}
         className={cn(
           "font-body font-medium text-sm leading-snug hover:underline break-words",
           task.status === "done" ? "text-mute" : "text-ink",
@@ -321,7 +333,7 @@ function KanbanCard({
         <select
           aria-label={`Mover “${task.title}” para…`}
           value=""
-          disabled={busy}
+          disabled={moveDisabled}
           onChange={(e) => {
             const to = e.target.value as TaskStatus;
             if (to) onMove(to);
@@ -329,9 +341,9 @@ function KanbanCard({
           className="w-full min-w-0 max-w-full bg-card border border-line rounded px-2 py-1.5 text-xs font-body text-ink-soft focus:outline-none focus:border-line-strong disabled:opacity-50"
         >
           <option value="" disabled>
-            {busy ? "Movendo…" : "Mover para…"}
+            {busy ? "Movendo…" : moveDisabled ? "Pela bancada de design" : "Mover para…"}
           </option>
-          {KANBAN_COLUMNS.filter((c) => c.status !== task.status).map((c) => (
+          {KANBAN_COLUMNS.filter((c) => c.status !== task.status && !(designLocked && (c.status === "review" || c.status === "done"))).map((c) => (
             <option key={c.status} value={c.status}>
               {c.label}
             </option>

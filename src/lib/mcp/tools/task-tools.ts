@@ -15,6 +15,8 @@ import { z } from "zod";
 const TASK_SELECT = `
   id, frente_id, operation_id, area_id, title, description, status, parent_task_id,
   start_date, due_date, tags, quick_win_id, sla_incident_id, created_at, updated_at, completed_at,
+  task_kind, design_briefing, design_copy, design_format, design_dimensions, design_quantity,
+  design_reviewer_id, design_approved_version_id, design_approved_at,
   operation:operations!fk_tasks_operation_id (
     id, name, status,
     client:clients!fk_operations_client_id ( id, name, slug )
@@ -28,7 +30,7 @@ const listArgs = z.object({
   operation_id: z.string().uuid().optional(),
   client_id: z.string().uuid().optional(),
   frente_id: z.string().uuid().optional(),
-  status: z.array(taskStatusEnum).max(4).optional(),
+  status: z.array(taskStatusEnum).max(5).optional(),
   assignee_person_id: z.string().uuid().optional(),
   /** Quando true, só tarefas de área (area_id NOT NULL). Quando false, só entrega. Omitir = ambas (RLS). */
   area_tasks_only: z.boolean().optional(),
@@ -107,6 +109,20 @@ export async function mcpGetTask(
   return { ok: true, task: data };
 }
 
+/** Mesmo contrato do app: geral grava nulos; design grava os campos tipados (o banco valida revisor). */
+function mcpKindColumns(data: z.infer<typeof taskSchema>) {
+  const design = data.task_kind === "design";
+  return {
+    task_kind: data.task_kind,
+    design_briefing: design ? (data.design_briefing ?? null) : null,
+    design_copy: design ? (data.design_copy ?? null) : null,
+    design_format: design ? (data.design_format ?? null) : null,
+    design_dimensions: design ? (data.design_dimensions ?? null) : null,
+    design_quantity: design ? (data.design_quantity ?? null) : null,
+    design_reviewer_id: design ? (data.design_reviewer_id ?? null) : null,
+  };
+}
+
 async function syncAssignees(
   supabase: SupabaseClient<Database>,
   taskId: string,
@@ -165,6 +181,7 @@ export async function mcpCreateDeliveryTask(
       tags: data.tags ?? null,
       quick_win_id: data.quick_win_id ?? null,
       sla_incident_id: data.sla_incident_id ?? null,
+      ...mcpKindColumns(data),
     })
     .select("id, operation_id")
     .single();
@@ -217,6 +234,7 @@ export async function mcpCreateAreaTask(
       start_date: data.start_date ?? null,
       due_date: data.due_date ?? null,
       tags: data.tags ?? null,
+      ...mcpKindColumns(data),
     })
     .select("id, operation_id")
     .single();

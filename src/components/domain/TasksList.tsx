@@ -21,6 +21,7 @@ type Props = {
   myPersonId: string | null;
   scope: TaskListScope;
   scopeOptions: TaskScopeFilterOptions;
+  currentQuery?: string;
 };
 
 function emptyMessage(
@@ -58,6 +59,7 @@ export function TasksList({
   myPersonId,
   scope,
   scopeOptions,
+  currentQuery = "",
 }: Props) {
   const showAssignee = selectedAssignee === "all";
   const scopedToEntity = hasTaskListScope(scope);
@@ -96,6 +98,7 @@ export function TasksList({
                 key={t.id}
                 task={t}
                 showAssignee={showAssignee}
+                currentQuery={currentQuery}
               />
             ))}
             {truncated && (

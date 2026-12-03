@@ -1,0 +1,9 @@
+# Design
+
+1. Status em migration isolada, antes de qualquer SQL que use `review`. Mapa exaustivo em TypeScript; atualizar app/MCP/notificação e Kanban.
+2. Estender tasks com tipo e campos tipados de design (evita duplicar entidade e permite insert atômico com briefing). Detalhes internos não entram em relatório público (select explícito). Revisor validado por função DB usando profile e alcance da tarefa; sem modificar memberships.
+3. Novas tabelas apenas para conceitos com ciclo de vida próprio: versões imutáveis de entrega, referências e itens de checklist, metadados de arquivos privados. Toda tabela com RLS, comentário e policies na mesma migration. Escritas sensíveis por RPC com lock, autoria auth.uid(), search_path fixo e privilégios mínimos. Revisor pode aprovar mas não ganha poderes de escrita da operação.
+4. URL estável `/tasks/[tid]` para detalhe; `/tasks?...&task=<uuid>` abre sobre a listagem com fetch no servidor, mantém filtros e fecha sem scroll reset. Links atuais Geral permanecem edit. Bancada React usa DS local, detalhes à esquerda, comentários à direita, abas mobile e atividade recolhida.
+5. Upload pelo servidor autenticado usando sessão user-scoped, verificação binária e limite antes de upload, compensação em falha. Storage nunca reutiliza bucket operacional `attachments`. Rotas de download validam metadata/task e retornam arquivo como attachment. SQL testa políticas e limites declarativos; não prova Storage HTTP binário.
+6. Compatibilidade MCP: novos campos opcionais na criação; status review aceito. Updates antigos não apagam detalhes de design. Mudanças de status de design obedecem ao workflow no banco independentemente do cliente.
+7. Ordem: status completo → tipo/briefing/bancada → workflow versionado → anexos → gates. Cada tranche exige RED→GREEN. Se o limite de tempo impedir o pacote, manter somente tranches funcionais testadas e documentar dependências, sem oferecer controles sem implementação.

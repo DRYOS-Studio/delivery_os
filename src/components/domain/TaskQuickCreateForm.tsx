@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { TaskKindFields, appendTaskKindFields } from "@/components/domain/TaskKindFields";
 import { Button } from "@/components/ui/Button";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { createTaskAction } from "@/lib/actions/tasks";
@@ -19,6 +20,7 @@ const STATUS_OPTIONS = [
   { value: "todo", label: "A fazer" },
   { value: "doing", label: "Em andamento" },
   { value: "blocked", label: "Bloqueada" },
+  { value: "review", label: "Em revisão" },
   { value: "done", label: "Concluída" },
 ] as const;
 
@@ -27,7 +29,7 @@ type FormShape = {
   frente_id: string;
   title: string;
   description: string;
-  status: "todo" | "doing" | "blocked" | "done";
+  status: "todo" | "doing" | "blocked" | "review" | "done";
   assignee_person_ids: string[];
   start_date: string;
   due_date: string;
@@ -40,7 +42,7 @@ function mapErrorToFields(
   setError: ReturnType<typeof useForm<FormShape>>["setError"],
   setGeneral: (m: string | null) => void,
 ): void {
-  if (!code) return setGeneral(message);
+  if (!code || code === "validation_task_kind") return setGeneral(message);
   if (code.startsWith("validation_")) {
     const raw = code.replace("validation_", "");
     const field = (raw === "tags" ? "tags_raw" : raw) as keyof FormShape;
@@ -92,7 +94,7 @@ export function TaskQuickCreateForm({
     [assignees, selectedClientId],
   );
 
-  async function onSubmit(values: FormShape) {
+  async function onSubmit(values: FormShape, event?: React.BaseSyntheticEvent) {
     setGeneralError(null);
     if (!values.frente_id) {
       setError("frente_id", { message: "Selecione uma Frente." });
@@ -112,10 +114,11 @@ export function TaskQuickCreateForm({
     fd.set("tags", values.tags_raw);
     fd.set("quick_win_id", "");
     fd.set("sla_incident_id", "");
+    appendTaskKindFields(fd, event?.target instanceof HTMLFormElement ? event.target : null);
 
     const result = await createTaskAction(values.frente_id, fd);
     if (result.ok) {
-      router.push("/tasks");
+      router.push(fd.get("task_kind") === "design" ? `/tasks/${result.data.id}` : "/tasks");
       router.refresh();
       return;
     }
@@ -129,6 +132,8 @@ export function TaskQuickCreateForm({
           {generalError}
         </div>
       )}
+
+      <TaskKindFields operationId={selectedOperationId || null} areaId={null} disabled={isSubmitting} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Field

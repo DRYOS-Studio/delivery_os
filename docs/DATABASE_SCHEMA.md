@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-02 (contatos admin-only + web profiles cliente)
+**Última análise**: 2026-12-03 (Geral/Design, revisão e arquivos privados de tarefa — candidata local, não aplicada)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -14,7 +14,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 |---|---|---|
 | **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 8 |
 | **Operação** | `operations`, `operation_financials` | 2 |
-| **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_assignees` | 5 |
+| **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_assignees`, `task_files`, `task_delivery_versions`, `task_review_events`, `task_design_references`, `task_checklist_items` | 10 |
 | **Pessoas** | `persons`, `person_external_contacts`, `person_compensation` | 3 |
 | **Briefing** | `briefings`, `briefing_versions` | 2 |
 | **Reuniões / Decisões** | `meetings`, `meeting_attendees`, `meeting_agenda_items`, `meeting_agenda_next_steps`, `decisions`, `operation_risk_blockers` | 6 |
@@ -37,11 +37,20 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
 | **Financeiro Dryos** | `company_payables` | 1 |
-| **Total atual** | | **51** |
+| **Total atual** | | **56** |
 
 ---
 
 ## Tabelas
+
+### Tarefas · Design, revisão e arquivos (migrations `20261203173000`–`20261203173200`)
+
+- `tasks` ganhou `task_kind` (`general` padrão | `design`), `design_briefing`, `design_copy`, `design_format`, `design_dimensions`, `design_quantity`, `design_reviewer_id` (→ profiles, validado por trigger com acesso real), `design_approved_version_id/by/at` (só RPC). `task_status` ganhou `review`.
+- `task_files` — metadados de arquivo privado (bucket `task-comment-files`): `purpose` comment|reference|delivery, `comment_id` (FK composta com `task_id`, RESTRICT), `storage_path = <task_id>/<id>`, `size_bytes` 1..5 MiB, `mime_type` allowlist, `verified_at`. RLS: leitura `can_see_task` (pendente só ao uploader/admin); insert uploader + `can_write_task`; delete autor/admin, nunca arquivo de versão.
+- `task_delivery_versions` — imutável, `version_no` por tarefa, uma `is_current`; escrita só por `create_design_delivery_version`.
+- `task_review_events` — trilha submitted/approved/changes_requested/version_added com `actor_profile_id = auth.uid()`; escrita só por RPC.
+- `task_design_references` — links http/https; `task_checklist_items` — checklist por tarefa. Ambas: leitura `can_see_task`, escrita `can_write_task`.
+- Funções: `can_write_task`, `design_profile_can_access` (sem grant a clientes), `list_design_reviewers`, `finalize_task_file`, `create_design_delivery_version`, `submit_design_review`, `decide_design_review`. `task_comments_scoped_insert` passou a exigir `can_write_task`.
 
 > **⚠️ Nota de RLS (pós `operation-members` #80):** as policies `*_authenticated_full` / `authenticated_full_access` citadas nas seções abaixo foram **substituídas** por policies `*_scoped_*` que filtram via `can_see_operation()`. Member só vê dados de Operações em que foi atribuído (`operation_members`); admin vê tudo. Exceções globais: `villains`, `service_products`, `quick_win_catalog` (catálogos, abertos a `authenticated`). Detalhe completo na seção `operation_members`.
 
