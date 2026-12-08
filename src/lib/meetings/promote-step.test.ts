@@ -162,8 +162,23 @@ describe("migration 20261208030000 (regra rc=1 → responsável, sem SECURITY DE
     const checks = code.match(/WITH CHECK \([\s\S]*?\)\);/g) ?? [];
     expect(checks).toHaveLength(2);
     for (const c of checks) {
-      expect(c).toMatch(/JOIN public\.frentes f ON f\.id = frente_id AND f\.operation_id = m\.operation_id/);
+      expect(c).toMatch(/JOIN public\.frentes f ON f\.id = meeting_step_promotion_reservations\.frente_id AND f\.operation_id = m\.operation_id/);
+      expect(c).toMatch(/WHERE s\.id = meeting_step_promotion_reservations\.step_id/);
       expect(c).toMatch(/can_see_operation\(m\.operation_id\)/);
+    }
+  });
+
+  // Captura de nome: meeting_agenda_next_steps também tem frente_id; "frente_id"/"step_id" soltos dentro da
+  // subconsulta de política não podem existir (resolveriam para s.frente_id, a coluna do passo).
+  it("políticas: nenhuma coluna da reserva sem qualificação dentro das subconsultas (frente_id/step_id)", () => {
+    const policies = code.split(/(?=CREATE POLICY )/).slice(1).map((x) => x.split(/\n\n/)[0] ?? "");
+    const doReserva = policies.filter((x) => /ON public\.meeting_step_promotion_reservations\b/.test(x));
+    expect(doReserva).toHaveLength(3);
+    for (const p of doReserva) {
+      const semComentario = p.replace(/--.*$/gm, "");
+      // remove ocorrências qualificadas por tabela/alias (x.coluna) e olha o que sobra
+      const solto = semComentario.replace(/\b[a-z_]+\.(frente_id|step_id)\b/g, "");
+      expect(solto).not.toMatch(/\b(frente_id|step_id)\b/);
     }
   });
 

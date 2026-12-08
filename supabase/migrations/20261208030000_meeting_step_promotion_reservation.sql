@@ -64,8 +64,9 @@ CREATE POLICY meeting_step_promotion_reservations_insert ON public.meeting_step_
   WITH CHECK (EXISTS (
     SELECT 1 FROM public.meeting_agenda_next_steps s
     JOIN public.meetings m ON m.id = s.meeting_id
-    JOIN public.frentes f ON f.id = frente_id AND f.operation_id = m.operation_id   -- frente da MESMA operação do passo
-    WHERE s.id = step_id
+    -- Colunas da linha nova QUALIFICADAS: "frente_id" solto resolveria para s.frente_id (coluna do passo), não a da reserva.
+    JOIN public.frentes f ON f.id = meeting_step_promotion_reservations.frente_id AND f.operation_id = m.operation_id   -- frente da reserva na MESMA operação do passo
+    WHERE s.id = meeting_step_promotion_reservations.step_id
       AND public.can_see_operation(m.operation_id)
   ));
 
@@ -81,8 +82,9 @@ CREATE POLICY meeting_step_promotion_reservations_update ON public.meeting_step_
   WITH CHECK (EXISTS (
     SELECT 1 FROM public.meeting_agenda_next_steps s
     JOIN public.meetings m ON m.id = s.meeting_id
-    JOIN public.frentes f ON f.id = frente_id AND f.operation_id = m.operation_id   -- frente da MESMA operação do passo
-    WHERE s.id = step_id
+    -- Colunas da linha nova QUALIFICADAS: "frente_id" solto resolveria para s.frente_id (coluna do passo), não a da reserva.
+    JOIN public.frentes f ON f.id = meeting_step_promotion_reservations.frente_id AND f.operation_id = m.operation_id   -- frente da reserva na MESMA operação do passo
+    WHERE s.id = meeting_step_promotion_reservations.step_id
       AND public.can_see_operation(m.operation_id)
   ));
 
