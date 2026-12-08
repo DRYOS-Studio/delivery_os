@@ -73,6 +73,10 @@ describe("promoteMeetingNextStepToTask via RPC único", () => {
     expect(await promoteMeetingNextStepToTask(sb, base)).toEqual({ ok: false, reason: "already_linked" });
   });
 
+  it("rx_tarefa_alheia vira already_linked (sem motivo novo no TS)", async () => {
+    const sb = fakeSupabase({ ok: false, reason: "rx_tarefa_alheia" });
+    expect(await promoteMeetingNextStepToTask(sb, base)).toEqual({ ok: false, reason: "already_linked" });
+  });
   it("frente ambígua preserva o motivo", async () => {
     const sb = fakeSupabase({ ok: false, reason: "ambiguous_frente" });
     expect(await promoteMeetingNextStepToTask(sb, base)).toEqual({ ok: false, reason: "ambiguous_frente" });
@@ -119,5 +123,59 @@ describe("migration 20261208030000 (regra rc=1 → responsável, sem SECURITY DE
   it("TTL vem da configuração (300)", () => {
     expect(code).toMatch(/'reservation_ttl_seconds', '300'/);
     expect(code).toMatch(/now\(\) \+ public\.promotion_reservation_ttl\(\)/);
+  });
+
+  // WARN-1: REVOKE explícito de authenticated ANTES de qualquer GRANT, nas duas tabelas novas.
+  for (const tabela of ["promotion_reservation_config", "meeting_step_promotion_reservations"]) {
+    it(`${tabela}: REVOKE ALL de PUBLIC, anon e authenticated antes de qualquer GRANT`, () => {
+      const revoke = code.search(
+        new RegExp(`REVOKE ALL ON public\\.${tabela} FROM PUBLIC, anon, authenticated;`),
+      );
+      expect(revoke).toBeGreaterThan(-1);
+      const primeiroGrant = code.search(new RegExp(`GRANT [^;]* ON public\\.${tabela} TO`));
+      expect(primeiroGrant).toBeGreaterThan(revoke);
+    });
+  }
+
+  it("privilégio mínimo: config só SELECT; reservas SELECT + INSERT/UPDATE por coluna; nunca DELETE/TRUNCATE/TRIGGER/REFERENCES", () => {
+    const grants = code.match(/^GRANT [^;]* ON public\.(promotion_reservation_config|meeting_step_promotion_reservations) TO [^;]*;/gm) ?? [];
+    expect(grants.sort()).toEqual(
+      [
+        "GRANT SELECT ON public.promotion_reservation_config TO authenticated;",
+        "GRANT SELECT ON public.meeting_step_promotion_reservations TO authenticated;",
+        "GRANT INSERT (step_id, gen, frente_id, expires_at) ON public.meeting_step_promotion_reservations TO authenticated;",
+        "GRANT UPDATE (state, closed_at, closed_reason) ON public.meeting_step_promotion_reservations TO authenticated;",
+      ].sort(),
+    );
+    expect(code).not.toMatch(/GRANT [^;]*(DELETE|TRUNCATE|TRIGGER|REFERENCES|ALL)[^;]* ON public\.(promotion_reservation_config|meeting_step_promotion_reservations)/i);
+    expect(code).not.toMatch(/GRANT [^;]* TO [^;]*\banon\b/i);
+  });
+
+  it("funções: EXECUTE só para authenticated (revogado de PUBLIC e anon)", () => {
+    expect(code.match(/GRANT EXECUTE ON FUNCTION [^;]* TO authenticated;/g)).toHaveLength(6);
+    expect(code.match(/REVOKE ALL ON FUNCTION [^;]* FROM PUBLIC, anon;/g)).toHaveLength(6);
+    expect(code).not.toMatch(/GRANT EXECUTE[^;]* TO [^;]*\b(anon|PUBLIC)\b/);
+  });
+
+  // WARN-2: escrita direta nas reservas.
+  it("INSERT e UPDATE: WITH CHECK exige frente_id da mesma operação do passo", () => {
+    const checks = code.match(/WITH CHECK \([\s\S]*?\)\);/g) ?? [];
+    expect(checks).toHaveLength(2);
+    for (const c of checks) {
+      expect(c).toMatch(/JOIN public\.frentes f ON f\.id = frente_id AND f\.operation_id = m\.operation_id/);
+      expect(c).toMatch(/can_see_operation\(m\.operation_id\)/);
+    }
+  });
+
+  it("link_reserved_task recusa tarefa alheia (rx_tarefa_alheia) ANTES de gravar o vínculo", () => {
+    const ini = code.indexOf("CREATE OR REPLACE FUNCTION public.link_reserved_task");
+    const fim = code.indexOf("CREATE OR REPLACE FUNCTION public.promote_step");
+    const corpo = code.slice(ini, fim);
+    const recusa = corpo.indexOf("'rx_tarefa_alheia'");
+    const update = corpo.indexOf("UPDATE public.meeting_agenda_next_steps SET task_id");
+    expect(recusa).toBeGreaterThan(-1);
+    expect(update).toBeGreaterThan(recusa);
+    expect(corpo).toMatch(/t\.source_meeting_id IS DISTINCT FROM s\.meeting_id/);
+    expect(corpo).toMatch(/t\.operation_id IS DISTINCT FROM m\.operation_id/);
   });
 });

@@ -13,7 +13,8 @@ VALUES ('reservation_ttl_seconds', '300')
 ON CONFLICT (key) DO NOTHING;
 
 ALTER TABLE public.promotion_reservation_config ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.promotion_reservation_config FROM PUBLIC, anon;
+-- Revoga tudo (inclusive os privilégios padrão da plataforma, que dão ALL a authenticated em tabela nova) ANTES do GRANT mínimo.
+REVOKE ALL ON public.promotion_reservation_config FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.promotion_reservation_config TO authenticated;
 DROP POLICY IF EXISTS promotion_reservation_config_select ON public.promotion_reservation_config;
 CREATE POLICY promotion_reservation_config_select ON public.promotion_reservation_config
@@ -40,8 +41,12 @@ COMMENT ON TABLE public.meeting_step_promotion_reservations IS
   'reunião: reserva por geração da promoção passo -> tarefa (DRY-296). Acesso por RLS espelhando meeting_agenda_next_steps; sem service role.';
 
 ALTER TABLE public.meeting_step_promotion_reservations ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.meeting_step_promotion_reservations FROM PUBLIC, anon;
-GRANT SELECT, INSERT, UPDATE ON public.meeting_step_promotion_reservations TO authenticated;
+-- Revoga tudo (inclusive os privilégios padrão da plataforma) ANTES do GRANT mínimo: sem TRUNCATE, DELETE, TRIGGER nem REFERENCES.
+REVOKE ALL ON public.meeting_step_promotion_reservations FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.meeting_step_promotion_reservations TO authenticated;
+-- Só as colunas que as funções INVOKER gravam (task_id, state inicial e created_at vêm de DEFAULT; step_id/gen/task_id não mudam em UPDATE).
+GRANT INSERT (step_id, gen, frente_id, expires_at) ON public.meeting_step_promotion_reservations TO authenticated;
+GRANT UPDATE (state, closed_at, closed_reason) ON public.meeting_step_promotion_reservations TO authenticated;
 
 DROP POLICY IF EXISTS meeting_step_promotion_reservations_select ON public.meeting_step_promotion_reservations;
 CREATE POLICY meeting_step_promotion_reservations_select ON public.meeting_step_promotion_reservations
@@ -59,6 +64,7 @@ CREATE POLICY meeting_step_promotion_reservations_insert ON public.meeting_step_
   WITH CHECK (EXISTS (
     SELECT 1 FROM public.meeting_agenda_next_steps s
     JOIN public.meetings m ON m.id = s.meeting_id
+    JOIN public.frentes f ON f.id = frente_id AND f.operation_id = m.operation_id   -- frente da MESMA operação do passo
     WHERE s.id = step_id
       AND public.can_see_operation(m.operation_id)
   ));
@@ -75,6 +81,7 @@ CREATE POLICY meeting_step_promotion_reservations_update ON public.meeting_step_
   WITH CHECK (EXISTS (
     SELECT 1 FROM public.meeting_agenda_next_steps s
     JOIN public.meetings m ON m.id = s.meeting_id
+    JOIN public.frentes f ON f.id = frente_id AND f.operation_id = m.operation_id   -- frente da MESMA operação do passo
     WHERE s.id = step_id
       AND public.can_see_operation(m.operation_id)
   ));
@@ -243,11 +250,20 @@ LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = public
 AS $$
-DECLARE r record; rc int; cur_task uuid;
+DECLARE r record; rc int; cur_task uuid; s record; m record; t record;
 BEGIN
   SELECT * INTO r FROM public.meeting_step_promotion_reservations WHERE step_id = p_step AND state IN ('reserved','linked');
   IF NOT FOUND THEN RAISE EXCEPTION 'no_reservation'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.tasks WHERE id = r.task_id) THEN RAISE EXCEPTION 'reserved_task_missing'; END IF;
+  SELECT * INTO s FROM public.meeting_agenda_next_steps WHERE id = p_step;
+  IF NOT FOUND THEN RAISE EXCEPTION 'step_not_found'; END IF;
+  SELECT * INTO m FROM public.meetings WHERE id = s.meeting_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'step_not_found'; END IF;
+  SELECT id, operation_id, source_meeting_id INTO t FROM public.tasks WHERE id = r.task_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'reserved_task_missing'; END IF;
+  -- Tarefa de outra reunião/operação (reserva forjada por escrita direta): recusa e NÃO liga.
+  IF t.source_meeting_id IS DISTINCT FROM s.meeting_id OR t.operation_id IS DISTINCT FROM m.operation_id THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'rx_tarefa_alheia', 'task_id', r.task_id);
+  END IF;
   UPDATE public.meeting_agenda_next_steps SET task_id = r.task_id WHERE id = p_step AND (task_id IS NULL OR task_id = r.task_id);
   GET DIAGNOSTICS rc = ROW_COUNT;
   IF rc = 0 THEN
