@@ -97,9 +97,62 @@ export type PromoteNextStepResult =
   | { ok: true; taskId: string; frenteId: string; assigneeSkippedExternal: boolean }
   | { ok: false; reason: "already_linked" | "no_frente" | "ambiguous_frente" | "empty" };
 
+export type PromoteStepArgs = {
+  title: string;
+  description: string | null;
+  assigneePersonId: string | null;
+  fallbackTitle: string | null;
+  fallbackDescription: string | null;
+  assigneeSkippedExternal: boolean;
+};
+
+/**
+ * Texto e responsável calculados no TS (o SQL não recalcula regra de texto).
+ * Interno: vai como `assigneePersonId`; o SQL só o insere quando a chamada criou a
+ * tarefa (rc = 1). Os campos `fallback*` carregam a nota aplicada se esse INSERT falhar.
+ * Externo: a nota já vai no corpo e não há responsável a inserir.
+ */
+export function buildPromoteStepArgs(
+  desc: string,
+  person: { id: string; name: string; kind: PersonKind } | null,
+): PromoteStepArgs {
+  let body = desc;
+  let assigneePersonId: string | null = null;
+  let fallbackTitle: string | null = null;
+  let fallbackDescription: string | null = null;
+  let assigneeSkippedExternal = false;
+
+  if (person?.kind === "internal") {
+    assigneePersonId = person.id;
+  } else if (person?.kind === "external") {
+    body = appendExternalAssigneeNote(body, person.name);
+    assigneeSkippedExternal = true;
+  }
+
+  const { title, description } = buildTaskTitleAndBody(body);
+  if (assigneePersonId && person) {
+    const enriched = appendExternalAssigneeNote(description ?? body, person.name);
+    const rebuilt = buildTaskTitleAndBody(enriched);
+    fallbackTitle = rebuilt.title;
+    fallbackDescription =
+      rebuilt.description ?? (enriched.length > 200 ? enriched : null);
+  }
+  return {
+    title,
+    description,
+    assigneePersonId,
+    fallbackTitle,
+    fallbackDescription,
+    assigneeSkippedExternal,
+  };
+}
+
+export type PromoteStepCaller = "legado" | "participante";
+
 export async function promoteMeetingNextStepToTask(
   supabase: SupabaseClient<Database>,
   input: PromoteNextStepInput,
+  caller: PromoteStepCaller = "legado",
 ): Promise<PromoteNextStepResult> {
   if (input.existingTaskId) {
     return { ok: false, reason: "already_linked" };
@@ -109,90 +162,51 @@ export async function promoteMeetingNextStepToTask(
     return { ok: false, reason: "empty" };
   }
 
-  const frenteResolved = await resolveFrenteIdForNextStep(
-    supabase,
-    input.operationId,
-    input.explicitFrenteId,
-  );
-  if (!frenteResolved.ok) {
-    return {
-      ok: false,
-      reason:
-        frenteResolved.reason === "ambiguous" ? "ambiguous_frente" : "no_frente",
-    };
-  }
-  const frenteId = frenteResolved.frenteId;
+  const person = input.assigneePersonId
+    ? await loadAssignee(supabase, input.assigneePersonId)
+    : null;
+  const args = buildPromoteStepArgs(desc, person);
 
-  let body = desc;
-  let internalAssigneeId: string | null = null;
-  let assigneeSkippedExternal = false;
+  // UMA chamada: reserva + tarefa (+ responsável quando rc = 1) + vínculo, numa transação (RLS do usuário).
+  const { data, error } = await supabase.rpc("promote_step", {
+    p_step: input.nextStepId,
+    p_caller: caller,
+    p_explicit_frente: input.explicitFrenteId,
+    p_title: args.title,
+    p_description: args.description,
+    p_assignee: args.assigneePersonId,
+    p_fallback_title: args.fallbackTitle,
+    p_fallback_description: args.fallbackDescription,
+  });
+  if (error) throw new Error(error.message);
+  const res = data as {
+    ok?: boolean;
+    reason?: string;
+    task_id?: string;
+    frente_id?: string;
+    assignee_skipped?: boolean;
+  } | null;
+  if (!res) throw new Error("Falha ao criar tarefa.");
 
-  if (input.assigneePersonId) {
-    const person = await loadAssignee(supabase, input.assigneePersonId);
-    if (person?.kind === "internal") {
-      internalAssigneeId = person.id;
-    } else if (person?.kind === "external") {
-      body = appendExternalAssigneeNote(body, person.name);
-      assigneeSkippedExternal = true;
+  if (!res.ok) {
+    switch (res.reason) {
+      case "no_frente":
+      case "ambiguous_frente":
+      case "empty":
+        return { ok: false, reason: res.reason };
+      default:
+        // already_linked, ponte_divergente, rx_*: recusa existente (mensagem visível de hoje)
+        return { ok: false, reason: "already_linked" };
     }
   }
-
-  const { title, description } = buildTaskTitleAndBody(body);
-  const { data: taskRow, error: insErr } = await supabase
-    .from("tasks")
-    .insert({
-      frente_id: frenteId,
-      operation_id: input.operationId,
-      title,
-      description,
-      status: "todo",
-      parent_task_id: null,
-      due_date: input.dueDate,
-      source_meeting_id: input.meetingId,
-    })
-    .select("id")
-    .single();
-  if (insErr) throw new Error(insErr.message);
-  if (!taskRow) throw new Error("Falha ao criar tarefa.");
-
-  if (internalAssigneeId) {
-    const { error: aErr } = await supabase.from("task_assignees").insert({
-      task_id: taskRow.id,
-      person_id: internalAssigneeId,
-    });
-    if (aErr) {
-      const person = await loadAssignee(supabase, internalAssigneeId);
-      if (person) {
-        const enriched = appendExternalAssigneeNote(
-          description ?? body,
-          person.name,
-        );
-        const rebuilt = buildTaskTitleAndBody(enriched);
-        await supabase
-          .from("tasks")
-          .update({
-            description:
-              rebuilt.description ??
-              (enriched.length > 200 ? enriched : null),
-            title: rebuilt.title,
-          })
-          .eq("id", taskRow.id);
-        assigneeSkippedExternal = true;
-      }
-    }
-  }
-
-  const { error: linkErr } = await supabase
-    .from("meeting_agenda_next_steps")
-    .update({ task_id: taskRow.id })
-    .eq("id", input.nextStepId);
-  if (linkErr) throw new Error(linkErr.message);
+  if (!res.task_id || !res.frente_id) throw new Error("Falha ao criar tarefa.");
 
   return {
     ok: true,
-    taskId: taskRow.id,
-    frenteId,
-    assigneeSkippedExternal,
+    taskId: res.task_id,
+    frenteId: res.frente_id,
+    assigneeSkippedExternal:
+      args.assigneeSkippedExternal || res.assignee_skipped === true,
   };
 }
 
