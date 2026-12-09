@@ -23,7 +23,13 @@ vi.mock("@/lib/db/client", () => ({
     }),
   }),
 }));
-import { decideDesignReviewAction, finalizeTaskFilesAction, prepareTaskFileUploadsAction, submitDesignReviewAction } from "./design-workbench";
+import {
+  decideDesignReviewAction,
+  finalizeTaskFilesAction,
+  prepareTaskFileUploadsAction,
+  registerDeliveryVersionByLinkAction,
+  submitDesignReviewAction,
+} from "./design-workbench";
 
 const T = "dd000000-0000-4000-8000-000000000003";
 const V = "fa000000-0000-4000-8000-000000000001";
@@ -37,6 +43,20 @@ describe("bancada de design — actions", () => {
   it("conflito de versão vira state_conflict, não sucesso", async () => {
     m.rpc.mockResolvedValueOnce({ data: null, error: { code: "40001", message: "A versão mudou; revise a versão atual." } });
     expect(await decideDesignReviewAction(T, V, "changes_requested", "Ajustar")).toMatchObject({ ok: false, code: "state_conflict" });
+  });
+  it("link inválido não chama o banco", async () => {
+    expect(await registerDeliveryVersionByLinkAction(T, "javascript:alert(1)", "", "")).toMatchObject({ ok: false, code: "validation_failed" });
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+  it("entrega por link usa register_design_delivery_version", async () => {
+    m.rpc.mockResolvedValueOnce({ data: V, error: null });
+    expect(await registerDeliveryVersionByLinkAction(T, "https://drive.google.com/file/d/abc/view", "Pasta criativos", "v2")).toMatchObject({ ok: true, data: { id: V } });
+    expect(m.rpc).toHaveBeenCalledWith("register_design_delivery_version", {
+      p_task_id: T,
+      p_delivery_url: "https://drive.google.com/file/d/abc/view",
+      p_delivery_description: "Pasta criativos",
+      p_note: "v2",
+    });
   });
   it("RPC sem retorno não é sucesso", async () => {
     m.rpc.mockResolvedValueOnce({ data: null, error: null });

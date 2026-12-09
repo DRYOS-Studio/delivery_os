@@ -7,6 +7,7 @@ import {
   addChecklistItemAction,
   addDesignReferenceAction,
   createDeliveryVersionAction,
+  registerDeliveryVersionByLinkAction,
   decideDesignReviewAction,
   deleteChecklistItemAction,
   deleteDesignReferenceAction,
@@ -75,6 +76,9 @@ export function DeliveriesPanel({ taskId, versions, canWrite }: { taskId: string
   const { busy, message, setMessage, run } = useRun();
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState("");
+  const [deliveryUrl, setDeliveryUrl] = useState("");
+  const [deliveryDescription, setDeliveryDescription] = useState("");
+  const [linkNote, setLinkNote] = useState("");
   const current = versions.find((v) => v.isCurrent) ?? null;
   const history = versions.filter((v) => !v.isCurrent);
 
@@ -88,6 +92,16 @@ export function DeliveriesPanel({ taskId, versions, canWrite }: { taskId: string
       return createDeliveryVersionAction(taskId, id, note);
     }, "Nova versão registrada. Aprovação anterior, se havia, foi invalidada.");
     if (sent) { setFile(null); setNote(""); }
+  }
+
+  async function submitLink() {
+    const url = deliveryUrl.trim();
+    if (!url) { setMessage({ kind: "error", text: "Informe o link da pasta ou do arquivo (http/https)." }); return; }
+    const sent = await run(
+      () => registerDeliveryVersionByLinkAction(taskId, url, deliveryDescription, linkNote),
+      "Versão registrada e enviada para revisão.",
+    );
+    if (sent) { setDeliveryUrl(""); setDeliveryDescription(""); setLinkNote(""); }
   }
 
   return (
@@ -104,11 +118,45 @@ export function DeliveriesPanel({ taskId, versions, canWrite }: { taskId: string
         <p className="text-sm text-mute">Nenhuma entrega enviada ainda.</p>
       )}
       {canWrite ? (
-        <div className="space-y-2">
-          <label className="block font-mono text-[10px] text-mute uppercase" htmlFor={`delivery-${taskId}`}>Enviar nova versão (até 5 MB)</label>
-          <input id={`delivery-${taskId}`} type="file" accept={TASK_FILE_ACCEPT} disabled={busy} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full min-w-0 text-xs" />
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={2} placeholder="O que mudou nesta versão (opcional)" className={inputCn} disabled={busy} />
-          <Button size="sm" onClick={upload} disabled={busy || !file}>{busy ? "Enviando…" : "Enviar versão"}</Button>
+        <div className="space-y-4">
+          <div className="space-y-2 border border-line rounded p-3 bg-surface/30">
+            <p className="font-mono text-[10px] text-mute uppercase">Entregar por link (Google Drive etc.)</p>
+            <input
+              aria-label="Link da entrega"
+              value={deliveryUrl}
+              onChange={(e) => setDeliveryUrl(e.target.value)}
+              placeholder="https://drive.google.com/…"
+              maxLength={2000}
+              className={inputCn}
+              disabled={busy}
+            />
+            <textarea
+              aria-label="Descrição da entrega (opcional)"
+              value={deliveryDescription}
+              onChange={(e) => setDeliveryDescription(e.target.value)}
+              maxLength={5000}
+              rows={2}
+              placeholder="Descrição opcional do material na pasta"
+              className={inputCn}
+              disabled={busy}
+            />
+            <textarea
+              value={linkNote}
+              onChange={(e) => setLinkNote(e.target.value)}
+              maxLength={2000}
+              rows={2}
+              placeholder="O que mudou nesta versão (opcional)"
+              className={inputCn}
+              disabled={busy}
+            />
+            <Button size="sm" variant="sage" onClick={submitLink} disabled={busy || !deliveryUrl.trim()}>{busy ? "Enviando…" : "Enviar para revisão com link"}</Button>
+          </div>
+          <div className="space-y-2">
+            <label className="block font-mono text-[10px] text-mute uppercase" htmlFor={`delivery-${taskId}`}>Ou enviar arquivo (até 5 MB)</label>
+            <input id={`delivery-${taskId}`} type="file" accept={TASK_FILE_ACCEPT} disabled={busy} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full min-w-0 text-xs" />
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={2} placeholder="O que mudou nesta versão (opcional)" className={inputCn} disabled={busy} />
+            <Button size="sm" onClick={upload} disabled={busy || !file}>{busy ? "Enviando…" : "Enviar versão com arquivo"}</Button>
+          </div>
         </div>
       ) : null}
       <Notice message={message} />

@@ -56,11 +56,14 @@ interno com acesso já existente (nenhuma concessão automática).
 `register_design_delivery_version` registra link http/https sem espaços (até
 2000 caracteres) ou descrição simples não vazia (até 5000); ambos juntos são
 permitidos, nota opcional até 2000. Usa o mesmo histórico `task_delivery_versions`
-dos uploads, lock da tarefa, autor autenticado e invalidação atômica da aprovação.
-A bancada exibe o material atual e anterior; arquivos privados continuam iguais.
-Não há ferramenta MCP de aprovação/ajustes: só revisor/admin decide na bancada.
-`change_task_status` com review envia a entrega pelo fluxo formal; done em Design
-é recusado com orientação para a bancada.
+dos uploads, lock da tarefa, autor autenticado e invalidação atômica da aprovação,
+e **envia a tarefa para `review` (Em revisão)** na mesma RPC — equivalente a
+registrar + `submit_design_review`. A bancada permite o mesmo fluxo por link
+(link obrigatório na UI; descrição opcional) sem upload de arquivo. Upload por
+arquivo continua em duas etapas na bancada: nova versão e depois “Enviar para
+revisão”. Não há ferramenta MCP de aprovação/ajustes: só revisor/admin decide na
+bancada. `change_task_status` com review chama `submit_design_review` quando já
+há versão atual; done em Design é recusado com orientação para a bancada.
 
 `get_task`/`list_tasks` devolvem `current_delivery_version` e `review` com estados
 not_submitted, pending, in_review, approved ou changes_requested (definidos em

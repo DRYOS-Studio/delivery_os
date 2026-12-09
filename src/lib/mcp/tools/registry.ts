@@ -627,7 +627,7 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "register_design_delivery_version",
     access: "write",
     idempotent: true,
-    description: "Registra nova versão Design por link http/https ou descrição (ou ambos). Invalida aprovação anterior. Não aprova nem pede ajustes; decisão só na bancada por revisor/admin. Use idempotency_key em retries.",
+    description: "Registra nova versão Design por link http/https ou descrição (ou ambos), invalida aprovação anterior e envia a tarefa para Em revisão na mesma transação. Não aprova nem pede ajustes; decisão só na bancada por revisor/admin. Use idempotency_key em retries.",
     inputSchema: { type: "object", properties: {} },
   },
   {
