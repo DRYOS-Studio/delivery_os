@@ -18,6 +18,17 @@ const referenceSchema = z.object({
   label: z.string().trim().min(1, "Informe um nome.").max(200),
 });
 
+const deliveryLinkSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .min(1, "Informe o link da entrega.")
+    .max(2000)
+    .regex(/^https?:\/\/[^\s<>"]+$/i, "Use um link http ou https sem espaços."),
+  description: z.string().trim().max(5000).optional(),
+  note: z.string().max(2000).optional(),
+});
+
 function revalidateTask(taskId: string): void {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks");
@@ -116,6 +127,29 @@ export async function finalizeTaskFilesAction(taskId: string, fileIds: string[])
   }
   revalidateTask(taskId);
   return ok({ ids: rows.map((r) => r.id) });
+}
+
+export async function registerDeliveryVersionByLinkAction(
+  taskId: string,
+  deliveryUrl: string,
+  deliveryDescription: string,
+  note: string,
+): Promise<ActionResult<{ id: string }>> {
+  const user = await requireUserAction();
+  if (!user.ok) return user;
+  const parsed = deliveryLinkSchema.safeParse({ url: deliveryUrl, description: deliveryDescription || undefined, note: note || undefined });
+  if (!parsed.success) return err(parsed.error.issues[0]?.message ?? "Entrega inválida.", "validation_failed");
+  const description = parsed.data.description?.trim();
+  const supabase = await createServer();
+  const { data, error } = await supabase.rpc("register_design_delivery_version", {
+    p_task_id: taskId,
+    p_delivery_url: parsed.data.url,
+    p_delivery_description: description && description.length > 0 ? description : null,
+    p_note: parsed.data.note?.trim() || null,
+  });
+  if (error || !data) return error ? rpcErr(error) : err("A versão não foi registrada.", "not_updated");
+  revalidateTask(taskId);
+  return ok({ id: data });
 }
 
 export async function createDeliveryVersionAction(taskId: string, fileId: string, note: string): Promise<ActionResult<{ id: string }>> {

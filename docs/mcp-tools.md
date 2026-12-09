@@ -52,8 +52,9 @@ genérica): `task_id`, `delivery_url` (http/https sem espaços, até 2000) **ou*
 permitidos. `note` opcional até 2000; `idempotency_key` opcional 8–200 (reutilize
 em retry da mesma chamada). Não aceita autor fornecido pelo agente: usa auth.uid().
 Retorna `version_id`. A transação trava a tarefa, incrementa a sequência,
-preserva histórico, deixa uma versão atual, apaga aprovação anterior e muda
-review/done → doing. Respeita exatamente o acesso de escrita existente.
+preserva histórico, deixa uma versão atual, apaga aprovação anterior e coloca a
+tarefa em **Em revisão** (`status=review`, evento `submitted`). Respeita
+exatamente o acesso de escrita existente.
 O cache genérico evita retries sequenciais bem-sucedidos; não promete exatamente
 uma execução se a resposta/cache falhar ou em chamadas simultâneas com mesma chave.
 
@@ -66,8 +67,8 @@ download privados existentes permanecem. Links não são baixados pelo servidor.
 Parceiro não usa MCP; membro continua limitado à operação alocada e área concedida.
 
 **Deploy obrigatório:** aplicar `20261203204500_mcp_design_delivery_versions.sql`
-após `20261203120000`, `20261203173000` (enum review já commitado), `173100` e
-`173200`, antes do código. Nenhuma aplicada em produção nesta entrega. Tipos
+e, para auto-envio à revisão por link/MCP, `20261209160000_design_delivery_link_submit_review.sql`
+(após `20261203204500`). Tipos
 atualizados localmente a partir do SQL, sem geração remota. Validar novamente
 o schema `tools/list` após deploy e refresh do conector.
 

@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-03 (Geral/Design, revisão e arquivos privados de tarefa — candidata local, não aplicada)
+**Última análise**: 2026-12-09 (entrega Design por link envia à revisão na mesma RPC)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -51,7 +51,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 - `task_review_events` — trilha submitted/approved/changes_requested/version_added com `actor_profile_id = auth.uid()`; escrita só por RPC.
 - `task_design_references` — links http/https; `task_checklist_items` — checklist por tarefa. Ambas: leitura `can_see_task`, escrita `can_write_task`.
 - Funções: `can_write_task`, `design_profile_can_access` (sem grant a clientes), `list_design_reviewers`, `finalize_task_file`, `create_design_delivery_version`, `submit_design_review`, `decide_design_review`. `task_comments_scoped_insert` passou a exigir `can_write_task`.
-- DRY-295: `register_design_delivery_version(uuid,text,text,text)` é SECURITY DEFINER, search_path fixo, auth.uid obrigatório + can_write_task + perfil interno com acesso real, lock FOR UPDATE, sequência única, invalidação atômica de todas as colunas de aprovação, evento version_added com autor autenticado. `get_design_delivery_summaries(uuid[])` é SECURITY INVOKER/RLS, até 50 tarefas, versão atual e último evento por versão; sem histórico ilimitado/download URLs. Ambas somente authenticated (sem PUBLIC/anon); RPCs existentes de arquivo/revisão não mudaram. Tipos SQL atualizados manualmente no ambiente local, sem geração remota. **Migration nova candidata local não aplicada em produção**, requer 20261203120000 e 20261203173000..173200 (enum review já commitado).
+- DRY-295: `register_design_delivery_version(uuid,text,text,text)` é SECURITY DEFINER, search_path fixo, auth.uid obrigatório + can_write_task + perfil interno com acesso real, lock FOR UPDATE, sequência única, invalidação atômica de todas as colunas de aprovação, eventos `version_added` + `submitted` e `status=review` na mesma transação (migration `20261209160000_design_delivery_link_submit_review.sql`). `get_design_delivery_summaries(uuid[])` é SECURITY INVOKER/RLS, até 50 tarefas, versão atual e último evento por versão; sem histórico ilimitado/download URLs. Ambas somente authenticated (sem PUBLIC/anon); `create_design_delivery_version` (arquivo) e `submit_design_review` inalterados para entrega por upload.
 
 > **⚠️ Nota de RLS (pós `operation-members` #80):** as policies `*_authenticated_full` / `authenticated_full_access` citadas nas seções abaixo foram **substituídas** por policies `*_scoped_*` que filtram via `can_see_operation()`. Member só vê dados de Operações em que foi atribuído (`operation_members`); admin vê tudo. Exceções globais: `villains`, `service_products`, `quick_win_catalog` (catálogos, abertos a `authenticated`). Detalhe completo na seção `operation_members`.
 

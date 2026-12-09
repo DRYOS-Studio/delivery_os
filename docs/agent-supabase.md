@@ -86,7 +86,7 @@ Opcional: `idempotency_key` (8–200 caracteres) nos tools de escrita. O servido
 | `create_task` | write | Tarefa de **entrega**: `frente_id` obrigatório; título, status, datas, tags, `quick_win_id`, `sla_incident_id`, `assignee_person_ids` e Geral/Design. Para área use `create_area_task`. |
 | `update_task` | write | `task_id` + campos opcionais (`frente_id` move entrega na mesma operação); extras rejeitados; `assignee_person_ids` substitui a lista |
 | `create_area_task` | write | `operation_id` + `area_id`; Geral/Design, mesma regra de acesso da área |
-| `register_design_delivery_version` | write | `task_id` + link http/https ou descrição; invalida aprovação; idempotency_key em retry; não decide revisão |
+| `register_design_delivery_version` | write | `task_id` + link http/https ou descrição; invalida aprovação; envia para `review`; idempotency_key em retry; não decide revisão |
 | `delete_task` | admin | `task_id` + `confirm: true`; hard delete (cascata subtarefas) |
 | `change_task_status` | write | `task_id`, `status` |
 | `add_task_comment` | write | `task_id`, `body`; autor = perfil do token |
