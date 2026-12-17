@@ -84,6 +84,25 @@ describe("clientRegistrationSubmissionSchema — PF", () => {
     });
     expect(parsed.success).toBe(true);
   });
+
+  it("accepts software item url without scheme (prepends https)", () => {
+    const parsed = clientRegistrationSubmissionSchema.safeParse({
+      ...pfBase,
+      software_items: [
+        {
+          name: "Instagram",
+          purpose: "Redes sociais",
+          url: "instagram.com/clinica",
+        },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.software_items[0]?.url).toBe(
+        "https://instagram.com/clinica",
+      );
+    }
+  });
 });
 
 const pjBase = {
