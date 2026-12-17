@@ -17,15 +17,19 @@ describe("mcpCreateOperationRiskBlockerSchema", () => {
 });
 
 describe("mcpPromoteMeetingNextStepToTask", () => {
-  it("cria tarefa com source_meeting_id e vincula next step", async () => {
-    const insertTask = vi.fn(() => ({
-      select: () => ({
-        single: async () => ({ data: { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }, error: null }),
-      }),
+  it("promove por UMA chamada RPC promote_step (tarefa, vínculo e source_meeting_id ficam no SQL)", async () => {
+    const rpc = vi.fn(async () => ({
+      data: {
+        ok: true,
+        task_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        frente_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        assignee_skipped: false,
+      },
+      error: null,
     }));
-    const updateStep = vi.fn(() => ({ eq: () => ({ error: null }) }));
 
     const supabase = {
+      rpc,
       from(table: string) {
         if (table === "meeting_agenda_next_steps") {
           return {
@@ -44,23 +48,9 @@ describe("mcpPromoteMeetingNextStepToTask", () => {
                 }),
               }),
             }),
-            update: updateStep,
           };
         }
-        if (table === "frentes") {
-          return {
-            select: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", operation_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", archived_at: null },
-                  error: null,
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === "tasks") return { insert: insertTask };
-        return { insert: vi.fn() };
+        return { insert: vi.fn(), update: vi.fn() };
       },
     } as unknown as SupabaseClient<Database>;
 
@@ -70,11 +60,15 @@ describe("mcpPromoteMeetingNextStepToTask", () => {
       frente_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
     });
     expect(r.ok).toBe(true);
-    expect(insertTask).toHaveBeenCalledWith(
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith(
+      "promote_step",
       expect.objectContaining({
-        source_meeting_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        p_step: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        p_caller: "legado",
+        p_explicit_frente: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        p_title: "Enviar planilha",
       }),
     );
-    expect(updateStep).toHaveBeenCalled();
   });
 });

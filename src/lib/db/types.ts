@@ -3698,6 +3698,19 @@ export type Database = {
         Args: { p_task_id: string; p_person_ids: string[] }
         Returns: undefined
       }
+      promote_step: {
+        Args: {
+          p_step: string
+          p_caller?: string
+          p_explicit_frente?: string | null
+          p_title?: string | null
+          p_description?: string | null
+          p_assignee?: string | null
+          p_fallback_title?: string | null
+          p_fallback_description?: string | null
+        }
+        Returns: Json
+      }
       archive_client_cascade: {
         Args: { p_client_id: string }
         Returns: undefined
