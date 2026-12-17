@@ -22,7 +22,7 @@ export default function CadastroLayout({
           </p>
         </div>
       </header>
-      <div className="max-w-lg mx-auto w-full px-4 py-4 pb-28">{children}</div>
+      <div className="max-w-lg mx-auto w-full px-4 py-4 pb-6 md:pb-28">{children}</div>
       <footer className="py-4 text-center font-mono text-[10px] text-mute px-4">
         Powered by DRYOS Studio
       </footer>

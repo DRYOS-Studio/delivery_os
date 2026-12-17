@@ -52,9 +52,21 @@ const optionalText = (max: number) =>
     z.string().trim().max(max, `Máximo ${max} caracteres.`).optional(),
   );
 
+function normalizeBareUrl(value: unknown): string | undefined {
+  const trimmed =
+    value === null || value === undefined ? "" : String(value).trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
 const optionalUrl = z.preprocess(
-  nullishToUndefined,
-  z.string().url("URL inválida.").max(500, "URL muito longa.").optional(),
+  normalizeBareUrl,
+  z
+    .string()
+    .url("URL inválida. Ex.: https://instagram.com/sua-conta")
+    .max(500, "URL muito longa.")
+    .optional(),
 );
 
 const addressSchema = z.object({

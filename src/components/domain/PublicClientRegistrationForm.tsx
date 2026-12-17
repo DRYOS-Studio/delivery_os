@@ -26,6 +26,7 @@ import {
 } from "@/lib/validators/client-registration";
 import {
   fieldsForWizardStep,
+  firstWizardStepIndexForErrors,
   WIZARD_STEP_LABELS,
   type RegistrationFormInput,
   wizardStepsForPersonType,
@@ -163,6 +164,21 @@ export function PublicClientRegistrationForm({
     setGeneralError(null);
     if (stepIndex > 0) {
       setStepIndex(stepIndex - 1);
+      return;
+    }
+    setPersonType(null);
+    setStepIndex(0);
+  }
+
+  function onInvalid(
+    fieldErrors: FieldErrors<RegistrationFormInput>,
+  ): void {
+    const idx = firstWizardStepIndexForErrors(fieldErrors, personType!, {
+      hasCustomFields: registrationCustomFields.length > 0,
+    });
+    if (idx !== null) {
+      setStepIndex(idx);
+      setGeneralError("Revise os campos destacados abaixo.");
     }
   }
 
@@ -236,7 +252,7 @@ export function PublicClientRegistrationForm({
       )}
 
       <form
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={handleSubmit(onSubmit, onInvalid)}
         className="space-y-4 pb-4 max-w-full"
       >
         {currentStep === "qualification" && personType === "pf" && (
@@ -264,6 +280,7 @@ export function PublicClientRegistrationForm({
         {currentStep === "tools" && (
           <ToolsStep
             register={register}
+            errors={errors}
             fields={fields}
             append={append}
             remove={remove}
@@ -353,13 +370,13 @@ function WizardFooter({
   onNext: () => void;
 }): React.JSX.Element {
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-card/95 backdrop-blur px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="mt-6 pt-4 border-t border-line bg-card md:fixed md:bottom-0 md:left-0 md:right-0 md:z-40 md:bg-card/95 md:backdrop-blur md:px-4 md:py-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mt-0">
       <div className="max-w-lg mx-auto w-full flex gap-2">
         <Button
           type="button"
           variant="ghost"
           className="flex-1 min-h-[44px] justify-center"
-          disabled={stepIndex === 0 || isSubmitting}
+          disabled={isSubmitting}
           onClick={onBack}
         >
           Voltar
@@ -672,22 +689,48 @@ function FinancialStep({
   );
 }
 
+function softwareItemFieldMessage(
+  errors: FieldErrors<RegistrationFormInput>,
+  index: number,
+  field: "name" | "url" | "purpose",
+): string | undefined {
+  const items = errors.software_items;
+  if (!items) return undefined;
+  const rows = Array.isArray(items) ? items : Object.values(items);
+  const row = rows[index];
+  if (!row || typeof row !== "object") return undefined;
+  const bag = row as Record<string, { message?: string } | undefined>;
+  return bag[field]?.message;
+}
+
 function ToolsStep({
   register,
+  errors,
   fields,
   append,
   remove,
 }: {
   register: UseFormRegister<RegistrationFormInput>;
+  errors: FieldErrors<RegistrationFormInput>;
   fields: { id: string }[];
   append: (v: { name: string; purpose: string; url?: string }) => void;
   remove: (index: number) => void;
 }): React.JSX.Element {
+  const itemsRootMessage =
+    errors.software_items &&
+    !Array.isArray(errors.software_items) &&
+    "message" in errors.software_items
+      ? (errors.software_items.message as string | undefined)
+      : undefined;
+
   return (
     <Card className="p-4 sm:p-5 space-y-4 max-w-full">
       <p className="text-sm text-mute">
         Opcional: ferramentas que você já usa hoje.
       </p>
+      {itemsRootMessage && (
+        <p className="text-xs text-critical">{itemsRootMessage}</p>
+      )}
       {fields.map((field, index) => (
         <div key={field.id} className="border border-line rounded p-3 space-y-2 max-w-full">
           <div className="flex justify-between items-center">
@@ -701,22 +744,38 @@ function ToolsStep({
               <Trash2 className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
-          <input
-            className={inputClass}
-            placeholder="Nome da ferramenta"
-            {...register(`software_items.${index}.name`)}
-          />
-          <input
-            className={inputClass}
-            placeholder="Link (opcional)"
-            inputMode="url"
-            {...register(`software_items.${index}.url`)}
-          />
-          <input
-            className={inputClass}
-            placeholder="Para que usa"
-            {...register(`software_items.${index}.purpose`)}
-          />
+          <Field
+            label="Nome"
+            error={softwareItemFieldMessage(errors, index, "name")}
+          >
+            <input
+              className={inputClass}
+              placeholder="Ex.: Instagram, Google Drive"
+              {...register(`software_items.${index}.name`)}
+            />
+          </Field>
+          <Field
+            label="Link (opcional)"
+            error={softwareItemFieldMessage(errors, index, "url")}
+          >
+            <input
+              className={inputClass}
+              placeholder="instagram.com/… ou https://…"
+              inputMode="url"
+              autoComplete="url"
+              {...register(`software_items.${index}.url`)}
+            />
+          </Field>
+          <Field
+            label="Para que usa"
+            error={softwareItemFieldMessage(errors, index, "purpose")}
+          >
+            <input
+              className={inputClass}
+              placeholder="Ex.: rede social da clínica"
+              {...register(`software_items.${index}.purpose`)}
+            />
+          </Field>
         </div>
       ))}
       <Button
