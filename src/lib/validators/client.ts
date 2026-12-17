@@ -61,6 +61,10 @@ export const clientSchema = z.object({
       .optional(),
   ),
   legal_name: optionalText(200),
+  medical_specialty: optionalText(
+    120,
+    "Especialidade muito longa (máx 120 caracteres).",
+  ),
   cnpj: optionalDigits(14, "CNPJ deve ter 14 dígitos."),
   inscricao_estadual: optionalText(30),
   primary_contact_name: optionalText(120),
@@ -77,3 +81,7 @@ export const clientSchema = z.object({
 
 export type ClientInput = z.input<typeof clientSchema>;
 export type ClientOutput = z.output<typeof clientSchema>;
+
+/** Patch MCP `update_client`: campos omitidos preservam o cadastro atual. */
+export const clientUpdateMcpSchema = clientSchema.partial();
+export type ClientUpdateMcpPatch = z.output<typeof clientUpdateMcpSchema>;

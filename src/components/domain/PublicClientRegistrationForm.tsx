@@ -404,6 +404,16 @@ function PfQualificationStep({
       <Field label="Profissão" error={fieldMessage(errors, "profession")}>
         <input className={inputClass} {...register("profession")} />
       </Field>
+      <Field
+        label="Especialidade médica (opcional)"
+        error={fieldMessage(errors, "medical_specialty")}
+      >
+        <input
+          className={inputClass}
+          placeholder="Ex.: Dermatologia, Nutrologia"
+          {...register("medical_specialty")}
+        />
+      </Field>
       <Field label="Estado civil" error={fieldMessage(errors, "marital_status")}>
         <select className={inputClass} {...register("marital_status")}>
           <option value="">Selecione…</option>
@@ -463,6 +473,16 @@ function PjQualificationStep({
               e.target.value = applyCnpjMask(e.target.value);
             },
           })}
+        />
+      </Field>
+      <Field
+        label="Especialidade médica (opcional)"
+        error={fieldMessage(errors, "medical_specialty")}
+      >
+        <input
+          className={inputClass}
+          placeholder="Ex.: Dermatologia, Nutrologia"
+          {...register("medical_specialty")}
         />
       </Field>
     </Card>

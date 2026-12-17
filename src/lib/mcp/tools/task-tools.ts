@@ -182,13 +182,26 @@ async function syncAssignees(
   supabase: SupabaseClient<Database>,
   taskId: string,
   personIds: string[],
-): Promise<string | null> {
+): Promise<SyncAssigneesFailure | null> {
   const { error } = await supabase.rpc("replace_task_assignees", {
     p_task_id: taskId,
     p_person_ids: Array.from(new Set(personIds)),
   });
-  return error?.message ?? null;
+  if (!error) return null;
+  const code = typeof error.code === "string" ? error.code : null;
+  return { code, deadlock: code === "40P01", message: error.message };
 }
+
+/** Resposta pública fixa para deadlock (40P01): sem detalhe interno, sem retry. */
+export const ASSIGNEES_DEADLOCK_PUBLIC_MESSAGE =
+  "Não foi possível atualizar os responsáveis agora. Tente novamente.";
+
+/** Deadlock (40P01) na criação: a tarefa já foi gravada; informa só o id (sem detalhe interno) para não recriar. */
+function createAssigneesDeadlockMessage(taskId: string): string {
+  return `Tarefa criada (id ${taskId}), mas não foi possível definir os responsáveis agora. Use update_task para ajustar; não recrie a tarefa.`;
+}
+
+type SyncAssigneesFailure = { code: string | null; deadlock: boolean; message: string };
 
 const createDeliveryArgs = z
   .object({
@@ -245,9 +258,10 @@ export async function mcpCreateDeliveryTask(
 
   const syncErr = await syncAssignees(supabase, row.id, data.assignee_person_ids);
   if (syncErr) {
+    if (syncErr.deadlock) return { ok: false, message: createAssigneesDeadlockMessage(row.id) };
     return {
       ok: false,
-      message: `Tarefa criada (id ${row.id}), mas o responsável foi recusado: ${syncErr} Use update_task para ajustar; não recrie a tarefa.`,
+      message: `Tarefa criada (id ${row.id}), mas o responsável foi recusado: ${syncErr.message} Use update_task para ajustar; não recrie a tarefa.`,
     };
   }
 
@@ -298,9 +312,10 @@ export async function mcpCreateAreaTask(
   if (!row) return { ok: false, message: "Falha ao criar." };
   const syncErr = await syncAssignees(supabase, row.id, data.assignee_person_ids);
   if (syncErr) {
+    if (syncErr.deadlock) return { ok: false, message: createAssigneesDeadlockMessage(row.id) };
     return {
       ok: false,
-      message: `Tarefa criada (id ${row.id}), mas o responsável foi recusado: ${syncErr} Use update_task para ajustar; não recrie a tarefa.`,
+      message: `Tarefa criada (id ${row.id}), mas o responsável foi recusado: ${syncErr.message} Use update_task para ajustar; não recrie a tarefa.`,
     };
   }
   return { ok: true, id: row.id, operation_id: row.operation_id };
@@ -440,7 +455,12 @@ export async function mcpUpdateTask(
   if (assignee_person_ids !== undefined) {
     const ids = assignee_person_ids === null ? [] : assignee_person_ids;
     const syncErr = await syncAssignees(supabase, taskId, ids);
-    if (syncErr) return { ok: false, message: syncErr };
+    if (syncErr) {
+      return {
+        ok: false,
+        message: syncErr.deadlock ? ASSIGNEES_DEADLOCK_PUBLIC_MESSAGE : syncErr.message,
+      };
+    }
   }
 
   if (

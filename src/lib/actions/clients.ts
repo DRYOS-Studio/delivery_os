@@ -41,6 +41,7 @@ function formDataToClientInput(formData: FormData) {
     slug: get(formData, "slug"),
     notes: get(formData, "notes"),
     legal_name: get(formData, "legal_name"),
+    medical_specialty: get(formData, "medical_specialty"),
     cnpj: cnpjRaw,
     inscricao_estadual: get(formData, "inscricao_estadual"),
     primary_contact_name: get(formData, "primary_contact_name"),
