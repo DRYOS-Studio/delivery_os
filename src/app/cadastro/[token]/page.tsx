@@ -1,6 +1,7 @@
 import { PublicClientRegistrationForm } from "@/components/domain/PublicClientRegistrationForm";
 import { Card } from "@/components/ui/Card";
 import { getPublicRegistrationPrefill } from "@/lib/db/queries/client-registration-public";
+import { listRegistrationCustomFieldDefinitionsAdmin } from "@/lib/db/queries/client-custom-fields";
 
 type PageProps = {
   params: Promise<{ token: string }>;
@@ -34,8 +35,17 @@ export default async function CadastroTokenPage({
   }
 
   let prefill;
+  let registrationCustomFields: Awaited<
+    ReturnType<typeof listRegistrationCustomFieldDefinitionsAdmin>
+  > = [];
   try {
     prefill = await getPublicRegistrationPrefill(token);
+    try {
+      registrationCustomFields =
+        await listRegistrationCustomFieldDefinitionsAdmin();
+    } catch {
+      /* migration */
+    }
   } catch {
     return (
       <Card className="p-6 text-center">
@@ -118,6 +128,7 @@ export default async function CadastroTokenPage({
       <PublicClientRegistrationForm
         token={token}
         prefillPhone={prefill.prefillContactPhone}
+        registrationCustomFields={registrationCustomFields}
       />
     </>
   );

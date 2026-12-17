@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-09 (entrega Design por link envia à revisão na mesma RPC)
+**Última análise**: 2026-12-17 (campos personalizados do cadastro de Cliente)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -12,7 +12,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 | Módulo | Tabelas | Total |
 |---|---|---|
-| **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 8 |
+| **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_custom_field_definitions`, `client_custom_field_values`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 10 |
 | **Operação** | `operations`, `operation_financials` | 2 |
 | **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_assignees`, `task_files`, `task_delivery_versions`, `task_review_events`, `task_design_references`, `task_checklist_items` | 10 |
 | **Pessoas** | `persons`, `person_external_contacts`, `person_compensation` | 3 |
@@ -37,7 +37,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
 | **Financeiro Dryos** | `company_payables` | 1 |
-| **Total atual** | | **56** |
+| **Total atual** | | **58** |
 
 ---
 
@@ -54,6 +54,14 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 - DRY-295: `register_design_delivery_version(uuid,text,text,text)` é SECURITY DEFINER, search_path fixo, auth.uid obrigatório + can_write_task + perfil interno com acesso real, lock FOR UPDATE, sequência única, invalidação atômica de todas as colunas de aprovação, eventos `version_added` + `submitted` e `status=review` na mesma transação (migration `20261209160000_design_delivery_link_submit_review.sql`). `get_design_delivery_summaries(uuid[])` é SECURITY INVOKER/RLS, até 50 tarefas, versão atual e último evento por versão; sem histórico ilimitado/download URLs. Ambas somente authenticated (sem PUBLIC/anon); `create_design_delivery_version` (arquivo) e `submit_design_review` inalterados para entrega por upload.
 
 > **⚠️ Nota de RLS (pós `operation-members` #80):** as policies `*_authenticated_full` / `authenticated_full_access` citadas nas seções abaixo foram **substituídas** por policies `*_scoped_*` que filtram via `can_see_operation()`. Member só vê dados de Operações em que foi atribuído (`operation_members`); admin vê tudo. Exceções globais: `villains`, `service_products`, `quick_win_catalog` (catálogos, abertos a `authenticated`). Detalhe completo na seção `operation_members`.
+
+### `client_custom_field_definitions` / `client_custom_field_values` — campos personalizados do Cliente
+
+Catálogo admin (`client_custom_field_definitions`): `field_key` snake_case estável (imutável), `label`, `field_type` (text, long_text, number, currency, date, select, multi_select, url), `options` JSON para seleções, `sort_order`, `is_required`, `visible_to_members`, `show_in_registration`, `archived_at`.
+
+Valores por cliente (`client_custom_field_values`): PK `(client_id, field_definition_id)`, coluna `value` JSON validada por trigger conforme tipo.
+
+RLS: definições — admin CRUD; membros leem só definições ativas com `visible_to_members`. Valores — admin CRUD; membros leem valores de campos visíveis em clientes cuja Operação enxergam via `can_see_operation`.
 
 ### `clients` — empresa atendida pela DRYOS
 

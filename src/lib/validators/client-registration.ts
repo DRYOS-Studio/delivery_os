@@ -125,6 +125,7 @@ const pfSchema = z
   .merge(contactsSchema)
   .extend({
     software_items: z.array(softwareItemSchema).default([]),
+    custom_fields: z.record(z.string(), z.unknown()).optional().default({}),
     lgpd_consent: lgpdConsentField,
   });
 
@@ -144,6 +145,7 @@ const pjSchema = z
   .merge(contactsSchema)
   .extend({
     software_items: z.array(softwareItemSchema).default([]),
+    custom_fields: z.record(z.string(), z.unknown()).optional().default({}),
     lgpd_consent: lgpdConsentField,
   });
 

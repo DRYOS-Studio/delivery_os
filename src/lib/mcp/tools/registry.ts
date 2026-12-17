@@ -105,7 +105,7 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: "list_clients",
     access: "read",
-    description: "Lista clientes visíveis (RLS).",
+    description: "Lista clientes visíveis (RLS), com custom_fields quando houver.",
     inputSchema: {
       type: "object",
       properties: {
@@ -119,7 +119,7 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
   {
     name: "get_client",
     access: "read",
-    description: "Detalhe de cliente.",
+    description: "Detalhe de cliente, com custom_fields.",
     inputSchema: {
       type: "object",
       properties: { client_id: { type: "string" } },
@@ -153,6 +153,65 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
       type: "object",
       properties: { client_id: { type: "string" }, ...idem },
       required: ["client_id"],
+    },
+  },
+  {
+    name: "list_client_custom_field_definitions",
+    access: "read",
+    description:
+      "Lista definições de campos personalizados do cliente. include_archived só admin.",
+    inputSchema: {
+      type: "object",
+      properties: { include_archived: { type: "boolean" } },
+    },
+  },
+  {
+    name: "create_client_custom_field_definition",
+    access: "admin",
+    idempotent: true,
+    description: "Cria definição de campo personalizado (admin). key e tipo imutáveis depois.",
+    inputSchema: { type: "object", properties: { ...idem } },
+  },
+  {
+    name: "update_client_custom_field_definition",
+    access: "admin",
+    idempotent: true,
+    description: "Atualiza label, opções, ordem e flags (admin). Não altera key/tipo.",
+    inputSchema: {
+      type: "object",
+      properties: { field_definition_id: { type: "string" }, ...idem },
+      required: ["field_definition_id"],
+    },
+  },
+  {
+    name: "archive_client_custom_field_definition",
+    access: "admin",
+    idempotent: true,
+    description: "Arquiva ou restaura definição de campo (admin).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        field_definition_id: { type: "string" },
+        archived: { type: "boolean" },
+        ...idem,
+      },
+      required: ["field_definition_id"],
+    },
+  },
+  {
+    name: "set_client_custom_field_values",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Grava valores parciais (custom_fields por chave). Não apaga chaves omitidas.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        client_id: { type: "string" },
+        custom_fields: { type: "object" },
+        ...idem,
+      },
+      required: ["client_id", "custom_fields"],
     },
   },
   {

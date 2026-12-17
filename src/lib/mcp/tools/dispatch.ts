@@ -19,6 +19,13 @@ import {
   mcpArchiveClient,
 } from "@/lib/mcp/tools/clients-tools";
 import {
+  mcpArchiveClientCustomFieldDefinition,
+  mcpCreateClientCustomFieldDefinition,
+  mcpListClientCustomFieldDefinitions,
+  mcpSetClientCustomFieldValues,
+  mcpUpdateClientCustomFieldDefinition,
+} from "@/lib/mcp/tools/client-custom-fields-tools";
+import {
   mcpApproveClientRegistrationInvitation,
   mcpCreateClientRegistrationInvitation,
   mcpGetClientRegistrationSubmission,
@@ -318,6 +325,26 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "update_client": {
       const r = await mcpUpdateClient(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_client_custom_field_definitions": {
+      const r = await mcpListClientCustomFieldDefinitions(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_client_custom_field_definition": {
+      const r = await mcpCreateClientCustomFieldDefinition(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_client_custom_field_definition": {
+      const r = await mcpUpdateClientCustomFieldDefinition(ctx, args);
+      return flattenResult(r);
+    }
+    case "archive_client_custom_field_definition": {
+      const r = await mcpArchiveClientCustomFieldDefinition(ctx, args);
+      return flattenResult(r);
+    }
+    case "set_client_custom_field_values": {
+      const r = await mcpSetClientCustomFieldValues(ctx, args);
       return flattenResult(r);
     }
     case "update_client_journey_status": {

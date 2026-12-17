@@ -13,30 +13,21 @@ export type WizardStepId =
   | "focal"
   | "financial"
   | "tools"
+  | "custom"
   | "review";
 
 export function wizardStepsForPersonType(
   personType: "pf" | "pj",
+  options?: { hasCustomFields?: boolean },
 ): WizardStepId[] {
+  const tail: WizardStepId[] =
+    options?.hasCustomFields === true
+      ? ["tools", "custom", "review"]
+      : ["tools", "review"];
   if (personType === "pf") {
-    return [
-      "qualification",
-      "address",
-      "focal",
-      "financial",
-      "tools",
-      "review",
-    ];
+    return ["qualification", "address", "focal", "financial", ...tail];
   }
-  return [
-    "qualification",
-    "address",
-    "legal_rep",
-    "focal",
-    "financial",
-    "tools",
-    "review",
-  ];
+  return ["qualification", "address", "legal_rep", "focal", "financial", ...tail];
 }
 
 export const WIZARD_STEP_LABELS: Record<WizardStepId, string> = {
@@ -46,6 +37,7 @@ export const WIZARD_STEP_LABELS: Record<WizardStepId, string> = {
   focal: "Ponto focal",
   financial: "Contato financeiro",
   tools: "Ferramentas",
+  custom: "Informações adicionais",
   review: "Revisão",
 };
 
@@ -95,6 +87,8 @@ export function fieldsForWizardStep(
       ];
     case "tools":
       return ["software_items"];
+    case "custom":
+      return [];
     case "review":
       return ["lgpd_consent"];
     default: {

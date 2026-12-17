@@ -62,6 +62,10 @@ import {
   clientSoftwareItemUpdateSchema,
 } from "@/lib/validators/client-software-item";
 import { createInvitationSchema } from "@/lib/validators/client-registration";
+import {
+  clientCustomFieldDefinitionCreateSchema,
+  clientCustomFieldDefinitionUpdateSchema,
+} from "@/lib/validators/client-custom-field";
 import { clientAcquisitionCostMcpSchema } from "@/lib/validators/client-acquisition-cost";
 import { operationTaxRateSchema } from "@/lib/validators/operation-tax-rate";
 import { mcpDeleteCompanyPayableSchema } from "@/lib/validators/company-payable";
@@ -212,6 +216,21 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   create_client_web_profile: clientWebProfileCreateSchema,
   update_client_web_profile: clientWebProfileUpdateSchema,
   archive_client_web_profile: z.object({ profile_id: uuid }),
+  list_client_custom_field_definitions: z.object({
+    include_archived: z.boolean().optional(),
+  }),
+  create_client_custom_field_definition: clientCustomFieldDefinitionCreateSchema,
+  update_client_custom_field_definition: clientCustomFieldDefinitionUpdateSchema.and(
+    z.object({ field_definition_id: uuid }),
+  ),
+  archive_client_custom_field_definition: z.object({
+    field_definition_id: uuid,
+    archived: z.boolean().optional(),
+  }),
+  set_client_custom_field_values: z.object({
+    client_id: uuid,
+    custom_fields: z.record(z.string(), z.unknown()),
+  }),
   list_operation_ntfy_topics: z.object({
     operation_id: uuid,
     limit: z.number().int().positive().max(100).optional(),
