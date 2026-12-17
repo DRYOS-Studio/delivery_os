@@ -48,6 +48,7 @@ const ERROR_TO_FIELD: Record<string, keyof ClientInput> = {
   slug_locked: "slug",
   validation_notes: "notes",
   validation_legal_name: "legal_name",
+  validation_medical_specialty: "medical_specialty",
   validation_cnpj: "cnpj",
   validation_inscricao_estadual: "inscricao_estadual",
   validation_primary_contact_name: "primary_contact_name",
@@ -76,6 +77,7 @@ export function ClientForm(props: Props): React.JSX.Element {
         slug: props.initialData.slug,
         notes: props.initialData.notes ?? undefined,
         legal_name: props.initialData.legal_name ?? undefined,
+        medical_specialty: props.initialData.medical_specialty ?? undefined,
         cnpj: formatCnpj(props.initialData.cnpj) ?? undefined,
         inscricao_estadual:
           props.initialData.inscricao_estadual ?? undefined,
@@ -99,6 +101,7 @@ export function ClientForm(props: Props): React.JSX.Element {
         slug: "",
         notes: undefined,
         legal_name: undefined,
+        medical_specialty: undefined,
         cnpj: undefined,
         inscricao_estadual: undefined,
         primary_contact_name: undefined,
@@ -162,6 +165,7 @@ export function ClientForm(props: Props): React.JSX.Element {
     fd.set("slug", data.slug);
     fd.set("notes", data.notes ?? "");
     fd.set("legal_name", data.legal_name ?? "");
+    fd.set("medical_specialty", data.medical_specialty ?? "");
     fd.set("cnpj", data.cnpj ?? "");
     fd.set("inscricao_estadual", data.inscricao_estadual ?? "");
     fd.set("primary_contact_name", data.primary_contact_name ?? "");
@@ -281,6 +285,23 @@ export function ClientForm(props: Props): React.JSX.Element {
             maxLength={200}
             disabled={busy}
             className={inputCn}
+          />
+        </Field>
+
+        <Field
+          label="Especialidade médica"
+          htmlFor="medical_specialty"
+          error={errors.medical_specialty?.message}
+          hint="Opcional — ex.: Dermatologia, Nutrologia"
+        >
+          <input
+            id="medical_specialty"
+            type="text"
+            {...register("medical_specialty")}
+            maxLength={120}
+            disabled={busy}
+            className={inputCn}
+            placeholder="Medicina funcional integrativa"
           />
         </Field>
 

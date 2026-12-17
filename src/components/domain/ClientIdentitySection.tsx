@@ -40,6 +40,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function ClientIdentitySection({ client, isAdmin = false }: Props) {
+  const hasMedicalSpecialty = hasAny(client.medical_specialty);
   const hasPJ = hasAny(client.legal_name, client.cnpj, client.inscricao_estadual);
   const hasLegalRep = hasAny(
     client.legal_representative_name,
@@ -61,7 +62,9 @@ export function ClientIdentitySection({ client, isAdmin = false }: Props) {
     client.address_state,
     client.address_zip,
   );
-  if (!hasPJ && !hasContact && !hasAddress && !hasLegalRep) return null;
+  if (!hasMedicalSpecialty && !hasPJ && !hasContact && !hasAddress && !hasLegalRep) {
+    return null;
+  }
 
   const cnpj = formatCnpj(client.cnpj);
   const addressLine = formatAddressLine(client);
@@ -72,6 +75,15 @@ export function ClientIdentitySection({ client, isAdmin = false }: Props) {
         Identificação & Contato
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {hasMedicalSpecialty && (
+          <div className="bg-card border border-line rounded p-4 space-y-3">
+            <h3 className="font-mono text-[10px] uppercase tracking-wide text-mute">
+              Especialidade
+            </h3>
+            <Row label="Especialidade médica" value={client.medical_specialty} />
+          </div>
+        )}
+
         {hasPJ && (
           <div className="bg-card border border-line rounded p-4 space-y-3">
             <h3 className="font-mono text-[10px] uppercase tracking-wide text-mute">

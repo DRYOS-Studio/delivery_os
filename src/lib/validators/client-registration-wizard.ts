@@ -61,12 +61,13 @@ export function fieldsForWizardStep(
         return [
           "full_name",
           "profession",
+          "medical_specialty",
           "marital_status",
           "cpf",
           "formal_email",
         ];
       }
-      return ["legal_name", "trade_name", "cnpj"];
+      return ["legal_name", "trade_name", "cnpj", "medical_specialty"];
     case "address":
       return [
         "address_zip",

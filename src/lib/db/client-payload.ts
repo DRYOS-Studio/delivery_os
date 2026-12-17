@@ -1,4 +1,7 @@
-import type { ClientOutput } from "@/lib/validators/client";
+import type {
+  ClientOutput,
+  ClientUpdateMcpPatch,
+} from "@/lib/validators/client";
 import type { Database } from "@/lib/db/types";
 
 export type ClientPublicRow = Database["public"]["Tables"]["clients"]["Row"];
@@ -12,7 +15,7 @@ export type ClientDetail = ClientPublicRow &
   >;
 
 export const CLIENT_PUBLIC_COLUMNS =
-  "id, name, slug, notes, legal_name, trade_name, person_type, profession, marital_status, legal_representative_name, legal_representative_role, legal_representative_marital_status, journey_status, created_at, updated_at, archived_at" as const;
+  "id, name, slug, notes, legal_name, medical_specialty, trade_name, person_type, profession, marital_status, legal_representative_name, legal_representative_role, legal_representative_marital_status, journey_status, created_at, updated_at, archived_at" as const;
 
 const SENSITIVE_KEYS = [
   "cnpj",
@@ -51,6 +54,7 @@ export function splitClientFormPayload(data: ClientOutput): {
     slug: data.slug,
     notes: data.notes ?? null,
     legal_name: data.legal_name ?? null,
+    medical_specialty: data.medical_specialty ?? null,
   };
   const sensitive: Omit<
     Database["public"]["Tables"]["client_sensitive_contacts"]["Insert"],
@@ -97,6 +101,43 @@ export function mergeClientRows(
   void _c;
   void _u;
   return { ...pub, ...rest };
+}
+
+/** Form/MCP output a partir do detalhe persistido (inclui contatos sensíveis quando admin). */
+export function clientDetailToClientOutput(client: ClientDetail): ClientOutput {
+  return {
+    name: client.name,
+    slug: client.slug,
+    notes: client.notes ?? undefined,
+    legal_name: client.legal_name ?? undefined,
+    medical_specialty: client.medical_specialty ?? undefined,
+    cnpj: client.cnpj ?? undefined,
+    inscricao_estadual: client.inscricao_estadual ?? undefined,
+    primary_contact_name: client.primary_contact_name ?? undefined,
+    primary_contact_email: client.primary_contact_email ?? undefined,
+    primary_contact_phone: client.primary_contact_phone ?? undefined,
+    address_street: client.address_street ?? undefined,
+    address_number: client.address_number ?? undefined,
+    address_complement: client.address_complement ?? undefined,
+    address_district: client.address_district ?? undefined,
+    address_city: client.address_city ?? undefined,
+    address_state: client.address_state ?? undefined,
+    address_zip: client.address_zip ?? undefined,
+  };
+}
+
+/** Une patch parcial ao estado atual (campos omitidos no patch não alteram). */
+export function mergeClientMcpUpdatePatch(
+  current: ClientDetail,
+  patch: ClientUpdateMcpPatch,
+): ClientOutput {
+  const base = clientDetailToClientOutput(current);
+  return {
+    ...base,
+    ...patch,
+    name: patch.name ?? base.name,
+    slug: patch.slug ?? base.slug,
+  };
 }
 
 export type ClientInsertFromRegistration =

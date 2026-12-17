@@ -27,6 +27,7 @@ export function RegistrationSubmissionReviewSummary({
         <dl>
           <Row label="Nome completo" value={submission.full_name} />
           <Row label="Profissão" value={submission.profession} />
+          <Row label="Especialidade médica" value={submission.medical_specialty} />
           <Row label="Estado civil" value={submission.marital_status} />
           <Row label="CPF" value={submission.cpf} />
           <Row label="E-mail formal" value={submission.formal_email} />
@@ -45,6 +46,7 @@ export function RegistrationSubmissionReviewSummary({
         <Row label="Razão social" value={submission.legal_name} />
         <Row label="Nome fantasia" value={submission.trade_name} />
         <Row label="CNPJ" value={submission.cnpj} />
+        <Row label="Especialidade médica" value={submission.medical_specialty} />
       </dl>
       <h4 className="font-display text-xs text-ink font-semibold mt-4 mb-2">
         Representante legal
