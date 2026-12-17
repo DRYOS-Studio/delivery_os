@@ -131,9 +131,13 @@ export async function POST(req: NextRequest) {
           mcpCtx,
         });
       } catch (e) {
-        const msg =
-          e instanceof Error ? e.message : "Erro interno ao executar ferramenta.";
-        return jsonRpcError(id ?? null, -32603, msg, 500);
+        // Diagnóstico interno: evento fixo; só valores de catálogo fixo (nada vindo da requisição ou do erro).
+        console.error("mcp.tool.unhandled_exception", {
+          tool: MCP_TOOL_DEFINITIONS.find((t) => t.name === toolName)?.name ?? "unknown",
+          kind: e instanceof Error ? "error" : "non_error",
+        });
+        // Não repassar e.message: pode conter detalhe interno (ex.: 40P01 DETAIL/CONTEXT).
+        return jsonRpcError(id ?? null, -32603, "Erro interno ao executar ferramenta.", 500);
       }
 
       const okPayload =
