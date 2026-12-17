@@ -27,6 +27,12 @@ import {
   type ClientOutput,
 } from "@/lib/validators/client";
 import { getClientArchiveImpact } from "@/lib/actions/archive-impact";
+import { saveClientCustomFieldValuesAction } from "@/lib/actions/client-custom-fields";
+import {
+  ClientCustomFieldInputs,
+  type CustomFieldValuesState,
+} from "@/components/domain/ClientCustomFieldInputs";
+import type { ClientCustomFieldDefinitionRow } from "@/lib/validators/client-custom-field";
 
 type Props = (
   | { mode: "create" }
@@ -39,7 +45,11 @@ type Props = (
       archiveBlockedReason: string | null;
       hasActiveOperations?: boolean;
     }
-) & { isAdmin?: boolean };
+) & {
+  isAdmin?: boolean;
+  customFieldDefinitions?: ClientCustomFieldDefinitionRow[];
+  initialCustomFieldValues?: Record<string, unknown>;
+};
 
 const ERROR_TO_FIELD: Record<string, keyof ClientInput> = {
   validation_name: "name",
@@ -68,6 +78,10 @@ export function ClientForm(props: Props): React.JSX.Element {
   const isEdit = props.mode === "edit";
   const isAdmin = props.isAdmin ?? false;
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const customDefs = props.customFieldDefinitions ?? [];
+  const [customValues, setCustomValues] = useState<CustomFieldValuesState>(
+    () => props.initialCustomFieldValues ?? {},
+  );
   const [isArchiving, setIsArchiving] = useState(false);
   const [slugTouched, setSlugTouched] = useState(isEdit);
 
@@ -185,6 +199,13 @@ export function ClientForm(props: Props): React.JSX.Element {
 
     if (result.ok) {
       const id = isEdit ? props.initialData.id : result.data.id;
+      if (customDefs.length > 0) {
+        const cfResult = await saveClientCustomFieldValuesAction(id, customValues);
+        if (!cfResult.ok) {
+          setGeneralError(cfResult.error);
+          return;
+        }
+      }
       router.push(`/clients/${id}`);
       router.refresh();
       return;
@@ -515,6 +536,17 @@ export function ClientForm(props: Props): React.JSX.Element {
           </Field>
         </div>
       </Section>
+
+      {customDefs.length > 0 && (
+        <Section title="Campos personalizados">
+          <ClientCustomFieldInputs
+            definitions={customDefs}
+            values={customValues}
+            onChange={setCustomValues}
+            disabled={busy}
+          />
+        </Section>
+      )}
 
       <Section title="Observações">
         <Field label="Notas" htmlFor="notes" error={errors.notes?.message}>

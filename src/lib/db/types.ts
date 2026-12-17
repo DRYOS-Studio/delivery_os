@@ -636,6 +636,90 @@ export type Database = {
           },
         ]
       }
+      client_custom_field_definitions: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          field_key: string
+          field_type: Database["public"]["Enums"]["client_custom_field_type"]
+          id: string
+          is_required: boolean
+          label: string
+          options: Json | null
+          show_in_registration: boolean
+          sort_order: number
+          updated_at: string
+          visible_to_members: boolean
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          field_key: string
+          field_type: Database["public"]["Enums"]["client_custom_field_type"]
+          id?: string
+          is_required?: boolean
+          label: string
+          options?: Json | null
+          show_in_registration?: boolean
+          sort_order?: number
+          updated_at?: string
+          visible_to_members?: boolean
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          field_key?: string
+          field_type?: Database["public"]["Enums"]["client_custom_field_type"]
+          id?: string
+          is_required?: boolean
+          label?: string
+          options?: Json | null
+          show_in_registration?: boolean
+          sort_order?: number
+          updated_at?: string
+          visible_to_members?: boolean
+        }
+        Relationships: []
+      }
+      client_custom_field_values: {
+        Row: {
+          client_id: string
+          created_at: string
+          field_definition_id: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          field_definition_id: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          field_definition_id?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_client_custom_field_values_client"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_client_custom_field_values_definition"
+            columns: ["field_definition_id"]
+            isOneToOne: false
+            referencedRelation: "client_custom_field_definitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_registration_invitations: {
         Row: {
           approved_at: string | null
@@ -3759,6 +3843,15 @@ export type Database = {
         | "operation_cost"
         | "sla_incident"
         | "client_charge"
+      client_custom_field_type:
+        | "text"
+        | "long_text"
+        | "number"
+        | "currency"
+        | "date"
+        | "select"
+        | "multi_select"
+        | "url"
       client_charge_disbursement_category: "comissao" | "outros"
       company_payable_category:
         | "ferramentas"
@@ -4084,6 +4177,16 @@ export const Constants = {
         "instagram",
         "tiktok",
         "google_business",
+      ],
+      client_custom_field_type: [
+        "text",
+        "long_text",
+        "number",
+        "currency",
+        "date",
+        "select",
+        "multi_select",
+        "url",
       ],
       client_journey_status: [
         "em_cadastro",

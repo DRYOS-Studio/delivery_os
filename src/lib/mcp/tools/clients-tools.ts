@@ -16,6 +16,7 @@ import {
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
+import { loadMcpClientCustomFields } from "@/lib/mcp/tools/client-custom-fields-tools";
 import { z } from "zod";
 
 const CLIENT_PUBLIC_SELECT = CLIENT_PUBLIC_COLUMNS;
@@ -64,8 +65,18 @@ export async function mcpListClients(
   }
   const { data, error } = await q;
   if (error) return { ok: false, message: error.message };
-  const clients = await attachSensitiveIfAdmin(ctx, data ?? []);
-  return { ok: true, data: { clients } };
+  const merged = await attachSensitiveIfAdmin(ctx, data ?? []);
+  const withCustom = await Promise.all(
+    merged.map(async (client) => {
+      const row = client as Record<string, unknown>;
+      const id = typeof row.id === "string" ? row.id : "";
+      const custom_fields = id
+        ? await loadMcpClientCustomFields(ctx.supabase, id)
+        : {};
+      return { ...row, custom_fields };
+    }),
+  );
+  return { ok: true, data: { clients: withCustom } };
 }
 
 export async function mcpGetClientFinancialSummary(
@@ -125,7 +136,12 @@ export async function mcpGetClient(
   if (error) return { ok: false, message: error.message };
   if (!data) return { ok: false, message: "Cliente não encontrado.", notFound: true };
   const [client] = await attachSensitiveIfAdmin(ctx, [data]);
-  return { ok: true, data: { client } };
+  const custom_fields = await loadMcpClientCustomFields(ctx.supabase, id);
+  const row = client as Record<string, unknown>;
+  return {
+    ok: true,
+    data: { client: { ...row, custom_fields } },
+  };
 }
 
 const createClientArgs = clientSchema;

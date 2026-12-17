@@ -31,10 +31,14 @@ import {
   wizardStepsForPersonType,
   type WizardStepId,
 } from "@/lib/validators/client-registration-wizard";
+import { ClientCustomFieldInputs } from "@/components/domain/ClientCustomFieldInputs";
+import { validateCustomFieldMap } from "@/lib/client-custom-fields/value";
+import type { ClientCustomFieldDefinitionRow } from "@/lib/validators/client-custom-field";
 
 type Props = {
   token: string;
   prefillPhone: string;
+  registrationCustomFields?: ClientCustomFieldDefinitionRow[];
 };
 
 const inputClass =
@@ -53,6 +57,7 @@ function fieldMessage(
 export function PublicClientRegistrationForm({
   token,
   prefillPhone,
+  registrationCustomFields = [],
 }: Props): React.JSX.Element {
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -69,6 +74,7 @@ export function PublicClientRegistrationForm({
     defaultValues: {
       person_type: "pf",
       software_items: [],
+      custom_fields: {},
       focal_point_phone: prefillPhone,
     },
   });
@@ -89,8 +95,13 @@ export function PublicClientRegistrationForm({
   });
 
   const steps = useMemo(
-    () => (personType ? wizardStepsForPersonType(personType) : []),
-    [personType],
+    () =>
+      personType
+        ? wizardStepsForPersonType(personType, {
+            hasCustomFields: registrationCustomFields.length > 0,
+          })
+        : [],
+    [personType, registrationCustomFields.length],
   );
   const currentStep = steps[stepIndex];
   const totalSteps = steps.length;
@@ -132,8 +143,17 @@ export function PublicClientRegistrationForm({
   async function goNext(): Promise<void> {
     if (!personType || !currentStep) return;
     setGeneralError(null);
-    const ok = await trigger(fieldsForWizardStep(currentStep, personType));
-    if (!ok) return;
+    if (currentStep === "custom") {
+      const raw = watch("custom_fields") as Record<string, unknown> | undefined;
+      const validated = validateCustomFieldMap(registrationCustomFields, raw ?? {});
+      if (!validated.ok) {
+        setGeneralError(validated.error);
+        return;
+      }
+    } else {
+      const ok = await trigger(fieldsForWizardStep(currentStep, personType));
+      if (!ok) return;
+    }
     if (stepIndex < totalSteps - 1) {
       setStepIndex(stepIndex + 1);
     }
@@ -247,6 +267,17 @@ export function PublicClientRegistrationForm({
             fields={fields}
             append={append}
             remove={remove}
+          />
+        )}
+        {currentStep === "custom" && (
+          <ClientCustomFieldInputs
+            definitions={registrationCustomFields}
+            values={(watch("custom_fields") as Record<string, unknown>) ?? {}}
+            onChange={(next) =>
+              setValue("custom_fields", next, { shouldDirty: true })
+            }
+            disabled={isSubmitting}
+            idPrefix="reg-cf"
           />
         )}
         {currentStep === "review" && (

@@ -38,6 +38,12 @@ import {
   type ClientRegistrationSubmission,
 } from "@/lib/validators/client-registration";
 import { nullishToEmptyString } from "@/lib/validators/nullish";
+import {
+  listRegistrationCustomFieldDefinitionsAdmin,
+  upsertClientCustomFieldValuesAdmin,
+} from "@/lib/db/queries/client-custom-fields";
+import { validateCustomFieldMap } from "@/lib/client-custom-fields/value";
+import { validateRegistrationCustomFields } from "@/lib/registration/validate-registration-custom-fields";
 
 const INVITE_TTL_DAYS = 14;
 
@@ -244,6 +250,22 @@ export async function submitClientRegistrationAction(
     );
   }
 
+  let registrationFieldDefs: Awaited<
+    ReturnType<typeof listRegistrationCustomFieldDefinitionsAdmin>
+  > = [];
+  try {
+    registrationFieldDefs = await listRegistrationCustomFieldDefinitionsAdmin();
+  } catch {
+    /* migration opcional em dev */
+  }
+  const customCheck = validateRegistrationCustomFields(
+    registrationFieldDefs,
+    parsed.data.custom_fields,
+  );
+  if (!customCheck.ok) {
+    return err(customCheck.error, "validation_custom_fields");
+  }
+
   const admin = createAdmin();
   const tokenHash = hashRegistrationToken(token);
   const { data: row, error: fetchErr } = await admin
@@ -390,6 +412,31 @@ export async function approveRegistrationInvitationAction(
 
   if (!clientId || !clientSlug) {
     return err("Não foi possível gerar slug único.", "state_conflict");
+  }
+
+  try {
+    const regDefs = await listRegistrationCustomFieldDefinitionsAdmin();
+    if (regDefs.length > 0) {
+      const cfValidated = validateCustomFieldMap(
+        regDefs,
+        submission.custom_fields ?? {},
+      );
+      if (cfValidated.ok && cfValidated.byDefinitionId.size > 0) {
+        await upsertClientCustomFieldValuesAdmin(
+          clientId,
+          cfValidated.byDefinitionId,
+          regDefs,
+        );
+      } else if (!cfValidated.ok) {
+        await supabase.from("clients").delete().eq("id", clientId);
+        return err(cfValidated.error, "validation_custom_fields");
+      }
+    }
+  } catch (e) {
+    await supabase.from("clients").delete().eq("id", clientId);
+    const message =
+      e instanceof Error ? e.message : "Falha ao salvar campos personalizados.";
+    return err(message, "db_error");
   }
 
   if (submission.software_items.length > 0) {
