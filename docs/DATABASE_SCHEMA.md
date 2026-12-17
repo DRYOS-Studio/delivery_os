@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-09 (entrega Design por link envia à revisão na mesma RPC)
+**Última análise**: 2026-12-17 (`clients.medical_specialty` opcional)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -66,6 +66,7 @@ Origem de Operações, Pessoas externas, Credenciais (v2). **Campos sensíveis**
 | `slug` | text UNIQUE NOT NULL | URL-safe |
 | `legal_name`, `trade_name` | text | razão / fantasia (PJ) |
 | `person_type`, `profession`, `marital_status` | text | qualificação contratual |
+| `medical_specialty` | text | especialidade médica opcional (visível a membros) |
 | `legal_representative_name`, `legal_representative_role`, `legal_representative_marital_status` | text | rep. legal (sem CPF/e-mail aqui) |
 | `notes` | text | livre |
 | `journey_status` | enum `client_journey_status` | jornada comercial |

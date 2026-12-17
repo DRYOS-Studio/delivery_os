@@ -11,6 +11,7 @@ const base: Database["public"]["Tables"]["clients"]["Row"] = {
   trade_name: null,
   person_type: "pj",
   profession: null,
+  medical_specialty: null,
   marital_status: null,
   legal_representative_name: "Rep",
   legal_representative_role: "CEO",

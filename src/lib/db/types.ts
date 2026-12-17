@@ -415,6 +415,7 @@ export type Database = {
           id: string
           journey_status: Database["public"]["Enums"]["client_journey_status"]
           legal_name: string | null
+          medical_specialty: string | null
           legal_representative_marital_status: string | null
           legal_representative_name: string | null
           legal_representative_role: string | null
@@ -433,6 +434,7 @@ export type Database = {
           id?: string
           journey_status?: Database["public"]["Enums"]["client_journey_status"]
           legal_name?: string | null
+          medical_specialty?: string | null
           legal_representative_marital_status?: string | null
           legal_representative_name?: string | null
           legal_representative_role?: string | null
@@ -451,6 +453,7 @@ export type Database = {
           id?: string
           journey_status?: Database["public"]["Enums"]["client_journey_status"]
           legal_name?: string | null
+          medical_specialty?: string | null
           legal_representative_marital_status?: string | null
           legal_representative_name?: string | null
           legal_representative_role?: string | null

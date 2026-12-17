@@ -1,4 +1,4 @@
-import { clientSchema } from "@/lib/validators/client";
+import { clientSchema, clientUpdateMcpSchema } from "@/lib/validators/client";
 import { decisionSchema } from "@/lib/validators/decision";
 import { allocationSchema } from "@/lib/validators/allocation";
 import {
@@ -92,7 +92,7 @@ const operationMcpBody = z
 
 export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   create_client: clientSchema,
-  update_client: clientSchema.extend({ client_id: uuid }),
+  update_client: clientUpdateMcpSchema.extend({ client_id: uuid }),
   update_client_journey_status: z.object({
     client_id: uuid,
     journey_status: z.enum([

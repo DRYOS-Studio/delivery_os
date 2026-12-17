@@ -1,11 +1,12 @@
 import { getClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
 import {
   CLIENT_PUBLIC_COLUMNS,
+  mergeClientMcpUpdatePatch,
   mergeClientRows,
   splitClientFormPayload,
 } from "@/lib/db/client-payload";
 import type { Database } from "@/lib/db/types";
-import { clientSchema } from "@/lib/validators/client";
+import { clientSchema, clientUpdateMcpSchema } from "@/lib/validators/client";
 import { isClientJourneyStatus } from "@/lib/utils/client-journey-status";
 import {
   clampLimit,
@@ -171,11 +172,28 @@ export async function mcpUpdateClient(
   const { client_id: _cid, idempotency_key: _ik, ...rest } = args;
   void _cid;
   void _ik;
-  const parsed = createClientArgs.safeParse(rest);
+  const parsed = clientUpdateMcpSchema.safeParse(rest);
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
-  const { public: publicRow, sensitive } = splitClientFormPayload(parsed.data);
+  const { data: currentPub, error: loadErr } = await ctx.supabase
+    .from("clients")
+    .select(CLIENT_PUBLIC_SELECT)
+    .eq("id", id)
+    .maybeSingle();
+  if (loadErr) return { ok: false, message: loadErr.message };
+  if (!currentPub) {
+    return { ok: false, message: "Cliente não encontrado.", notFound: true };
+  }
+  const { data: currentSens, error: sensLoadErr } = await ctx.supabase
+    .from("client_sensitive_contacts")
+    .select("*")
+    .eq("client_id", id)
+    .maybeSingle();
+  if (sensLoadErr) return { ok: false, message: sensLoadErr.message };
+  const current = mergeClientRows(currentPub, currentSens ?? null);
+  const merged = mergeClientMcpUpdatePatch(current, parsed.data);
+  const { public: publicRow, sensitive } = splitClientFormPayload(merged);
   const { error } = await ctx.supabase.from("clients").update(publicRow).eq("id", id);
   if (error) {
     if (error.code === "23505") return { ok: false, message: "Slug já em uso." };
