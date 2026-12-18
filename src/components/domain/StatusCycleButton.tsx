@@ -3,17 +3,11 @@
 import { AlertOctagon, CheckSquare, CircleDashed, Square } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
 import { nextCycleStatus } from "@/lib/tasks/status-cycle";
-
-const STATUS_LABEL: Record<TaskStatus, string> = {
-  todo: "A fazer",
-  doing: "Em andamento",
-  done: "Concluída",
-  blocked: "Bloqueada",
-  review: "Em revisão",
-};
+import { statusLabel } from "@/lib/tasks/task-status-catalog";
 
 export function StatusCycleButton({
   taskId,
@@ -24,9 +18,11 @@ export function StatusCycleButton({
   currentStatus: TaskStatus;
   taskKind?: TaskKind;
 }): React.JSX.Element {
+  const catalog = useTaskStatusCatalog();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const next = nextCycleStatus(currentStatus, taskKind);
+  const next = nextCycleStatus(currentStatus, catalog, taskKind);
+  const currentLabel = statusLabel(currentStatus, catalog);
 
   async function handleClick() {
     if (next === null) return;
@@ -60,14 +56,17 @@ export function StatusCycleButton({
 
   const cursor = next === null ? "cursor-default" : "cursor-pointer";
 
+  const waiting =
+    catalog.find((c) => c.key === currentStatus)?.semanticCategory === "waiting";
+
   const title =
     next !== null
-      ? `${STATUS_LABEL[currentStatus]} → ${STATUS_LABEL[next]}`
-      : currentStatus === "blocked"
-        ? "Bloqueada — edite a tarefa pra mudar"
+      ? `${currentLabel} → ${statusLabel(next, catalog)}`
+      : waiting
+        ? `${currentLabel} — edite a tarefa pra mudar`
         : taskKind === "design"
-          ? `${STATUS_LABEL[currentStatus]} — revisão e conclusão pela bancada de design`
-          : `${STATUS_LABEL[currentStatus]} — edite a tarefa pra mudar`;
+          ? `${currentLabel} — revisão e conclusão pela bancada de design`
+          : `${currentLabel} — edite a tarefa pra mudar`;
 
   return (
     <button
@@ -76,7 +75,7 @@ export function StatusCycleButton({
       disabled={busy || next === null}
       title={title}
       className={`inline-flex items-center justify-center w-6 h-6 ${color} ${cursor} disabled:opacity-50 transition-colors`}
-      aria-label={`Status: ${STATUS_LABEL[currentStatus]}`}
+      aria-label={`Status: ${currentLabel}`}
     >
       <Icon className="w-5 h-5" strokeWidth={1.75} />
     </button>

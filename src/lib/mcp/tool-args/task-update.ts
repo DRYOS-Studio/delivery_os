@@ -1,4 +1,4 @@
-import { taskStatusEnum } from "@/lib/validators/task";
+import { mcpTaskStatusKeySchema } from "@/lib/validators/task";
 import { z } from "zod";
 import { mcpDesignPatchFields } from "@/lib/mcp/tool-args/task-design";
 import {
@@ -21,7 +21,7 @@ export const mcpUpdateTaskSchema = z
     title: z.string().trim().min(3).max(200).optional(),
     ...mcpDesignPatchFields,
     description: mcpClearableText(5000),
-    status: taskStatusEnum.optional(),
+    status: mcpTaskStatusKeySchema.optional(),
     area_id: mcpClearableUuid(),
     frente_id: z.string().uuid().optional(),
     parent_task_id: mcpClearableUuid(),

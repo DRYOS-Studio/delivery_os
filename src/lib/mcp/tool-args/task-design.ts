@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { taskFieldsSchema } from "@/lib/validators/task";
+import { mcpTaskStatusKeySchema, taskFieldsSchemaBase } from "@/lib/validators/task";
 
 /** Alias português somente no contrato de entrada; persistência continua general. */
 export const mcpTaskKind = z.enum(["general", "geral", "design"]).transform(v => v === "geral" ? "general" : v);
@@ -21,7 +21,19 @@ export const mcpDesignPatchFields = {
   design_reviewer_id: z.string().uuid().nullable().optional(),
 };
 
-export const mcpTaskCreateFields = taskFieldsSchema.extend({ ...mcpDesignPatchFields, task_kind: mcpTaskKind.default("general") }).refine(
-  d => d.task_kind === "design" || !DESIGN_KEYS.some(k => d[k] !== undefined),
-  { message: "Campos design_* exigem task_kind design; não são descartados em tarefa Geral." },
-);
+export const mcpTaskCreateFields = taskFieldsSchemaBase
+  .extend({
+    status: mcpTaskStatusKeySchema.default("todo"),
+    ...mcpDesignPatchFields,
+    task_kind: mcpTaskKind.default("general"),
+  })
+  .refine(
+    (d) =>
+      d.task_kind === "design" || !DESIGN_KEYS.some((k) => d[k] !== undefined),
+    {
+      message:
+        "Campos design_* exigem task_kind design; não são descartados em tarefa Geral.",
+    },
+  );
+
+export type McpTaskCreateFields = z.infer<typeof mcpTaskCreateFields>;

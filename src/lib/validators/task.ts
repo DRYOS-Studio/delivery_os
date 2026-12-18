@@ -32,17 +32,70 @@ const optionalTags = z.preprocess(
   z.array(z.string().trim().min(1).max(30, "Tag máx 30 caracteres.")).optional(),
 );
 
-export const taskStatusEnum = z.enum(["todo", "doing", "blocked", "review", "done"], {
-  message: "Status obrigatório.",
-});
+/** Chaves padrão (testes e fallback sem banco). Inclui `waiting_client` do seed. */
+export const DEFAULT_TASK_STATUS_KEYS = [
+  "todo",
+  "doing",
+  "waiting_client",
+  "blocked",
+  "review",
+  "done",
+] as const;
+
+export function taskStatusEnumFromKeys(keys: readonly string[]) {
+  if (keys.length === 0) {
+    return z.string().min(1, { message: "Status obrigatório." });
+  }
+  return z.enum(keys as [string, ...string[]], {
+    message: "Status inválido.",
+  });
+}
+
+export const taskStatusEnum = taskStatusEnumFromKeys(DEFAULT_TASK_STATUS_KEYS);
+
+/** MCP/UI: slug configurável (validação de existência no catálogo é no handler). */
+export const mcpTaskStatusKeySchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,62}$/, "Chave de status inválida.");
 
 const taskDateOrderMessage = {
   message: "A data de início não pode ser depois do prazo.",
   path: ["start_date" as const],
 };
 
+export function taskFieldsSchemaWithStatusKeys(keys: readonly string[]) {
+  return taskFieldsSchemaBase.extend({
+    status: taskStatusEnumFromKeys(keys),
+  });
+}
+
+export function taskSchemaWithStatusKeys(keys: readonly string[]) {
+  return taskFieldsSchemaWithStatusKeys(keys)
+    .refine(
+      (d) => !d.start_date || !d.due_date || d.start_date <= d.due_date,
+      taskDateOrderMessage,
+    )
+    .refine(
+      (d) =>
+        d.task_kind !== "design" ||
+        Boolean(
+          d.design_briefing?.trim() &&
+            d.design_copy?.trim() &&
+            d.design_format?.trim() &&
+            d.design_dimensions?.trim() &&
+            d.design_quantity &&
+            d.design_reviewer_id,
+        ),
+      {
+        message:
+          "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design.",
+        path: ["task_kind"],
+      },
+    );
+}
+
 /** Campos de tarefa sem refinamento — use para `.partial()` em updates (Zod proíbe `.partial()` em schemas com `.refine`). */
-export const taskFieldsSchema = z.object({
+export const taskFieldsSchemaBase = z.object({
   task_kind: z.enum(["general", "design"]).default("general"),
   design_briefing: optionalText,
   design_copy: optionalText,
@@ -56,7 +109,7 @@ export const taskFieldsSchema = z.object({
     .min(3, "Mínimo 3 caracteres.")
     .max(200, "Máximo 200 caracteres."),
   description: optionalText,
-  status: taskStatusEnum,
+  status: z.string().min(1, "Status obrigatório."),
   area_id: optionalUuid,
   assignee_person_ids: optionalUuidArray,
   parent_task_id: optionalUuid,
@@ -67,13 +120,11 @@ export const taskFieldsSchema = z.object({
   sla_incident_id: optionalUuid,
 });
 
-export const taskSchema = taskFieldsSchema.refine(
-  (d) => !d.start_date || !d.due_date || d.start_date <= d.due_date,
-  taskDateOrderMessage,
-).refine(
-  d => d.task_kind !== "design" || Boolean(d.design_briefing?.trim() && d.design_copy?.trim() && d.design_format?.trim() && d.design_dimensions?.trim() && d.design_quantity && d.design_reviewer_id),
-  { message: "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design.", path: ["task_kind"] },
+export const taskFieldsSchema = taskFieldsSchemaWithStatusKeys(
+  DEFAULT_TASK_STATUS_KEYS,
 );
+
+export const taskSchema = taskSchemaWithStatusKeys(DEFAULT_TASK_STATUS_KEYS);
 
 /** Update parcial: todos os campos opcionais, mesma regra de datas quando ambas presentes. */
 export const taskUpdateFieldsSchema = taskFieldsSchema.partial().refine(

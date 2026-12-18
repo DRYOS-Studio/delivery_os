@@ -12,6 +12,7 @@ import type { Database } from "@/lib/db/types";
 import { operationCatalogLineLabel } from "@/lib/catalog/operation-catalog-group";
 import { withCatalogGroupSelectFallback } from "@/lib/db/queries/operation-catalog-fallback";
 import { isOpenStatus, type TaskStatus } from "@/lib/db/queries/tasks";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 
 type Op = Database["public"]["Tables"]["operations"]["Row"];
 type Frente = Database["public"]["Tables"]["frentes"]["Row"];
@@ -378,6 +379,8 @@ export async function getOperation(
   if (error) throw new Error(`getOperation: ${error.message}`);
   if (!data) return null;
 
+  const taskStatusCatalog = await getTaskStatusCatalog();
+
   type ClientEmbed = {
     id: string;
     name: string;
@@ -449,7 +452,7 @@ export async function getOperation(
       // (app/operations/[id]/frentes/[fid]/page.tsx). Contar as duas coisas
       // fazia a mesma Frente mostrar números diferentes nas duas telas.
       const openTasksCount = tasksList.filter(
-        (t) => t.parent_task_id === null && isOpenStatus(t.status),
+        (t) => t.parent_task_id === null && isOpenStatus(t.status, taskStatusCatalog),
       ).length;
       return {
         id: f.id,
