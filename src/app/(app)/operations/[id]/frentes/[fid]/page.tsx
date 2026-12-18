@@ -11,6 +11,9 @@ import {
   listRepositoryLinksScopedToFrenteOnly,
 } from "@/lib/db/queries/repository-links";
 import { canWriteOperation } from "@/lib/db/queries/operation-members";
+import { listOperationsWithFrentes } from "@/lib/db/queries/operations";
+import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
+import { listTaskTemplates } from "@/lib/db/queries/task-templates";
 import {
   isOpenStatus,
   listTasksByFrente,
@@ -42,11 +45,15 @@ export default async function Page({
   const { filter: filterRaw } = await searchParams;
   const filter = normalizeFilter(filterRaw);
 
-  const [profile, frente, tasks] = await Promise.all([
-    getProfile(),
-    getFrenteDetail(fid),
-    listTasksByFrente(fid),
-  ]);
+  const [profile, frente, tasks, allTemplates, operationsWithFrentes, assignees] =
+    await Promise.all([
+      getProfile(),
+      getFrenteDetail(fid),
+      listTasksByFrente(fid),
+      listTaskTemplates(),
+      listOperationsWithFrentes(),
+      listTaskAssigneeOptions(id),
+    ]);
   if (!frente || frente.operationId !== id) notFound();
 
   const [repositoryLinks, frenteOnlyLinks] = await Promise.all([
@@ -56,6 +63,15 @@ export default async function Page({
 
   const isAdmin = profile?.role === "admin";
   const canWrite = await canWriteOperation(id);
+  const templatePicks = allTemplates
+    .filter((t) => !t.archivedAt)
+    .map((t) => ({ id: t.id, name: t.name }));
+  const operationPicks = operationsWithFrentes.map((o) => ({
+    id: o.id,
+    name: o.name,
+    clientName: o.clientName,
+    frentes: o.frentes,
+  }));
   const filtered = applyFilter(tasks, filter);
   // Contagem de Frente exclui subtarefas pra não inflar o "abertas" do header.
   const topLevel = tasks.filter((t) => !t.parentTaskId);
@@ -111,6 +127,15 @@ export default async function Page({
         totalDone={totalDone}
         totalAll={totalAll}
         subtaskTotals={subtaskTotals}
+        {...(canWrite && templatePicks.length > 0
+          ? {
+              applyTemplate: {
+                templates: templatePicks,
+                operations: operationPicks,
+                assignees: assignees.map((p) => ({ id: p.id, name: p.name })),
+              },
+            }
+          : {})}
       />
     </>
   );

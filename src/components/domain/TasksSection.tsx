@@ -1,6 +1,10 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
+import {
+  ApplyTaskTemplateDialog,
+  type ApplyTemplateOperationPick,
+} from "@/components/domain/ApplyTaskTemplateDialog";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { TaskListItem } from "@/components/domain/TaskListItem";
@@ -20,6 +24,11 @@ type Props = {
   totalDone: number;
   totalAll: number;
   subtaskTotals: Record<string, { done: number; total: number }>;
+  applyTemplate?: {
+    templates: { id: string; name: string }[];
+    operations: ApplyTemplateOperationPick[];
+    assignees: { id: string; name: string }[];
+  };
 };
 
 const TABS: Array<{ key: TaskFilter; label: string }> = [
@@ -43,6 +52,7 @@ export function TasksSection({
   totalDone,
   totalAll,
   subtaskTotals,
+  applyTemplate,
 }: Props) {
   const counts: Record<TaskFilter, number> = {
     open: totalOpen,
@@ -65,7 +75,16 @@ export function TasksSection({
         <h2 className="font-display text-lg text-ink font-semibold">Tarefas</h2>
         <Pill variant="neutral">{totalOpen} abertas</Pill>
         {canWrite && (
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            {applyTemplate && applyTemplate.templates.length > 0 && (
+              <ApplyTaskTemplateDialog
+                templates={applyTemplate.templates}
+                operations={applyTemplate.operations}
+                initialOperationId={operationId}
+                initialFrenteId={frenteId}
+                initialAssignees={applyTemplate.assignees}
+              />
+            )}
             <Link href={`${basePath(operationId, frenteId)}/tasks/new`}>
               <Button variant="sage" size="sm">
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />

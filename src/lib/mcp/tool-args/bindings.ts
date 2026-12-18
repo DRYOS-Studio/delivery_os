@@ -16,6 +16,10 @@ import { managementDiagnosticSaveSchema } from "@/lib/validators/management-diag
 import { serviceProductSchema } from "@/lib/validators/service-product";
 import { quickWinCatalogSchema } from "@/lib/validators/quick-win-catalog";
 import {
+  applyTaskTemplateSchema,
+  taskTemplateSchema,
+} from "@/lib/validators/task-template";
+import {
   assignVillainSchema,
   editOperationVillainSchema,
 } from "@/lib/validators/operation-villain";
@@ -188,6 +192,8 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   create_quick_win_catalog_item: quickWinCatalogSchema,
   archive_quick_win_catalog_item: z.object({ catalog_item_id: uuid }),
   restore_quick_win_catalog_item: z.object({ catalog_item_id: uuid }),
+  create_task_template: taskTemplateSchema,
+  apply_task_template: applyTaskTemplateSchema,
   assign_operation_villain: assignVillainSchema.and(z.object({ operation_id: uuid })),
   update_operation_villain: editOperationVillainSchema.and(z.object({ operation_villain_id: uuid })),
   add_operation_comment: z.object({ operation_id: uuid, body: z.string().min(1).max(8000) }),

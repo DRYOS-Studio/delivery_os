@@ -897,6 +897,43 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     inputSchema: { type: "object", properties: { ...idem } },
   },
   {
+    name: "list_task_templates",
+    access: "read",
+    description: "Biblioteca global de modelos de tarefa (fora de Operações).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        include_archived: { type: "boolean" },
+        limit: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "get_task_template",
+    access: "read",
+    description: "Modelo de tarefa com itens ordenados e subtarefas.",
+    inputSchema: {
+      type: "object",
+      properties: { template_id: { type: "string" } },
+      required: ["template_id"],
+    },
+  },
+  {
+    name: "create_task_template",
+    access: "write",
+    idempotent: true,
+    description: "Cria modelo global (metadados). Itens via UI ou SQL.",
+    inputSchema: { type: "object", properties: { ...idem } },
+  },
+  {
+    name: "apply_task_template",
+    access: "write",
+    idempotent: true,
+    description:
+      "Aplica modelo em Operação+Frente; cria tarefas com hierarquia e prazos relativos.",
+    inputSchema: { type: "object", properties: { ...idem } },
+  },
+  {
     name: "archive_quick_win_catalog_item",
     access: "admin",
     idempotent: true,

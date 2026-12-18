@@ -3469,6 +3469,107 @@ export type Database = {
         }
         Relationships: []
       }
+      task_template_items: {
+        Row: {
+          created_at: string
+          default_status: Database["public"]["Enums"]["task_status"] | null
+          description: string | null
+          due_offset_days: number | null
+          id: string
+          parent_item_id: string | null
+          sort_order: number
+          task_kind: string
+          template_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          default_status?: Database["public"]["Enums"]["task_status"] | null
+          description?: string | null
+          due_offset_days?: number | null
+          id?: string
+          parent_item_id?: string | null
+          sort_order?: number
+          task_kind?: string
+          template_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          default_status?: Database["public"]["Enums"]["task_status"] | null
+          description?: string | null
+          due_offset_days?: number | null
+          id?: string
+          parent_item_id?: string | null
+          sort_order?: number
+          task_kind?: string
+          template_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_task_template_items_parent"
+            columns: ["parent_item_id"]
+            isOneToOne: false
+            referencedRelation: "task_template_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_task_template_items_template"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "task_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_templates: {
+        Row: {
+          archived_at: string | null
+          category: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          name: string
+          tags: string[] | null
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          category?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          name: string
+          tags?: string[] | null
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          category?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          name?: string
+          tags?: string[] | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_task_templates_created_by"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           design_approved_at: string | null
