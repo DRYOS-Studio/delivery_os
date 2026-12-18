@@ -11,6 +11,7 @@ import {
   Landmark,
   LayoutDashboard,
   ListChecks,
+  Layers,
   Lock,
   Package,
   Settings,
@@ -89,6 +90,11 @@ export function SidebarNav({
         label: "Tasks",
         icon: ListChecks,
         count: myTasksCount,
+      },
+      {
+        href: "/task-templates",
+        label: "Modelos",
+        icon: Layers,
       },
       { href: "/clients", label: "Clientes", icon: Users, count: clientsCount },
       {

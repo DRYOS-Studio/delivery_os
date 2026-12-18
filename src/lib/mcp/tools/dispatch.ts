@@ -118,6 +118,12 @@ import {
   mcpUpdateServiceProduct,
 } from "@/lib/mcp/tools/catalog-admin-tools";
 import {
+  mcpApplyTaskTemplate,
+  mcpCreateTaskTemplate,
+  mcpGetTaskTemplate,
+  mcpListTaskTemplates,
+} from "@/lib/mcp/tools/task-template-tools";
+import {
   mcpAddMeetingAgendaItem,
   mcpAddMeetingNextStep,
   mcpCreateAllocation,
@@ -705,6 +711,22 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "list_quick_win_catalog": {
       const r = await mcpListQuickWinCatalog(ctx);
+      return flattenResult(r);
+    }
+    case "list_task_templates": {
+      const r = await mcpListTaskTemplates(ctx.supabase, args);
+      return flattenResult(r);
+    }
+    case "get_task_template": {
+      const r = await mcpGetTaskTemplate(ctx.supabase, args);
+      return flattenResult(r);
+    }
+    case "create_task_template": {
+      const r = await mcpCreateTaskTemplate(ctx, args);
+      return flattenResult(r);
+    }
+    case "apply_task_template": {
+      const r = await mcpApplyTaskTemplate(ctx, args);
       return flattenResult(r);
     }
     case "list_attachments": {

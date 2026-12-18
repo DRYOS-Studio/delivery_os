@@ -98,6 +98,22 @@ export async function requireUserAction(): Promise<ActionResult<User>> {
   return ok(user);
 }
 
+export async function requireInternalUserAction(): Promise<
+  ActionResult<ProfileLite>
+> {
+  let profile: ProfileLite | null;
+  try {
+    profile = await getProfile();
+  } catch {
+    return err("Falha ao verificar permissões.", "db_error");
+  }
+  if (!profile) return err("Sessão expirada.", "unauthenticated");
+  if (profile.role === "partner") {
+    return err("Acesso restrito.", "forbidden");
+  }
+  return ok(profile);
+}
+
 export async function requireAdminAction(): Promise<ActionResult<ProfileLite>> {
   // Delega ao getProfile (cacheado) em vez de duplicar o parse de profiles —
   // duas cópias da regra de papel divergem com o tempo. ActionResult não pode
