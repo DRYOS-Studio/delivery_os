@@ -12,8 +12,6 @@ import {
 import { formatCatalogGroupActivityValue } from "@/lib/catalog/operation-catalog-group";
 import type { Database } from "@/lib/db/types";
 
-type TaskStatus = Database["public"]["Enums"]["task_status"];
-
 export type ActivityFormatContext = {
   persons: Record<string, string>;
   frentes: Record<string, string>;
@@ -32,9 +30,10 @@ function mapGet(store: Record<string, string>, id: string): string | undefined {
 
 const REMOVED = "(item removido)";
 
-const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+const TASK_STATUS_LABEL: Record<string, string> = {
   todo: "A fazer",
   doing: "Em andamento",
+  waiting_client: "Aguardando cliente",
   done: "Concluída",
   blocked: "Bloqueada",
   review: "Em revisão",
@@ -161,7 +160,7 @@ function resolveEntityName(
   }
 
   if (fieldKey === "status" && typeof v === "string") {
-    const taskLabel = TASK_STATUS_LABEL[v as TaskStatus];
+    const taskLabel = TASK_STATUS_LABEL[v] ?? v;
     if (taskLabel) return taskLabel;
     if (
       v === "em_construcao" ||

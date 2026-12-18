@@ -4,6 +4,12 @@ import { kanbanDoneSinceIso } from "@/lib/tasks/tasks-view";
 
 const mocks = vi.hoisted(() => ({ createServer: vi.fn() }));
 vi.mock("@/lib/db/client", () => ({ createServer: mocks.createServer }));
+import {
+  defaultTaskStatusCatalog,
+  openStatusKeys,
+} from "@/lib/tasks/task-status-catalog";
+
+const openKeys = openStatusKeys(defaultTaskStatusCatalog());
 import { listKanbanTasks, TASKS_PAGE_LIMIT } from "./tasks";
 
 type Result = { data: unknown[] | null; error: { message: string } | null };
@@ -15,7 +21,28 @@ function supabaseMock(open: Result, done: Result, assigned: Result = { data: [],
     from(table: string) {
       const request: Request = { table, calls: [] };
       requests.push(request);
-      const result = table === "task_assignees" ? assigned : taskQuery++ === 0 ? open : done;
+      if (table === "task_status_catalog") {
+        const catalog = defaultTaskStatusCatalog().map((c) => ({
+          key: c.key,
+          label: c.label,
+          pill_variant: c.pillVariant,
+          sort_order: c.sortOrder,
+          semantic_category: c.semanticCategory,
+          is_system: c.isSystem,
+          is_active: c.isActive,
+          archived_at: c.archivedAt,
+        }));
+        return {
+          select: () => ({
+            order: () => ({
+              then: (resolve: (value: Result) => unknown) =>
+                Promise.resolve(result(catalog)).then(resolve),
+            }),
+          }),
+        };
+      }
+      const queryResult =
+        table === "task_assignees" ? assigned : taskQuery++ === 0 ? open : done;
       const chain = {
         select: (value: string) => record("select", value),
         eq: (column: string, value: unknown) => record("eq", column, value),
@@ -25,7 +52,8 @@ function supabaseMock(open: Result, done: Result, assigned: Result = { data: [],
         gte: (column: string, value: unknown) => record("gte", column, value),
         order: (column: string, value: unknown) => record("order", column, value),
         limit: (value: number) => record("limit", value),
-        then: (resolve: (value: Result) => unknown) => Promise.resolve(result).then(resolve),
+        then: (resolve: (value: Result) => unknown) =>
+          Promise.resolve(queryResult).then(resolve),
       };
       function record(method: string, ...args: unknown[]) {
         request.calls.push([method, ...args]);
@@ -107,7 +135,7 @@ describe("listKanbanTasks — consulta real com Supabase simulado (não banco re
     const requests = supabaseMock(result([]), result([]));
     await listKanbanTasks(undefined, undefined, since);
     expect(since).toBe("2026-11-03T00:00:00-03:00");
-    expect(requests[0]?.calls).toContainEqual(["in", "status", ["todo", "doing", "blocked", "review"]]);
+    expect(requests[0]?.calls).toContainEqual(["in", "status", openKeys]);
     expect(requests[0]?.calls).toContainEqual(["order", "due_date", { ascending: true, nullsFirst: false }]);
     expect(requests[0]?.calls).toContainEqual(["order", "created_at", { ascending: false }]);
     expect(requests[1]?.calls).toContainEqual(["eq", "status", "done"]);

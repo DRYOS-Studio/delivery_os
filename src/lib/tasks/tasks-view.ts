@@ -4,6 +4,10 @@
  * `view` — lido no servidor, então o primeiro render já sai no modo certo.
  */
 import type { TaskStatus } from "@/lib/db/queries/tasks";
+import {
+  kanbanColumnStatuses,
+  type TaskStatusCatalogEntry,
+} from "@/lib/tasks/task-status-catalog";
 import { compareByDueUrgency } from "@/lib/tasks/due-badge";
 
 export const TASKS_VIEWS = ["lista", "kanban", "calendario"] as const;
@@ -110,27 +114,28 @@ export function kanbanMoveErrorMessage(
   return `Não foi possível mover “${title}” para ${targetLabel}: ${reason}. A tarefa voltou para a coluna original.`;
 }
 
-export const KANBAN_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string }> = [
-  { status: "todo", label: "A fazer" },
-  { status: "doing", label: "Fazendo" },
-  { status: "blocked", label: "Bloqueada" },
-  { status: "review", label: "Em revisão" },
-  { status: "done", label: "Concluída" },
-];
+export function buildKanbanColumns(
+  catalog: readonly TaskStatusCatalogEntry[],
+): ReadonlyArray<{ status: TaskStatus; label: string }> {
+  return kanbanColumnStatuses(catalog).map((row) => ({
+    status: row.key,
+    label: row.label,
+  }));
+}
 
 export function groupTasksForKanban<
   T extends { status: TaskStatus; dueDate: string | null; createdAt: string },
->(tasks: T[]): Record<TaskStatus, T[]> {
-  const groups: Record<TaskStatus, T[]> = {
-    todo: [],
-    doing: [],
-    blocked: [],
-    review: [],
-    done: [],
-  };
-  for (const t of tasks) groups[t.status].push(t);
-  for (const key of Object.keys(groups) as TaskStatus[]) {
-    groups[key].sort(compareByDueUrgency);
+>(tasks: T[], catalog: readonly TaskStatusCatalogEntry[]): Record<string, T[]> {
+  const columns = kanbanColumnStatuses(catalog);
+  const groups: Record<string, T[]> = Object.fromEntries(
+    columns.map((c) => [c.key, [] as T[]]),
+  );
+  for (const t of tasks) {
+    const bucket = groups[t.status] ?? (groups[t.status] = []);
+    bucket.push(t);
+  }
+  for (const key of Object.keys(groups)) {
+    groups[key]?.sort(compareByDueUrgency);
   }
   return groups;
 }

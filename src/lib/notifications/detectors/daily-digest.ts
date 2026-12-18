@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { OPEN_STATUSES } from "@/lib/db/queries/tasks";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
+import { openStatusKeys } from "@/lib/tasks/task-status-catalog";
 import { detectSlaBreach } from "@/lib/notifications/detectors/sla-breach";
 import {
   type DailyDigestData,
@@ -102,6 +103,9 @@ export async function collectDailyDigest(
     Date.now() - STALE_DAYS_THRESHOLD * 86_400_000,
   ).toISOString();
 
+  const taskStatusCatalog = await getTaskStatusCatalog();
+  const openKeys = openStatusKeys(taskStatusCatalog);
+
   const [tasksRes, frentesRes, incidentsRes] = await Promise.all([
     supabase
       .from("tasks")
@@ -114,7 +118,7 @@ export async function collectDailyDigest(
         )
       `,
       )
-      .in("status", OPEN_STATUSES)
+      .in("status", openKeys)
       .is("area_id", null)
       .not("due_date", "is", null)
       .lte("due_date", dueLimit),

@@ -4,6 +4,7 @@ import { mcpCreateDeliveryTask, mcpCreateAreaTask, mcpUpdateTask } from "@/lib/m
 import { dispatchMcpTool } from "@/lib/mcp/tools/dispatch";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
+import { supabaseTaskStatusCatalogChain } from "@/test/supabase-task-status-catalog";
 
 const f = vi.hoisted(() => {
   const task = "dd000000-0000-4000-8000-000000000001";
@@ -18,7 +19,18 @@ const f = vi.hoisted(() => {
     then: (resolve: (v: typeof result) => unknown) => Promise.resolve(result).then(resolve),
   });
   const db = { rpc, from: (table: string) => {
+    if (table === "task_status_catalog") return supabaseTaskStatusCatalogChain();
     if (table === "task_assignees") directAssignees();
+    if (table === "frentes") {
+      return {
+        select: () => ({
+          eq: () => ({
+            single: async () => ({ data: { operation_id: operation }, error: null }),
+            maybeSingle: async () => ({ data: { operation_id: operation }, error: null }),
+          }),
+        }),
+      };
+    }
     return { ...chain(), delete: () => chain() };
   }};
   return { task, operation, rpc, directAssignees, db };
@@ -37,6 +49,7 @@ const db = f.db as unknown as SupabaseClient<Database>;
 function form(): FormData {
   const data = new FormData();
   data.set("title", "Responsável externo");
+  data.set("status", "todo");
   data.set("area_id", area);
   data.set("assignee_person_ids", person);
   return data;
