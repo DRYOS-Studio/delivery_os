@@ -214,6 +214,7 @@ import {
   mcpCreateDeliveryTask,
   mcpGetTask,
   mcpListTasks,
+  mcpListTaskStatuses,
   mcpUpdateTask,
   mcpRegisterDesignDeliveryVersion,
 } from "@/lib/mcp/tools/task-tools";
@@ -604,6 +605,10 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     case "archive_frente": {
       const r = await mcpArchiveFrente(ctx, args);
       return flattenResult(r);
+    }
+    case "list_task_statuses": {
+      const r = await mcpListTaskStatuses(ctx.supabase);
+      return r.ok ? r : { ok: false, error: r.message };
     }
     case "list_tasks": {
       const r = await mcpListTasks(ctx.supabase, args);

@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { listOperationsWithFrentes } from "@/lib/db/queries/operations";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import {
   getTaskTemplate,
   listTaskTemplateItems,
@@ -18,11 +19,15 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [template, items, operations] = await Promise.all([
+  const [template, items, operations, statusCatalog] = await Promise.all([
     getTaskTemplate(id),
     listTaskTemplateItems(id),
     listOperationsWithFrentes(),
+    getTaskStatusCatalog(),
   ]);
+  const statusOptions = statusCatalog
+    .filter((s) => s.isActive && !s.archivedAt)
+    .map((s) => ({ key: s.key, label: s.label }));
   if (!template) notFound();
 
   const templatePicks = [{ id: template.id, name: template.name }];
@@ -72,7 +77,11 @@ export default async function Page({
         </p>
       )}
 
-      <TaskTemplateItemsEditor templateId={id} initialItems={items} />
+      <TaskTemplateItemsEditor
+        templateId={id}
+        initialItems={items}
+        statusOptions={statusOptions}
+      />
     </>
   );
 }

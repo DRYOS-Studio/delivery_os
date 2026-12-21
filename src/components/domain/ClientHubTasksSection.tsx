@@ -1,34 +1,14 @@
 import Link from "next/link";
 import type { ClientHubTask } from "@/lib/db/queries/client-hub";
-import { Pill, type PillVariant } from "@/components/ui/Pill";
+import { Pill } from "@/components/ui/Pill";
 import { formatDateBR } from "@/lib/utils/date";
+import {
+  defaultTaskStatusCatalog,
+  statusLabel,
+  statusPillVariant,
+} from "@/lib/tasks/task-status-catalog";
 
-function statusVariant(status: ClientHubTask["status"]): PillVariant {
-  switch (status) {
-    case "todo":
-      return "neutral";
-    case "doing":
-      return "sage";
-    case "blocked":
-      return "warning";
-    case "review":
-      return "oak";
-    case "done":
-      return "ok";
-    default: {
-      const _exhaustive: never = status;
-      return _exhaustive;
-    }
-  }
-}
-
-const STATUS_LABEL: Record<ClientHubTask["status"], string> = {
-  todo: "A fazer",
-  doing: "Em andamento",
-  blocked: "Bloqueada",
-  review: "Em revisão",
-  done: "Concluída",
-};
+const catalog = defaultTaskStatusCatalog();
 
 type Props = {
   tasks: ClientHubTask[];
@@ -38,76 +18,59 @@ export function ClientHubTasksSection({ tasks }: Props): React.JSX.Element {
   return (
     <section className="mb-9">
       <div className="flex items-center gap-2 mb-4">
-        <h2 className="font-display text-lg text-ink font-semibold">
+        <h2 className="font-display text-lg font-semibold text-ink">
           Tarefas abertas
         </h2>
-        <Pill variant="neutral">{tasks.length}</Pill>
+        <span className="font-mono text-xs text-mute bg-surface border border-line rounded-pill px-2 py-0.5">
+          {tasks.length}
+        </span>
       </div>
+
       {tasks.length === 0 ? (
-        <p className="text-sm text-mute">
-          Nenhuma tarefa aberta vinculada às Operações deste cliente.
-        </p>
-      ) : (
-        <div className="bg-card border border-line rounded shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-mute font-mono text-[10px] uppercase tracking-wide">
-                <th className="px-3 py-2">Tarefa</th>
-                <th className="px-3 py-2">Operação</th>
-                <th className="px-3 py-2">Contexto</th>
-                <th className="px-3 py-2">Responsáveis</th>
-                <th className="px-3 py-2">Prazo</th>
-                <th className="px-3 py-2">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {tasks.map((t) => {
-                const href =
-                  t.kind === "entrega" && t.frenteId
-                    ? `/operations/${t.operationId}/frentes/${t.frenteId}/tasks/${t.id}/edit`
-                    : `/operations/${t.operationId}/areas/${t.id}/edit`;
-                const context =
-                  t.kind === "area"
-                    ? t.areaName ?? "Área"
-                    : t.frenteName ?? "Frente";
-                return (
-                  <tr key={t.id} className="hover:bg-surface/40">
-                    <td className="px-3 py-2">
-                      <Link
-                        href={href}
-                        className="text-oak hover:underline font-medium text-ink"
-                      >
-                        {t.title}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2 text-ink-soft">
-                      <Link
-                        href={`/operations/${t.operationId}`}
-                        className="hover:underline"
-                      >
-                        {t.operationName}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2 text-mute">{context}</td>
-                    <td className="px-3 py-2 text-ink-soft">
-                      {t.assigneeNames.length > 0
-                        ? t.assigneeNames.join(", ")
-                        : "—"}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-xs text-mute">
-                      {formatDateBR(t.dueDate)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <Pill variant={statusVariant(t.status)}>
-                        {STATUS_LABEL[t.status]}
-                      </Pill>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="bg-card border border-line rounded p-7 text-center">
+          <p className="font-body text-sm text-mute">
+            Nenhuma tarefa aberta neste cliente.
+          </p>
         </div>
+      ) : (
+        <ul className="bg-card border border-line rounded shadow-sm divide-y divide-line">
+          {tasks.map((task) => {
+            const href = task.areaId
+              ? `/operations/${task.operationId}/areas/${task.id}/edit`
+              : task.frenteId
+                ? `/operations/${task.operationId}/frentes/${task.frenteId}/tasks/${task.id}/edit`
+                : `/operations/${task.operationId}`;
+            return (
+              <li key={task.id} className="p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <Link href={href} className="font-body text-sm font-medium text-ink hover:underline break-words">
+                    {task.title}
+                  </Link>
+                  <p className="font-mono text-[10px] text-mute break-words">
+                    {task.operationName}
+                    {task.frenteName ? ` · ${task.frenteName}` : ""}
+                    {task.areaName ? ` · Área ${task.areaName}` : ""}
+                  </p>
+                  {task.assigneeNames.length > 0 ? (
+                    <p className="font-mono text-[10px] text-mute-soft">
+                      {task.assigneeNames.join(", ")}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Pill variant={statusPillVariant(task.status, catalog)} showDot>
+                    {statusLabel(task.status, catalog)}
+                  </Pill>
+                  {task.dueDate ? (
+                    <span className="font-mono text-[10px] text-mute">
+                      Prazo {formatDateBR(task.dueDate)}
+                    </span>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );

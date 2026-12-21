@@ -3,6 +3,7 @@ import type { Database } from "@/lib/db/types";
 import { addDaysIso, applyTemplatePlaceholders } from "@/lib/task-templates/placeholders";
 import type { ApplyTaskTemplateInput } from "@/lib/validators/task-template";
 import { dbErr, err, ok, type ActionResult } from "@/lib/actions/_types";
+import { assertActiveTaskStatusKey } from "@/lib/tasks/assert-active-task-status";
 
 type ItemRow = {
   id: string;
@@ -11,7 +12,7 @@ type ItemRow = {
   description: string | null;
   task_kind: string;
   due_offset_days: number | null;
-  default_status: Database["public"]["Enums"]["task_status"] | null;
+  default_status: string | null;
   sort_order: number;
 };
 
@@ -21,7 +22,7 @@ export type ApplyPreviewRow = {
   title: string;
   description: string | null;
   dueDate: string | null;
-  status: Database["public"]["Enums"]["task_status"];
+  status: string;
   taskKind: string;
   isSubtask: boolean;
 };
@@ -137,6 +138,11 @@ export async function applyTaskTemplateToFrente(
     const description = over.description ?? base.description;
     const due_date = over.due_date ?? base.dueDate;
     const status = over.status ?? base.status;
+
+    const statusErr = await assertActiveTaskStatusKey(supabase, status);
+    if (statusErr) {
+      return err(statusErr, "validation_failed");
+    }
 
     const { data: row, error } = await supabase
       .from("tasks")

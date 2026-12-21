@@ -9,9 +9,41 @@ import {
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
-import { taskSchema, taskStatusEnum } from "@/lib/validators/task";
+import { mcpTaskStatusKeySchema, taskSchema } from "@/lib/validators/task";
+import { defaultTaskStatusCatalog } from "@/lib/tasks/task-status-catalog";
 import { z } from "zod";
 import { DESIGN_KEYS, mcpTaskCreateFields, mcpRegisterDesignDeliverySchema } from "@/lib/mcp/tool-args/task-design";
+
+async function assertActiveTaskStatus(
+  supabase: SupabaseClient<Database>,
+  key: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("task_status_catalog")
+    .select("key, is_active")
+    .eq("key", key)
+    .maybeSingle();
+  if (error) return error.message;
+  if (!data) return "Status de tarefa desconhecido.";
+  if (!data.is_active) return "Este status está desativado.";
+  return null;
+}
+
+export async function mcpListTaskStatuses(
+  supabase: SupabaseClient<Database>,
+): Promise<
+  | { ok: true; statuses: Array<Record<string, unknown>> }
+  | { ok: false; message: string }
+> {
+  const { data, error } = await supabase
+    .from("task_status_catalog")
+    .select(
+      "key, label, pill_variant, sort_order, semantic_category, is_system, is_active",
+    )
+    .order("sort_order", { ascending: true });
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, statuses: data ?? [] };
+}
 
 export async function mcpRegisterDesignDeliveryVersion(supabase: SupabaseClient<Database>, rawArgs: Record<string, unknown>): Promise<{ ok: true; version_id: string } | { ok: false; message: string }> {
   const parsed = mcpRegisterDesignDeliverySchema.safeParse(rawArgs);
@@ -40,7 +72,12 @@ const TASK_SELECT = `
 
 const designTaskSnapshot = z.object({
   id: z.string().uuid(), frente_id: z.string().uuid().nullable(), operation_id: z.string().uuid(), area_id: z.string().uuid().nullable(),
-  title: z.string(), description: z.string().nullable(), status: taskStatusEnum, parent_task_id: z.string().uuid().nullable(),
+  title: z.string(),
+  description: z.string().nullable(),
+  status: mcpTaskStatusKeySchema.refine((key) =>
+    defaultTaskStatusCatalog().some((row) => row.key === key),
+  ),
+  parent_task_id: z.string().uuid().nullable(),
   start_date: z.string().nullable(), due_date: z.string().nullable(), tags: z.array(z.string()).nullable(),
   quick_win_id: z.string().uuid().nullable(), sla_incident_id: z.string().uuid().nullable(),
   created_at: z.string(), updated_at: z.string(), completed_at: z.string().nullable(), task_kind: z.literal("design"),
@@ -84,7 +121,7 @@ const listArgs = z.object({
   operation_id: z.string().uuid().optional(),
   client_id: z.string().uuid().optional(),
   frente_id: z.string().uuid().optional(),
-  status: z.array(taskStatusEnum).max(5).optional(),
+  status: z.array(mcpTaskStatusKeySchema).max(20).optional(),
   assignee_person_id: z.string().uuid().optional(),
   /** Quando true, só tarefas de área (area_id NOT NULL). Quando false, só entrega. Omitir = ambas (RLS). */
   area_tasks_only: z.boolean().optional(),
@@ -208,7 +245,28 @@ const createDeliveryArgs = z
     frente_id: z.string().uuid(),
     idempotency_key: z.string().min(8).max(200).optional(),
   })
-  .and(mcpTaskCreateFields).refine(d => taskSchema.safeParse(d).success, { message: "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design; confira as datas." });
+  .and(mcpTaskCreateFields)
+  .refine(
+    (d) => !d.start_date || !d.due_date || d.start_date <= d.due_date,
+    { message: "A data de início não pode ser depois do prazo.", path: ["start_date"] },
+  )
+  .refine(
+    (d) =>
+      d.task_kind !== "design" ||
+      Boolean(
+        d.design_briefing?.trim() &&
+          d.design_copy?.trim() &&
+          d.design_format?.trim() &&
+          d.design_dimensions?.trim() &&
+          d.design_quantity &&
+          d.design_reviewer_id,
+      ),
+    {
+      message:
+        "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design.",
+      path: ["task_kind"],
+    },
+  );
 
 export async function mcpCreateDeliveryTask(
   supabase: SupabaseClient<Database>,
@@ -222,6 +280,9 @@ export async function mcpCreateDeliveryTask(
   }
   const { idempotency_key: _ik, ...data } = parsed.data;
   void _ik;
+
+  const statusErr = await assertActiveTaskStatus(supabase, data.status);
+  if (statusErr) return { ok: false, message: statusErr };
 
   const { data: frenteRow, error: frenteErr } = await supabase
     .from("frentes")
@@ -274,7 +335,27 @@ const createAreaArgs = z
     idempotency_key: z.string().min(8).max(200).optional(),
   })
   .and(mcpTaskCreateFields)
-  .refine(d => taskSchema.safeParse(d).success, { message: "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design; confira as datas." })
+  .refine(
+    (d) => !d.start_date || !d.due_date || d.start_date <= d.due_date,
+    { message: "A data de início não pode ser depois do prazo.", path: ["start_date"] },
+  )
+  .refine(
+    (d) =>
+      d.task_kind !== "design" ||
+      Boolean(
+        d.design_briefing?.trim() &&
+          d.design_copy?.trim() &&
+          d.design_format?.trim() &&
+          d.design_dimensions?.trim() &&
+          d.design_quantity &&
+          d.design_reviewer_id,
+      ),
+    {
+      message:
+        "Preencha briefing, texto aprovado, formato, dimensões, quantidade e revisor do Design.",
+      path: ["task_kind"],
+    },
+  )
   .refine((d) => Boolean(d.area_id), { message: "area_id obrigatório.", path: ["area_id"] });
 
 export async function mcpCreateAreaTask(
@@ -289,6 +370,8 @@ export async function mcpCreateAreaTask(
   }
   const { idempotency_key: _ik, operation_id, ...data } = parsed.data;
   void _ik;
+  const statusErr = await assertActiveTaskStatus(supabase, data.status);
+  if (statusErr) return { ok: false, message: statusErr };
   if (data.area_id) {
     // XOR: entrega vs área — já validado
   }
@@ -379,7 +462,11 @@ export async function mcpUpdateTask(
     }
   }
   if (rest.title !== undefined) patch.title = rest.title;
-  if (rest.status !== undefined) patch.status = rest.status;
+  if (rest.status !== undefined) {
+    const statusErr = await assertActiveTaskStatus(supabase, rest.status);
+    if (statusErr) return { ok: false, message: statusErr };
+    patch.status = rest.status;
+  }
   if (rest.area_id !== undefined) patch.area_id = rest.area_id;
   applyClearable(patch, "description", rest.description);
   applyClearable(patch, "parent_task_id", rest.parent_task_id);
@@ -515,7 +602,7 @@ export async function mcpDeleteTask(
 
 const statusArgs = z.object({
   task_id: z.string().uuid(),
-  status: taskStatusEnum,
+  status: mcpTaskStatusKeySchema,
   idempotency_key: z.string().min(8).max(200).optional(),
 });
 
@@ -530,6 +617,8 @@ export async function mcpChangeTaskStatus(
   const { data: task, error: readError } = await supabase.from("tasks").select("task_kind").eq("id", parsed.data.task_id).maybeSingle();
   if (readError) return { ok: false, message: readError.message };
   if (!task) return { ok: false, message: "Tarefa não encontrada ou sem acesso.", notFound: true };
+  const statusErr = await assertActiveTaskStatus(supabase, parsed.data.status);
+  if (statusErr) return { ok: false, message: statusErr };
   if (task.task_kind === "design") {
     if (parsed.data.status === "done") return { ok: false, message: "Design só conclui pela aprovação do revisor designado ou admin na bancada." };
     if (parsed.data.status === "review") {

@@ -8,19 +8,14 @@ import { listActivityForTask } from "@/lib/db/queries/activity";
 import { listTaskComments } from "@/lib/db/queries/comments";
 import { getDesignWorkbench, listTaskCommentFiles, type DesignWorkbenchData, type WorkbenchFile } from "@/lib/db/queries/design-workbench";
 import type { CommentRow } from "@/lib/db/queries/comments";
-import type { TaskRow, TaskStatus } from "@/lib/db/queries/tasks";
+import type { TaskRow } from "@/lib/db/queries/tasks";
 import { createServer } from "@/lib/db/client";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
+import { statusLabel, statusPillVariant } from "@/lib/tasks/task-status-catalog";
 import { taskEditHref } from "@/lib/tasks/tasks-view";
 import { formatDateBR, formatDateTimeBR } from "@/lib/utils/date";
 import { assigneeDisplayName } from "@/lib/utils/task-assignees";
 
-const STATUS: Record<TaskStatus, { label: string; variant: PillVariant }> = {
-  todo: { label: "A fazer", variant: "neutral" },
-  doing: { label: "Em andamento", variant: "sage" },
-  blocked: { label: "Bloqueada", variant: "warning" },
-  review: { label: "Em revisão", variant: "oak" },
-  done: { label: "Concluída", variant: "ok" },
-};
 const EVENT_LABEL = { submitted: "Enviada para revisão", approved: "Aprovada", changes_requested: "Ajustes solicitados", version_added: "Nova versão" } as const;
 
 type Props = {
@@ -48,17 +43,23 @@ export async function DesignWorkbench({ task, currentUserId, isAdmin, closeHref 
     return <p className="text-sm text-mute">Esta tarefa não é de design.</p>;
   }
   const supabase = await createServer();
-  const [ctx, data, comments, commentFiles, events, canWriteRes] = await Promise.all([
+  const [ctx, data, comments, commentFiles, events, canWriteRes, statusCatalog] = await Promise.all([
     headerContext(task.operationId),
     getDesignWorkbench(task.id, task.design.reviewerId),
     listTaskComments(task.id),
     listTaskCommentFiles(task.id),
     listActivityForTask(task.id),
     supabase.rpc("can_write_task", { t_id: task.id }),
+    getTaskStatusCatalog(),
   ]);
+  const statusPill = {
+    label: statusLabel(task.status, statusCatalog),
+    variant: statusPillVariant(task.status, statusCatalog),
+  };
   return (
     <DesignWorkbenchView
       task={task}
+      statusPill={statusPill}
       currentUserId={currentUserId}
       isAdmin={isAdmin}
       {...(closeHref ? { closeHref } : {})}
@@ -74,6 +75,7 @@ export async function DesignWorkbench({ task, currentUserId, isAdmin, closeHref 
 }
 
 type ViewProps = Props & {
+  statusPill: { label: string; variant: PillVariant };
   clientName: string;
   operationName: string;
   data: DesignWorkbenchData;
@@ -84,14 +86,12 @@ type ViewProps = Props & {
 };
 
 /** Apresentação pura da bancada (dados já autorizados no servidor). */
-export function DesignWorkbenchView({ task, currentUserId, isAdmin, closeHref, clientName, operationName, data, comments, commentFiles, activity, canWrite }: ViewProps): React.JSX.Element {
+export function DesignWorkbenchView({ task, statusPill, currentUserId, isAdmin, closeHref, clientName, operationName, data, comments, commentFiles, activity, canWrite }: ViewProps): React.JSX.Element {
   const design = task.design;
   if (!design) return <p className="text-sm text-mute">Esta tarefa não é de design.</p>;
   const ctx = { clientName, operationName };
   const current = data.versions.find((v) => v.isCurrent) ?? null;
   const canDecide = design.reviewerId === currentUserId || isAdmin;
-  const status = STATUS[task.status];
-
   return (
     <article className="min-w-0" aria-label={`Bancada de design: ${task.title}`}>
       <header className="mb-6 space-y-3 border-b border-line pb-5">
@@ -107,7 +107,7 @@ export function DesignWorkbenchView({ task, currentUserId, isAdmin, closeHref, c
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Pill variant="sage">Design</Pill>
-          <Pill variant={status.variant}>{status.label}</Pill>
+          <Pill variant={statusPill.variant}>{statusPill.label}</Pill>
           <span className={`inline-flex px-2.5 py-1 rounded-pill font-mono text-xs font-semibold ${task.dueDate ? "bg-warning-bg text-warning" : "bg-surface text-mute"}`}>
             {task.dueDate ? `Prazo ${formatDateBR(task.dueDate)}` : "Sem prazo"}
           </span>

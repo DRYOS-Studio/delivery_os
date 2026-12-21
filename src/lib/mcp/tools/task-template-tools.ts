@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { applyTaskTemplateToFrente } from "@/lib/task-templates/apply-template";
+import { assertActiveTaskStatusKey } from "@/lib/tasks/assert-active-task-status";
 import {
   applyTaskTemplateSchema,
   taskTemplateSchema,
@@ -110,6 +111,11 @@ export async function mcpApplyTaskTemplate(
     )
     .eq("template_id", parsed.data.template_id);
   if (error) return { ok: false, message: error.message };
+
+  for (const row of parsed.data.items) {
+    const statusErr = await assertActiveTaskStatusKey(ctx.supabase, row.status);
+    if (statusErr) return { ok: false, message: statusErr };
+  }
 
   const result = await applyTaskTemplateToFrente(ctx.supabase, parsed.data, items ?? []);
   if (!result.ok) return { ok: false, message: result.error };

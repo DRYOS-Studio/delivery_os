@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { taskStatusEnum } from "@/lib/validators/task";
+import { mcpTaskStatusKeySchema } from "@/lib/validators/task";
 
 const optionalText = z.preprocess(
   (v) => (v === "" || v === null || v === undefined ? undefined : v),
@@ -19,6 +19,11 @@ const optionalTags = z.preprocess(
     return v;
   },
   z.array(z.string().trim().min(1).max(40)).optional(),
+);
+
+const nullableTaskStatusKey = z.preprocess(
+  (v) => (v === "" || v === null || v === undefined ? null : v),
+  mcpTaskStatusKeySchema.nullable(),
 );
 
 export const taskTemplateSchema = z.object({
@@ -52,10 +57,7 @@ export const taskTemplateItemSchema = z.object({
     z.coerce.number().int().min(0).max(3660).nullable(),
   ),
   sort_order: z.coerce.number().int().min(0).max(10000),
-  default_status: z.preprocess(
-    (v) => (v === "" || v === null || v === undefined ? null : v),
-    taskStatusEnum.nullable(),
-  ),
+  default_status: nullableTaskStatusKey,
 });
 
 export const taskTemplateItemsPayloadSchema = z.object({
@@ -95,7 +97,7 @@ export const applyTaskTemplateSchema = z.object({
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .nullable()
           .optional(),
-        status: taskStatusEnum.optional(),
+        status: mcpTaskStatusKeySchema,
       }),
     )
     .min(1)

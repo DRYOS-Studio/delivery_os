@@ -8,7 +8,9 @@ import { DeleteTaskButton } from "@/components/domain/DeleteTaskButton";
 import { TaskKindFields, appendTaskKindFields } from "@/components/domain/TaskKindFields";
 import { Button } from "@/components/ui/Button";
 import { MultiSelect } from "@/components/ui/MultiSelect";
+import { TaskStatusSelect } from "@/components/domain/TaskStatusSelect";
 import { createAreaTaskAction, updateTaskAction } from "@/lib/actions/tasks";
+import type { TaskStatus } from "@/lib/tasks/task-status-catalog";
 import type { AreaOption } from "@/lib/utils/areas";
 import type { TaskRow } from "@/lib/db/queries/tasks";
 
@@ -23,18 +25,10 @@ type Props = (
   isAdmin: boolean;
 };
 
-const STATUS_OPTIONS = [
-  { value: "todo", label: "A fazer" },
-  { value: "doing", label: "Em andamento" },
-  { value: "blocked", label: "Bloqueada" },
-  { value: "review", label: "Em revisão" },
-  { value: "done", label: "Concluída" },
-] as const;
-
 type FormShape = {
   title: string;
   description: string;
-  status: "todo" | "doing" | "blocked" | "review" | "done";
+  status: TaskStatus;
   area_id: string;
   assignee_person_ids: string[];
   start_date: string;
@@ -212,18 +206,20 @@ export function AreaTaskForm(props: Props): React.JSX.Element {
           required
           error={errors.status?.message}
         >
-          <select
-            id="status"
-            {...register("status")}
-            disabled={isSubmitting}
-            className={inputCn}
-          >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <Controller
+            control={control}
+            name="status"
+            render={({ field }) => (
+              <TaskStatusSelect
+                id="status"
+                value={field.value}
+                onChange={field.onChange}
+                disabled={isSubmitting}
+                className={inputCn}
+                includeInactiveKey={isEdit ? props.initialData.status : undefined}
+              />
+            )}
+          />
         </Field>
       </div>
 

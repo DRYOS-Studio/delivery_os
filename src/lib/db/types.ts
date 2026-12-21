@@ -3469,10 +3469,46 @@ export type Database = {
         }
         Relationships: []
       }
+      task_status_catalog: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          is_active: boolean
+          is_system: boolean
+          key: string
+          label: string
+          pill_variant: string
+          semantic_category: Database["public"]["Enums"]["task_status_semantic"]
+          sort_order: number
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          is_active?: boolean
+          is_system?: boolean
+          key: string
+          label: string
+          pill_variant?: string
+          semantic_category: Database["public"]["Enums"]["task_status_semantic"]
+          sort_order: number
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          is_active?: boolean
+          is_system?: boolean
+          key?: string
+          label?: string
+          pill_variant?: string
+          semantic_category?: Database["public"]["Enums"]["task_status_semantic"]
+          sort_order?: number
+        }
+        Relationships: []
+      }
       task_template_items: {
         Row: {
           created_at: string
-          default_status: Database["public"]["Enums"]["task_status"] | null
+          default_status: string | null
           description: string | null
           due_offset_days: number | null
           id: string
@@ -3485,7 +3521,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
-          default_status?: Database["public"]["Enums"]["task_status"] | null
+          default_status?: string | null
           description?: string | null
           due_offset_days?: number | null
           id?: string
@@ -3498,7 +3534,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          default_status?: Database["public"]["Enums"]["task_status"] | null
+          default_status?: string | null
           description?: string | null
           due_offset_days?: number | null
           id?: string
@@ -3510,6 +3546,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "fk_task_template_items_default_status"
+            columns: ["default_status"]
+            isOneToOne: false
+            referencedRelation: "task_status_catalog"
+            referencedColumns: ["key"]
+          },
           {
             foreignKeyName: "fk_task_template_items_parent"
             columns: ["parent_item_id"]
@@ -3595,7 +3638,7 @@ export type Database = {
           sla_incident_id: string | null
           source_meeting_id: string | null
           start_date: string | null
-          status: Database["public"]["Enums"]["task_status"]
+          status: string
           tags: string[] | null
           title: string
           updated_at: string
@@ -3624,7 +3667,7 @@ export type Database = {
           sla_incident_id?: string | null
           source_meeting_id?: string | null
           start_date?: string | null
-          status?: Database["public"]["Enums"]["task_status"]
+          status?: string
           tags?: string[] | null
           title: string
           updated_at?: string
@@ -3653,7 +3696,7 @@ export type Database = {
           sla_incident_id?: string | null
           source_meeting_id?: string | null
           start_date?: string | null
-          status?: Database["public"]["Enums"]["task_status"]
+          status?: string
           tags?: string[] | null
           title?: string
           updated_at?: string
@@ -4035,7 +4078,12 @@ export type Database = {
       sla_incident_status: "open" | "responded" | "resolved" | "cancelled"
       sla_problem_origin: "dryos" | "client" | "vendor" | "unclassified"
       sla_severity: "low" | "medium" | "high"
-      task_status: "todo" | "doing" | "blocked" | "review" | "done"
+      task_status_semantic:
+        | "open"
+        | "in_progress"
+        | "waiting"
+        | "review"
+        | "done"
       user_role: "admin" | "member" | "partner"
       client_contract_status: "rascunho" | "vigente" | "encerrada"
       client_registration_invitation_status:
@@ -4276,7 +4324,13 @@ export const Constants = {
       sla_incident_status: ["open", "responded", "resolved", "cancelled"],
       sla_problem_origin: ["dryos", "client", "vendor", "unclassified"],
       sla_severity: ["low", "medium", "high"],
-      task_status: ["todo", "doing", "blocked", "review", "done"],
+      task_status_semantic: [
+        "open",
+        "in_progress",
+        "waiting",
+        "review",
+        "done",
+      ],
       user_role: ["admin", "member", "partner"],
       client_contract_status: ["rascunho", "vigente", "encerrada"],
       client_registration_invitation_status: [

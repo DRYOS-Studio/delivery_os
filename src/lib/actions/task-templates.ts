@@ -5,6 +5,7 @@ import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireInternalUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
+import { assertActiveTaskStatusKey } from "@/lib/tasks/assert-active-task-status";
 import {
   applyTaskTemplateToFrente,
   buildApplyPreview,
@@ -237,6 +238,12 @@ export async function replaceTaskTemplateItemsAction(
   const clientKeyToId = new Map<string, string>();
 
   const supabase = await createServer();
+  for (const item of items) {
+    if (item.default_status) {
+      const statusErr = await assertActiveTaskStatusKey(supabase, item.default_status);
+      if (statusErr) return err(statusErr, "validation_failed");
+    }
+  }
   const { error: delErr } = await supabase
     .from("task_template_items")
     .delete()

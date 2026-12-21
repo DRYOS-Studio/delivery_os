@@ -13,19 +13,27 @@ import {
 import { canWriteOperation } from "@/lib/db/queries/operation-members";
 import { listOperationsWithFrentes } from "@/lib/db/queries/operations";
 import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import { listTaskTemplates } from "@/lib/db/queries/task-templates";
 import {
   isOpenStatus,
   listTasksByFrente,
   type TaskRow,
 } from "@/lib/db/queries/tasks";
+import { isDoneStatus } from "@/lib/tasks/task-status-catalog";
 
 type Filter = "open" | "done" | "all";
 
-function applyFilter(tasks: TaskRow[], filter: Filter): TaskRow[] {
+function applyFilter(
+  tasks: TaskRow[],
+  filter: Filter,
+  catalog: Awaited<ReturnType<typeof getTaskStatusCatalog>>,
+): TaskRow[] {
   if (filter === "all") return tasks;
-  if (filter === "done") return tasks.filter((t) => t.status === "done");
-  return tasks.filter((t) => isOpenStatus(t.status));
+  if (filter === "done") {
+    return tasks.filter((t) => isDoneStatus(t.status, catalog));
+  }
+  return tasks.filter((t) => isOpenStatus(t.status, catalog));
 }
 
 function normalizeFilter(raw: string | undefined): Filter {
@@ -45,15 +53,23 @@ export default async function Page({
   const { filter: filterRaw } = await searchParams;
   const filter = normalizeFilter(filterRaw);
 
-  const [profile, frente, tasks, allTemplates, operationsWithFrentes, assignees] =
-    await Promise.all([
-      getProfile(),
-      getFrenteDetail(fid),
-      listTasksByFrente(fid),
-      listTaskTemplates(),
-      listOperationsWithFrentes(),
-      listTaskAssigneeOptions(id),
-    ]);
+  const [
+    profile,
+    frente,
+    tasks,
+    taskStatusCatalog,
+    allTemplates,
+    operationsWithFrentes,
+    assignees,
+  ] = await Promise.all([
+    getProfile(),
+    getFrenteDetail(fid),
+    listTasksByFrente(fid),
+    getTaskStatusCatalog(),
+    listTaskTemplates(),
+    listOperationsWithFrentes(),
+    listTaskAssigneeOptions(id),
+  ]);
   if (!frente || frente.operationId !== id) notFound();
 
   const [repositoryLinks, frenteOnlyLinks] = await Promise.all([
@@ -72,11 +88,11 @@ export default async function Page({
     clientName: o.clientName,
     frentes: o.frentes,
   }));
-  const filtered = applyFilter(tasks, filter);
+  const filtered = applyFilter(tasks, filter, taskStatusCatalog);
   // Contagem de Frente exclui subtarefas pra não inflar o "abertas" do header.
   const topLevel = tasks.filter((t) => !t.parentTaskId);
-  const totalOpen = topLevel.filter((t) => isOpenStatus(t.status)).length;
-  const totalDone = topLevel.filter((t) => t.status === "done").length;
+  const totalOpen = topLevel.filter((t) => isOpenStatus(t.status, taskStatusCatalog)).length;
+  const totalDone = topLevel.filter((t) => isDoneStatus(t.status, taskStatusCatalog)).length;
   const totalAll = topLevel.length;
 
   // Totais de subtarefas por pai (lista completa, independe do filtro de status).
@@ -85,7 +101,7 @@ export default async function Page({
     if (!t.parentTaskId) continue;
     const acc = (subtaskTotals[t.parentTaskId] ??= { done: 0, total: 0 });
     acc.total += 1;
-    if (t.status === "done") acc.done += 1;
+    if (isDoneStatus(t.status, taskStatusCatalog)) acc.done += 1;
   }
 
   return (

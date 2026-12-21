@@ -1,7 +1,9 @@
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
 import { assigneeDisplayName } from "@/lib/utils/task-assignees";
-import { isOpenStatus, OPEN_STATUSES, type TaskStatus } from "@/lib/db/queries/tasks";
+import { isOpenStatus, type TaskStatus } from "@/lib/db/queries/tasks";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
+import { openStatusKeys } from "@/lib/tasks/task-status-catalog";
 
 const TASK_SELECT = `
   id,
@@ -91,10 +93,13 @@ export async function listOpenTasksForClient(
   const opIds = (opRows ?? []).map((r) => r.id);
   if (opIds.length === 0) return [];
 
+  const catalog = await getTaskStatusCatalog();
+  const openKeys = openStatusKeys(catalog);
+
   const { data, error } = await supabase
     .from("tasks")
     .select(TASK_SELECT)
-    .in("status", OPEN_STATUSES)
+    .in("status", openKeys)
     .in("operation_id", opIds)
     .order("due_date", { ascending: true, nullsFirst: false });
 
@@ -126,5 +131,5 @@ export async function listOpenTasksForClient(
         kind,
       };
     })
-    .filter((t): t is ClientHubTask => t !== null && isOpenStatus(t.status));
+    .filter((t): t is ClientHubTask => t !== null && isOpenStatus(t.status, catalog));
 }

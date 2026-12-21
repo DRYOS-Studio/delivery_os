@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { replaceTaskTemplateItemsAction } from "@/lib/actions/task-templates";
 import type { TaskTemplateItemRow } from "@/lib/db/queries/task-templates";
-import { taskStatusEnum } from "@/lib/validators/task";
 
 type EditorItem = {
   clientKey: string;
@@ -38,14 +37,19 @@ function fromRows(rows: TaskTemplateItemRow[]): EditorItem[] {
   }));
 }
 
-const STATUSES = taskStatusEnum.options;
+export type TaskTemplateStatusOption = {
+  key: string;
+  label: string;
+};
 
 export function TaskTemplateItemsEditor({
   templateId,
   initialItems,
+  statusOptions,
 }: {
   templateId: string;
   initialItems: TaskTemplateItemRow[];
+  statusOptions: TaskTemplateStatusOption[];
 }): React.JSX.Element {
   const router = useRouter();
   const [items, setItems] = useState<EditorItem[]>(() => fromRows(initialItems));
@@ -118,7 +122,7 @@ export function TaskTemplateItemsEditor({
           item.due_offset_days === "" ? null : Number(item.due_offset_days),
         sort_order: item.parentClientKey ? item.sort_order : index,
         default_status:
-          item.default_status === "" ? null : (item.default_status as (typeof STATUSES)[number]),
+          item.default_status === "" ? null : item.default_status,
       })),
     };
     const result = await replaceTaskTemplateItemsAction(templateId, payload);
@@ -171,6 +175,7 @@ export function TaskTemplateItemsEditor({
               >
                 <ItemFields
                   item={parent}
+                  statusOptions={statusOptions}
                   onChange={(patch) => updateItem(parent.clientKey, patch)}
                   onRemove={() => removeItem(parent.clientKey)}
                 />
@@ -182,6 +187,7 @@ export function TaskTemplateItemsEditor({
                     <p className="font-mono text-[10px] uppercase text-mute-soft">Subtarefa</p>
                     <ItemFields
                       item={sub}
+                      statusOptions={statusOptions}
                       onChange={(patch) => updateItem(sub.clientKey, patch)}
                       onRemove={() => removeItem(sub.clientKey)}
                       compact
@@ -215,11 +221,13 @@ export function TaskTemplateItemsEditor({
 
 function ItemFields({
   item,
+  statusOptions,
   onChange,
   onRemove,
   compact = false,
 }: {
   item: EditorItem;
+  statusOptions: TaskTemplateStatusOption[];
   onChange: (patch: Partial<EditorItem>) => void;
   onRemove: () => void;
   compact?: boolean;
@@ -268,9 +276,10 @@ function ItemFields({
               value={item.default_status}
               onChange={(e) => onChange({ default_status: e.target.value })}
             >
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
+              <option value="">— padrão (a fazer) —</option>
+              {statusOptions.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
                 </option>
               ))}
             </select>

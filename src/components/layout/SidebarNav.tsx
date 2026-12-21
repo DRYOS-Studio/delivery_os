@@ -128,6 +128,7 @@ export function SidebarNav({
         ],
       },
       { href: "/admin/areas", label: "Áreas", icon: Lock },
+      { href: "/admin/task-statuses", label: "Status tarefas", icon: ListChecks },
       { href: "/admin/client-fields", label: "Campos cliente", icon: ListChecks },
       { href: "/admin/parceiros", label: "Parceiros", icon: Handshake },
       { href: "/admin/financeiro", label: "Financeiro", icon: Landmark },

@@ -36,7 +36,7 @@ import {
   mcpMeetingUpdateBodySchema,
   mcpUpdateMeetingNextStepSchema,
 } from "@/lib/mcp/tool-args/meeting-update";
-import { taskStatusEnum } from "@/lib/validators/task";
+import { mcpTaskStatusKeySchema } from "@/lib/validators/task";
 import { mcpTaskCreateFields, mcpRegisterDesignDeliverySchema } from "@/lib/mcp/tool-args/task-design";
 import { CATALOG_OFFER_GROUPS } from "@/lib/catalog/catalog-offer";
 import { WRITABLE_STATUSES } from "@/lib/utils/operation-status";
@@ -141,11 +141,15 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   update_task: mcpUpdateTaskSchema,
   register_design_delivery_version: mcpRegisterDesignDeliverySchema,
   delete_task: mcpDeleteTaskSchema,
-  change_task_status: z.object({ task_id: uuid, status: taskStatusEnum }),
+  change_task_status: z.object({ task_id: uuid, status: mcpTaskStatusKeySchema }),
   add_task_comment: z.object({ task_id: uuid, body: z.string().min(1).max(8000) }),
   create_area_task: mcpTaskCreateFields
     .safeExtend({ operation_id: uuid })
-    .refine((d) => Boolean(d.area_id), { message: "area_id obrigatório" }),
+    .refine(
+      (d: z.infer<typeof mcpTaskCreateFields> & { operation_id: string }) =>
+        Boolean(d.area_id),
+      { message: "area_id obrigatório" },
+    ),
   create_person: personSchema,
   update_person: z.intersection(personSchema, z.object({ person_id: uuid })),
   archive_person: z.object({ person_id: uuid }),

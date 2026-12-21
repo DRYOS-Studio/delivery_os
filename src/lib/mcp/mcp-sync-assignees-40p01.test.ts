@@ -20,6 +20,7 @@ vi.mock("@/lib/mcp/supabase-user-client", () => ({
   createUserSupabase: () => state.supabase,
 }));
 
+import { supabaseTaskStatusCatalogChain } from "@/test/supabase-task-status-catalog";
 import { POST } from "@/app/api/mcp/route";
 import {
   ASSIGNEES_DEADLOCK_PUBLIC_MESSAGE,
@@ -59,6 +60,7 @@ function makeSupabase(rpcImpl: () => Promise<{ error: unknown }>) {
   const supabase = {
     rpc,
     from(table: string) {
+      if (table === "task_status_catalog") return supabaseTaskStatusCatalogChain();
       if (table === "frentes") {
         return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { operation_id: OP_ID }, error: null }) }) }) };
       }

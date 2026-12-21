@@ -1,4 +1,5 @@
 -- Biblioteca global de modelos de tarefa (fora de Operações).
+-- Depende de task_status_catalog (20261218193000).
 
 CREATE TABLE IF NOT EXISTS public.task_templates (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -44,19 +45,40 @@ CREATE TABLE IF NOT EXISTS public.task_template_items (
   task_kind text NOT NULL DEFAULT 'general',
   due_offset_days integer,
   sort_order integer NOT NULL DEFAULT 0,
-  default_status public.task_status,
+  default_status text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT fk_task_template_items_template FOREIGN KEY (template_id)
     REFERENCES public.task_templates(id) ON DELETE CASCADE,
   CONSTRAINT fk_task_template_items_parent FOREIGN KEY (parent_item_id)
     REFERENCES public.task_template_items(id) ON DELETE CASCADE,
+  CONSTRAINT fk_task_template_items_default_status FOREIGN KEY (default_status)
+    REFERENCES public.task_status_catalog(key),
   CONSTRAINT check_task_template_items_title CHECK (char_length(trim(title)) >= 3),
   CONSTRAINT check_task_template_items_kind CHECK (task_kind IN ('general', 'design')),
   CONSTRAINT check_task_template_items_offset CHECK (
     due_offset_days IS NULL OR due_offset_days >= 0 AND due_offset_days <= 3660
   )
 );
+
+-- Ambientes que criaram a coluna como enum antes do catálogo (branch antigo).
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'task_template_items'
+      AND column_name = 'default_status' AND udt_name = 'task_status'
+  ) THEN
+    ALTER TABLE public.task_template_items ALTER COLUMN default_status DROP DEFAULT;
+    ALTER TABLE public.task_template_items
+      ALTER COLUMN default_status TYPE text USING default_status::text;
+  END IF;
+END $$;
+
+ALTER TABLE public.task_template_items DROP CONSTRAINT IF EXISTS fk_task_template_items_default_status;
+ALTER TABLE public.task_template_items
+  ADD CONSTRAINT fk_task_template_items_default_status
+  FOREIGN KEY (default_status) REFERENCES public.task_status_catalog(key);
 
 CREATE INDEX IF NOT EXISTS idx_task_template_items_template_sort
   ON public.task_template_items (template_id, sort_order, created_at);
@@ -66,7 +88,7 @@ COMMENT ON TABLE public.task_template_items IS
 COMMENT ON COLUMN public.task_template_items.due_offset_days IS
   'tarefas: prazo relativo D+N a partir da data base na aplicação do modelo.';
 COMMENT ON COLUMN public.task_template_items.default_status IS
-  'tarefas: status inicial sugerido; default todo na aplicação se null.';
+  'tarefas: FK task_status_catalog.key; null → todo na aplicação.';
 
 DROP TRIGGER IF EXISTS trg_task_template_items_updated_at ON public.task_template_items;
 CREATE TRIGGER trg_task_template_items_updated_at
@@ -112,7 +134,6 @@ CREATE TRIGGER enforce_task_template_item_parent
   BEFORE INSERT OR UPDATE OF parent_item_id, template_id ON public.task_template_items
   FOR EACH ROW EXECUTE FUNCTION public.enforce_task_template_item_parent();
 
--- RLS: catálogo interno — leitura e gestão para authenticated (time); sem DELETE (archive no header).
 ALTER TABLE public.task_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.task_template_items ENABLE ROW LEVEL SECURITY;
 
@@ -143,3 +164,5 @@ CREATE POLICY task_template_items_authenticated_update ON public.task_template_i
 DROP POLICY IF EXISTS task_template_items_authenticated_delete ON public.task_template_items;
 CREATE POLICY task_template_items_authenticated_delete ON public.task_template_items
   FOR DELETE TO authenticated USING (true);
+
+NOTIFY pgrst, 'reload schema';
