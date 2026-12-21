@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-18 (catálogo configurável `task_status_catalog`)
+**Última análise**: 2026-12-21 (`task_status_catalog` + `task_templates` / `task_template_items`)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -14,7 +14,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 |---|---|---|
 | **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_custom_field_definitions`, `client_custom_field_values`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 10 |
 | **Operação** | `operations`, `operation_financials` | 2 |
-| **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_status_catalog`, `task_assignees`, `task_files`, `task_delivery_versions`, `task_review_events`, `task_design_references`, `task_checklist_items` | 11 |
+| **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_status_catalog`, `task_assignees`, `task_files`, `task_delivery_versions`, `task_review_events`, `task_design_references`, `task_checklist_items`, `task_templates`, `task_template_items` | 13 |
 | **Pessoas** | `persons`, `person_external_contacts`, `person_compensation` | 3 |
 | **Briefing** | `briefings`, `briefing_versions` | 2 |
 | **Reuniões / Decisões** | `meetings`, `meeting_attendees`, `meeting_agenda_items`, `meeting_agenda_next_steps`, `decisions`, `operation_risk_blockers` | 6 |
@@ -37,7 +37,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
 | **Financeiro Dryos** | `company_payables` | 1 |
-| **Total atual** | | **59** |
+| **Total atual** | | **61** |
 
 ---
 
@@ -45,7 +45,13 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 ### `task_status_catalog` — status configuráveis de tarefa
 
-Catálogo admin (`task_status_catalog`): `key` slug estável (FK em `tasks.status`), `label` PT, `pill_variant`, `sort_order`, `semantic_category` (`open` | `in_progress` | `waiting` | `review` | `done`), `is_system`, `is_active`, `archived_at`. Seeds: `todo`, `doing`, `waiting_client`, `blocked`, `review`, `done`. RLS: leitura para `authenticated`; escrita só admin. `tasks.status` é `text` com FK — enum `task_status` removido (migration `20261218193000`).
+Catálogo admin (`task_status_catalog`): `key` slug estável (FK em `tasks.status` e `task_template_items.default_status`), `label` PT, `pill_variant`, `sort_order`, `semantic_category` (`open` | `in_progress` | `waiting` | `review` | `done`), `is_system`, `is_active`, `archived_at`. Seeds: `todo`, `doing`, `waiting_client`, `blocked`, `review`, `done`. RLS: leitura para `authenticated`; escrita só admin. `tasks.status` é `text` com FK — enum `task_status` removido (migration `20261218193000`).
+
+### `task_templates` / `task_template_items` — biblioteca global de modelos de tarefa
+
+Fora de Operações: metadados (`name`, `description`, `category`, `tags`, `archived_at`, `created_by`) + itens ordenados com subtarefas (`parent_item_id`), placeholders no título, `due_offset_days` (D+N), `default_status` → `task_status_catalog.key`, `task_kind` (`general`|`design`; apply automático só `general` por enquanto).
+
+RLS: `authenticated` leitura e gestão (time interno); sem DELETE direto — itens substituídos na UI; template arquiva com `archived_at`. Migration `20261218200000`.
 
 ### Tarefas · Design, revisão e arquivos (migrations `20261203173000`–`20261203173200`)
 
@@ -57,7 +63,7 @@ Catálogo admin (`task_status_catalog`): `key` slug estável (FK em `tasks.statu
 - Funções: `can_write_task`, `design_profile_can_access` (sem grant a clientes), `list_design_reviewers`, `finalize_task_file`, `create_design_delivery_version`, `submit_design_review`, `decide_design_review`. `task_comments_scoped_insert` passou a exigir `can_write_task`.
 - DRY-295: `register_design_delivery_version(uuid,text,text,text)` é SECURITY DEFINER, search_path fixo, auth.uid obrigatório + can_write_task + perfil interno com acesso real, lock FOR UPDATE, sequência única, invalidação atômica de todas as colunas de aprovação, eventos `version_added` + `submitted` e `status=review` na mesma transação (migration `20261209160000_design_delivery_link_submit_review.sql`). `get_design_delivery_summaries(uuid[])` é SECURITY INVOKER/RLS, até 50 tarefas, versão atual e último evento por versão; sem histórico ilimitado/download URLs. Ambas somente authenticated (sem PUBLIC/anon); `create_design_delivery_version` (arquivo) e `submit_design_review` inalterados para entrega por upload.
 
-> **⚠️ Nota de RLS (pós `operation-members` #80):** as policies `*_authenticated_full` / `authenticated_full_access` citadas nas seções abaixo foram **substituídas** por policies `*_scoped_*` que filtram via `can_see_operation()`. Member só vê dados de Operações em que foi atribuído (`operation_members`); admin vê tudo. Exceções globais: `villains`, `service_products`, `quick_win_catalog` (catálogos, abertos a `authenticated`). Detalhe completo na seção `operation_members`.
+> **⚠️ Nota de RLS (pós `operation-members` #80):** as policies `*_authenticated_full` / `authenticated_full_access` citadas nas seções abaixo foram **substituídas** por policies `*_scoped_*` que filtram via `can_see_operation()`. Member só vê dados de Operações em que foi atribuído (`operation_members`); admin vê tudo. Exceções globais: `villains`, `service_products`, `quick_win_catalog`, `task_templates` / `task_template_items` (catálogos/bibliotecas, abertos a `authenticated`). Detalhe completo na seção `operation_members`.
 
 ### `client_custom_field_definitions` / `client_custom_field_values` — campos personalizados do Cliente
 

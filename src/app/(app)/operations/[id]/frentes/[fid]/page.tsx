@@ -11,7 +11,10 @@ import {
   listRepositoryLinksScopedToFrenteOnly,
 } from "@/lib/db/queries/repository-links";
 import { canWriteOperation } from "@/lib/db/queries/operation-members";
+import { listOperationsWithFrentes } from "@/lib/db/queries/operations";
+import { listTaskAssigneeOptions } from "@/lib/db/queries/persons";
 import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
+import { listTaskTemplates } from "@/lib/db/queries/task-templates";
 import {
   isOpenStatus,
   listTasksByFrente,
@@ -50,11 +53,22 @@ export default async function Page({
   const { filter: filterRaw } = await searchParams;
   const filter = normalizeFilter(filterRaw);
 
-  const [profile, frente, tasks, taskStatusCatalog] = await Promise.all([
+  const [
+    profile,
+    frente,
+    tasks,
+    taskStatusCatalog,
+    allTemplates,
+    operationsWithFrentes,
+    assignees,
+  ] = await Promise.all([
     getProfile(),
     getFrenteDetail(fid),
     listTasksByFrente(fid),
     getTaskStatusCatalog(),
+    listTaskTemplates(),
+    listOperationsWithFrentes(),
+    listTaskAssigneeOptions(id),
   ]);
   if (!frente || frente.operationId !== id) notFound();
 
@@ -65,6 +79,15 @@ export default async function Page({
 
   const isAdmin = profile?.role === "admin";
   const canWrite = await canWriteOperation(id);
+  const templatePicks = allTemplates
+    .filter((t) => !t.archivedAt)
+    .map((t) => ({ id: t.id, name: t.name }));
+  const operationPicks = operationsWithFrentes.map((o) => ({
+    id: o.id,
+    name: o.name,
+    clientName: o.clientName,
+    frentes: o.frentes,
+  }));
   const filtered = applyFilter(tasks, filter, taskStatusCatalog);
   // Contagem de Frente exclui subtarefas pra não inflar o "abertas" do header.
   const topLevel = tasks.filter((t) => !t.parentTaskId);
@@ -78,7 +101,7 @@ export default async function Page({
     if (!t.parentTaskId) continue;
     const acc = (subtaskTotals[t.parentTaskId] ??= { done: 0, total: 0 });
     acc.total += 1;
-    if (t.status === "done") acc.done += 1;
+    if (isDoneStatus(t.status, taskStatusCatalog)) acc.done += 1;
   }
 
   return (
@@ -120,6 +143,15 @@ export default async function Page({
         totalDone={totalDone}
         totalAll={totalAll}
         subtaskTotals={subtaskTotals}
+        {...(canWrite && templatePicks.length > 0
+          ? {
+              applyTemplate: {
+                templates: templatePicks,
+                operations: operationPicks,
+                assignees: assignees.map((p) => ({ id: p.id, name: p.name })),
+              },
+            }
+          : {})}
       />
     </>
   );
