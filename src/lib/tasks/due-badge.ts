@@ -5,6 +5,11 @@
  */
 import { isCalendarDate } from "@/lib/utils/calendar-date";
 import type { TaskStatus } from "@/lib/db/queries/tasks";
+import {
+  defaultTaskStatusCatalog,
+  isDoneStatus,
+  type TaskStatusCatalogEntry,
+} from "@/lib/tasks/task-status-catalog";
 
 /** `critical`/`warning`/`neutral` mapeiam 1:1 para variantes da Pill. */
 export type DueBadgeTone = "critical" | "warning" | "neutral" | "muted";
@@ -57,6 +62,7 @@ export function dueBadge(
   dueDate: string | null,
   status: TaskStatus,
   today: string,
+  catalog: readonly TaskStatusCatalogEntry[] = defaultTaskStatusCatalog(),
 ): DueBadge {
   if (!dueDate || !isCalendarDate(dueDate) || !isCalendarDate(today)) {
     return NO_DUE;
@@ -65,7 +71,7 @@ export function dueBadge(
   const dateLabel = shortDate(dueDate);
 
   // Concluída: mostra o prazo, sem alarmar.
-  if (status === "done") {
+  if (isDoneStatus(status, catalog)) {
     return { tone: "neutral", label: "Prazo", dateLabel, daysUntil };
   }
   if (daysUntil < 0) {

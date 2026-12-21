@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/Button";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { DeleteTaskButton } from "@/components/domain/DeleteTaskButton";
 import { TaskKindFields, appendTaskKindFields } from "@/components/domain/TaskKindFields";
+import { TaskStatusSelect } from "@/components/domain/TaskStatusSelect";
 import { createTaskAction, updateTaskAction } from "@/lib/actions/tasks";
 import type { TaskRow } from "@/lib/db/queries/tasks";
+import type { TaskStatus } from "@/lib/tasks/task-status-catalog";
 
 type AssigneeOption = { id: string; name: string };
 type QuickWinOption = { id: string; title: string };
@@ -37,18 +39,10 @@ type Props = (
   isAdmin: boolean;
 };
 
-const STATUS_OPTIONS = [
-  { value: "todo", label: "A fazer" },
-  { value: "doing", label: "Em andamento" },
-  { value: "blocked", label: "Bloqueada" },
-  { value: "review", label: "Em revisão" },
-  { value: "done", label: "Concluída" },
-] as const;
-
 type FormShape = {
   title: string;
   description: string;
-  status: "todo" | "doing" | "blocked" | "review" | "done";
+  status: TaskStatus;
   assignee_person_ids: string[];
   parent_task_id: string;
   start_date: string;
@@ -208,18 +202,20 @@ export function TaskForm(props: Props): React.JSX.Element {
           required
           error={errors.status?.message}
         >
-          <select
-            id="status"
-            {...register("status")}
-            disabled={isSubmitting}
-            className={inputCn}
-          >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <Controller
+            control={control}
+            name="status"
+            render={({ field }) => (
+              <TaskStatusSelect
+                id="status"
+                value={field.value}
+                onChange={field.onChange}
+                disabled={isSubmitting}
+                className={inputCn}
+                includeInactiveKey={isEdit ? props.initialData.status : undefined}
+              />
+            )}
+          />
         </Field>
 
         <Field

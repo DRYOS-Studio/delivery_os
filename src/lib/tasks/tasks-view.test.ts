@@ -9,6 +9,9 @@ import {
   resolveTasksView,
   tasksViewHref,
 } from "@/lib/tasks/tasks-view";
+import { defaultTaskStatusCatalog } from "@/lib/tasks/task-status-catalog";
+
+const catalog = defaultTaskStatusCatalog();
 
 describe("parseTasksView / resolveTasksView", () => {
   it("aceita só os três modos", () => {
@@ -83,11 +86,11 @@ describe("groupTasksForKanban", () => {
       { id: "c", status: "doing" as const, dueDate: "2026-12-05", createdAt: "2026-11-01T00:00:00Z" },
       { id: "d", status: "done" as const, dueDate: "2026-11-20", createdAt: "2026-11-01T00:00:00Z" },
     ];
-    const g = groupTasksForKanban(tasks);
-    expect(g.todo.map((t) => t.id)).toEqual(["b", "a"]);
-    expect(g.doing.map((t) => t.id)).toEqual(["c"]);
+    const g = groupTasksForKanban(tasks, catalog);
+    expect(g.todo?.map((t) => t.id)).toEqual(["b", "a"]);
+    expect(g.doing?.map((t) => t.id)).toEqual(["c"]);
     expect(g.blocked).toEqual([]);
-    expect(g.done.map((t) => t.id)).toEqual(["d"]);
+    expect(g.done?.map((t) => t.id)).toEqual(["d"]);
   });
 });
 

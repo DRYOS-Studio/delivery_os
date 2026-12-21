@@ -595,6 +595,13 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_task_statuses",
+    access: "read",
+    description:
+      "Catálogo configurável de status de tarefa (chave, rótulo PT, cor, ordem, categoria semântica, flags sistema/ativo). Somente leitura.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "list_tasks",
     access: "read",
     description:

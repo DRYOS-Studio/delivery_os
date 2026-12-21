@@ -1,30 +1,35 @@
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import type { TaskListScope } from "@/lib/tasks/task-list-scope";
+import {
+  doneStatusKeys,
+  isDoneStatus,
+  isOpenStatus as isOpenStatusWithCatalog,
+  openStatusKeys,
+  type TaskStatus,
+} from "@/lib/tasks/task-status-catalog";
 
-export type TaskStatus = Database["public"]["Enums"]["task_status"];
+export type { TaskStatus };
 
-/**
- * Fonte única de "tarefa aberta". `Record<TaskStatus, boolean>` é exaustivo:
- * adicionar um valor a `task_status` quebra o build aqui até alguém
- * classificar o status como aberto ou não. Fail-closed por construção — não
- * existe "default" implícito.
- */
-const TASK_STATUS_OPEN: Record<TaskStatus, boolean> = {
-  todo: true,
-  doing: true,
-  blocked: true,
-  review: true,
-  done: false,
-};
+async function statusKeysForQueries(): Promise<{
+  open: string[];
+  done: string[];
+  catalog: Awaited<ReturnType<typeof getTaskStatusCatalog>>;
+}> {
+  const catalog = await getTaskStatusCatalog();
+  return {
+    catalog,
+    open: openStatusKeys(catalog),
+    done: doneStatusKeys(catalog),
+  };
+}
 
-/** Statuses considerados abertos, derivados do mapa — usado nos filtros `.in()`. */
-export const OPEN_STATUSES = (
-  Object.keys(TASK_STATUS_OPEN) as TaskStatus[]
-).filter((s) => TASK_STATUS_OPEN[s]);
-
-export function isOpenStatus(status: TaskStatus): boolean {
-  return TASK_STATUS_OPEN[status];
+export function isOpenStatus(
+  status: TaskStatus,
+  catalog: Awaited<ReturnType<typeof getTaskStatusCatalog>>,
+): boolean {
+  return isOpenStatusWithCatalog(status, catalog);
 }
 
 export type TaskAssignee = {
@@ -304,11 +309,12 @@ export async function getTask(id: string): Promise<TaskRow | null> {
 }
 
 export async function countAllOpenTasks(): Promise<number> {
+  const { open } = await statusKeysForQueries();
   const supabase = await createServer();
   const { count, error } = await supabase
     .from("tasks")
     .select("id", { count: "exact", head: true })
-    .in("status", OPEN_STATUSES);
+    .in("status", open);
   if (error) throw new Error(`countAllOpenTasks: ${error.message}`);
   return count ?? 0;
 }
@@ -526,8 +532,13 @@ export async function listTasks(
     query = query.or(orFilter);
   }
 
-  if (filter === "open") query = query.in("status", OPEN_STATUSES);
-  else if (filter === "done") query = query.eq("status", "done");
+  const { open: openKeys, done: doneKeys } = await statusKeysForQueries();
+  if (filter === "open") query = query.in("status", openKeys);
+  else if (filter === "done") {
+    query = doneKeys.length === 1
+      ? query.eq("status", doneKeys[0]!)
+      : query.in("status", doneKeys);
+  }
 
   // Ordenação toda no banco: com teto, reordenar em JS depois do fetch
   // reordenaria só a fatia trazida, não o conjunto.
@@ -602,15 +613,21 @@ export async function listKanbanTasks(
     return q;
   };
 
+  const { open: openKeys, done: doneKeys } = await statusKeysForQueries();
+  const doneQuery = () => {
+    let q = base().gte("completed_at", doneSinceIso);
+    return doneKeys.length === 1
+      ? q.eq("status", doneKeys[0]!)
+      : q.in("status", doneKeys);
+  };
+
   const [openRes, doneRes] = await Promise.all([
     base()
-      .in("status", OPEN_STATUSES)
+      .in("status", openKeys)
       .order("due_date", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: false })
       .limit(TASKS_PAGE_LIMIT + 1),
-    base()
-      .eq("status", "done")
-      .gte("completed_at", doneSinceIso)
+    doneQuery()
       .order("completed_at", { ascending: false })
       .limit(TASKS_PAGE_LIMIT + 1),
   ]);
@@ -666,6 +683,8 @@ export async function countTasks(
 ): Promise<{ open: number; done: number; all: number }> {
   const supabase = await createServer();
 
+  const { open: openKeys, done: doneKeys, catalog } = await statusKeysForQueries();
+
   if (!assigneePersonId) {
     const base = () =>
       applyTaskListScope(
@@ -678,9 +697,13 @@ export async function countTasks(
           .is("operation.archived_at", null),
         scope,
       );
+    const doneCountQuery = () =>
+      doneKeys.length === 1
+        ? base().eq("status", doneKeys[0]!)
+        : base().in("status", doneKeys);
     const [openRes, doneRes, allRes] = await Promise.all([
-      base().in("status", OPEN_STATUSES),
-      base().eq("status", "done"),
+      base().in("status", openKeys),
+      doneCountQuery(),
       base(),
     ]);
     const firstErr = openRes.error ?? doneRes.error ?? allRes.error;
@@ -706,12 +729,13 @@ export async function countTasks(
   if (error) throw new Error(`countTasks: ${error.message}`);
   if (!data) return { open: 0, done: 0, all: 0 };
   const filtered = filterInheritedRows(data as unknown as CountJoinedRow[], assignedIds);
-  const open = filtered.filter((r) => isOpenStatus(r.status)).length;
-  const done = filtered.filter((r) => r.status === "done").length;
+  const open = filtered.filter((r) => isOpenStatus(r.status, catalog)).length;
+  const done = filtered.filter((r) => isDoneStatus(r.status, catalog)).length;
   return { open, done, all: filtered.length };
 }
 
 export async function countMyOpenTasks(personId: string): Promise<number> {
+  const { open } = await statusKeysForQueries();
   const supabase = await createServer();
   const { count, error } = await supabase
     .from("tasks")
@@ -721,7 +745,7 @@ export async function countMyOpenTasks(personId: string): Promise<number> {
     )
     .eq("task_assignees.person_id", personId)
     .is("operation.archived_at", null)
-    .in("status", OPEN_STATUSES);
+    .in("status", open);
   if (error) throw new Error(`countMyOpenTasks: ${error.message}`);
   return count ?? 0;
 }

@@ -4,11 +4,18 @@ import { AlertTriangle, CalendarClock, CalendarX } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { CrossFrenteTaskRow, TaskStatus } from "@/lib/db/queries/tasks";
 import { dueBadge, type DueBadge } from "@/lib/tasks/due-badge";
 import {
-  KANBAN_COLUMNS,
+  isDoneColumnKey,
+  isDoneStatus,
+  isReviewOrDoneStatus,
+  statusLabel,
+} from "@/lib/tasks/task-status-catalog";
+import {
+  buildKanbanColumns,
   KANBAN_DONE_WINDOW_DAYS,
   groupTasksForKanban,
   kanbanDoneListHref,
@@ -28,10 +35,6 @@ type Props = {
 };
 
 type Notice = { kind: "error" | "ok"; text: string } | null;
-
-const STATUS_LABEL: Record<TaskStatus, string> = Object.fromEntries(
-  KANBAN_COLUMNS.map((c) => [c.status, c.label]),
-) as Record<TaskStatus, string>;
 
 const BADGE_CLASS: Record<DueBadge["tone"], string> = {
   critical: "bg-critical-bg text-critical",
@@ -70,6 +73,8 @@ export function TasksKanban({
   openTruncated,
   doneTruncated,
 }: Props): React.JSX.Element {
+  const catalog = useTaskStatusCatalog();
+  const kanbanColumns = buildKanbanColumns(catalog);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [overrides, setOverrides] = useState<Record<string, TaskStatus>>({});
@@ -91,7 +96,7 @@ export function TasksKanban({
   const effective = tasks.map((t) =>
     overrides[t.id] ? { ...t, status: overrides[t.id] as TaskStatus } : t,
   );
-  const groups = groupTasksForKanban(effective);
+  const groups = groupTasksForKanban(effective, catalog);
 
   async function move(task: CrossFrenteTaskRow, from: TaskStatus, to: TaskStatus) {
     if (from === to || pending.has(task.id)) return;
@@ -115,14 +120,14 @@ export function TasksKanban({
       return next;
     });
     if (result.ok) {
-      setNotice({ kind: "ok", text: `“${task.title}” movida para ${STATUS_LABEL[to]}.` });
+      setNotice({ kind: "ok", text: `“${task.title}” movida para ${statusLabel(to, catalog)}.` });
       router.refresh();
       return;
     }
     setOverrides((o) => ({ ...o, [task.id]: from }));
     setNotice({
       kind: "error",
-      text: kanbanMoveErrorMessage(task.title, STATUS_LABEL[to], result.error),
+      text: kanbanMoveErrorMessage(task.title, statusLabel(to, catalog), result.error),
     });
   }
 
@@ -152,10 +157,10 @@ export function TasksKanban({
       ) : null}
 
       <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 -mx-1 px-1 lg:overflow-visible">
-        {KANBAN_COLUMNS.map((col) => {
-          const items = groups[col.status];
+        {kanbanColumns.map((col) => {
+          const items = groups[col.status] ?? [];
           // O corte das abertas é global, não diz qual coluna tem mais linhas.
-          const truncated = col.status === "done" && doneTruncated;
+          const truncated = isDoneColumnKey(col.status, catalog) && doneTruncated;
           const canDrop = dragging !== null && dragging.from !== col.status;
           return (
             <div
@@ -196,7 +201,7 @@ export function TasksKanban({
                 </span>
               </header>
 
-              {col.status === "done" ? (
+              {isDoneColumnKey(col.status, catalog) ? (
                 <p className="px-1 pb-2 text-[11px] text-mute font-mono">
                   Últimos {KANBAN_DONE_WINDOW_DAYS} dias ·{" "}
                   {doneTruncated ? (
@@ -221,6 +226,7 @@ export function TasksKanban({
                     <KanbanCard
                       key={t.id}
                       task={t}
+                      catalog={catalog}
                       currentQuery={searchParams.toString()}
                       today={today}
                       busy={pending.has(t.id)}
@@ -245,6 +251,7 @@ export function TasksKanban({
 
 function KanbanCard({
   task,
+  catalog,
   currentQuery,
   today,
   busy,
@@ -254,6 +261,7 @@ function KanbanCard({
   onMove,
 }: {
   task: CrossFrenteTaskRow;
+  catalog: ReturnType<typeof useTaskStatusCatalog>;
   currentQuery: string;
   today: string;
   busy: boolean;
@@ -262,11 +270,12 @@ function KanbanCard({
   onDragEnd: () => void;
   onMove: (to: TaskStatus) => void;
 }): React.JSX.Element {
-  const badge = dueBadge(task.dueDate, task.status, today);
+  const kanbanColumns = buildKanbanColumns(catalog);
+  const badge = dueBadge(task.dueDate, task.status, today, catalog);
   const tags = task.tags ?? [];
   // Design entra/sai de revisão e conclui só pela bancada (o banco também recusa).
   const designLocked = task.taskKind === "design";
-  const moveDisabled = busy || (designLocked && (task.status === "review" || task.status === "done"));
+  const moveDisabled = busy || (designLocked && isReviewOrDoneStatus(task.status, catalog));
   return (
     <li
       draggable={!moveDisabled}
@@ -298,7 +307,7 @@ function KanbanCard({
         scroll={task.taskKind !== "design"}
         className={cn(
           "font-body font-medium text-sm leading-snug hover:underline break-words",
-          task.status === "done" ? "text-mute" : "text-ink",
+          isDoneStatus(task.status, catalog) ? "text-mute" : "text-ink",
         )}
       >
         {task.title}
@@ -343,7 +352,13 @@ function KanbanCard({
           <option value="" disabled>
             {busy ? "Movendo…" : moveDisabled ? "Pela bancada de design" : "Mover para…"}
           </option>
-          {KANBAN_COLUMNS.filter((c) => c.status !== task.status && !(designLocked && (c.status === "review" || c.status === "done"))).map((c) => (
+          {kanbanColumns
+            .filter(
+              (c) =>
+                c.status !== task.status &&
+                !(designLocked && isReviewOrDoneStatus(c.status, catalog)),
+            )
+            .map((c) => (
             <option key={c.status} value={c.status}>
               {c.label}
             </option>

@@ -11,18 +11,26 @@ import {
   listRepositoryLinksScopedToFrenteOnly,
 } from "@/lib/db/queries/repository-links";
 import { canWriteOperation } from "@/lib/db/queries/operation-members";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import {
   isOpenStatus,
   listTasksByFrente,
   type TaskRow,
 } from "@/lib/db/queries/tasks";
+import { isDoneStatus } from "@/lib/tasks/task-status-catalog";
 
 type Filter = "open" | "done" | "all";
 
-function applyFilter(tasks: TaskRow[], filter: Filter): TaskRow[] {
+function applyFilter(
+  tasks: TaskRow[],
+  filter: Filter,
+  catalog: Awaited<ReturnType<typeof getTaskStatusCatalog>>,
+): TaskRow[] {
   if (filter === "all") return tasks;
-  if (filter === "done") return tasks.filter((t) => t.status === "done");
-  return tasks.filter((t) => isOpenStatus(t.status));
+  if (filter === "done") {
+    return tasks.filter((t) => isDoneStatus(t.status, catalog));
+  }
+  return tasks.filter((t) => isOpenStatus(t.status, catalog));
 }
 
 function normalizeFilter(raw: string | undefined): Filter {
@@ -42,10 +50,11 @@ export default async function Page({
   const { filter: filterRaw } = await searchParams;
   const filter = normalizeFilter(filterRaw);
 
-  const [profile, frente, tasks] = await Promise.all([
+  const [profile, frente, tasks, taskStatusCatalog] = await Promise.all([
     getProfile(),
     getFrenteDetail(fid),
     listTasksByFrente(fid),
+    getTaskStatusCatalog(),
   ]);
   if (!frente || frente.operationId !== id) notFound();
 
@@ -56,11 +65,11 @@ export default async function Page({
 
   const isAdmin = profile?.role === "admin";
   const canWrite = await canWriteOperation(id);
-  const filtered = applyFilter(tasks, filter);
+  const filtered = applyFilter(tasks, filter, taskStatusCatalog);
   // Contagem de Frente exclui subtarefas pra não inflar o "abertas" do header.
   const topLevel = tasks.filter((t) => !t.parentTaskId);
-  const totalOpen = topLevel.filter((t) => isOpenStatus(t.status)).length;
-  const totalDone = topLevel.filter((t) => t.status === "done").length;
+  const totalOpen = topLevel.filter((t) => isOpenStatus(t.status, taskStatusCatalog)).length;
+  const totalDone = topLevel.filter((t) => isDoneStatus(t.status, taskStatusCatalog)).length;
   const totalAll = topLevel.length;
 
   // Totais de subtarefas por pai (lista completa, independe do filtro de status).

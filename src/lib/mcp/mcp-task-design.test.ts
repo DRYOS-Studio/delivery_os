@@ -2,16 +2,42 @@ import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { mcpChangeTaskStatus, mcpCreateDeliveryTask } from "@/lib/mcp/tools/task-tools";
+import { supabaseTaskStatusCatalogChain } from "@/test/supabase-task-status-catalog";
 
 function fake(): { client: SupabaseClient<Database>; inserts: unknown[]; updates: unknown[] } {
   const inserts: unknown[] = []; const updates: unknown[] = [];
   const client = {
     rpc: async () => ({ error: null }),
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { operation_id: "0b000000-0000-4000-8000-000000000001" }, error: null }) }) }),
-      insert: (v: unknown) => { inserts.push(v); return { select: () => ({ single: async () => ({ data: { id: "t", operation_id: "op" }, error: null }) }) }; },
-      update: (v: unknown) => { updates.push(v); return { eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: { id: "t" }, error: null }) }) }) }; },
-    }),
+    from: (table: string) => {
+      if (table === "task_status_catalog") return supabaseTaskStatusCatalogChain();
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data:
+                table === "frentes"
+                  ? { operation_id: "0b000000-0000-4000-8000-000000000001" }
+                  : table === "tasks"
+                    ? { id: "t", task_kind: "general" }
+                    : null,
+              error: null,
+            }),
+          }),
+        }),
+        insert: (v: unknown) => {
+          inserts.push(v);
+          return { select: () => ({ single: async () => ({ data: { id: "t", operation_id: "op" }, error: null }) }) };
+        },
+        update: (v: unknown) => {
+          updates.push(v);
+          return {
+            eq: () => ({
+              select: () => ({ maybeSingle: async () => ({ data: { id: "t" }, error: null }) }),
+            }),
+          };
+        },
+      };
+    },
   } as unknown as SupabaseClient<Database>;
   return { client, inserts, updates };
 }

@@ -5,7 +5,13 @@ import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction, requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getTask } from "@/lib/db/queries/tasks";
-import { taskSchema, taskStatusEnum } from "@/lib/validators/task";
+import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
+import { activeStatusOptions } from "@/lib/tasks/task-status-catalog";
+import {
+  type TaskInput,
+  taskSchemaWithStatusKeys,
+  taskStatusEnumFromKeys,
+} from "@/lib/validators/task";
 
 function parseTags(raw: string | null): string[] | undefined {
   if (!raw) return undefined;
@@ -43,7 +49,7 @@ function parseFormData(formData: FormData) {
   };
 }
 
-type ValidTask = Extract<ReturnType<typeof validate>, { ok: true }>["data"];
+type ValidTask = TaskInput;
 
 /** Colunas tipadas Geral/Design. Geral grava nulos: nada de briefing solto em tarefa geral. */
 function kindColumns(data: ValidTask) {
@@ -59,8 +65,14 @@ function kindColumns(data: ValidTask) {
   };
 }
 
-function validate(formData: FormData) {
-  const parsed = taskSchema.safeParse(parseFormData(formData));
+async function activeStatusKeys(): Promise<string[]> {
+  const catalog = await getTaskStatusCatalog();
+  return activeStatusOptions(catalog).map((row) => row.key);
+}
+
+async function validate(formData: FormData) {
+  const keys = await activeStatusKeys();
+  const parsed = taskSchemaWithStatusKeys(keys).safeParse(parseFormData(formData));
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     const message = first?.message ?? "Dados inválidos.";
@@ -143,7 +155,7 @@ export async function createTaskAction(
   const userResult = await requireUserAction();
   if (!userResult.ok) return userResult;
 
-  const v = validate(formData);
+  const v = await validate(formData);
   if (!v.ok) return v;
   const data = v.data;
 
@@ -202,7 +214,7 @@ export async function createAreaTaskAction(
   const userResult = await requireUserAction();
   if (!userResult.ok) return userResult;
 
-  const v = validate(formData);
+  const v = await validate(formData);
   if (!v.ok) return v;
   const data = v.data;
   if (!data.area_id) return err("Área obrigatória.", "validation_area_id");
@@ -248,7 +260,7 @@ export async function updateTaskAction(
   const current = await getTask(taskId);
   if (!current) return err("Tarefa não encontrada.", "not_found");
 
-  const v = validate(formData);
+  const v = await validate(formData);
   if (!v.ok) return v;
   const data = v.data;
 
@@ -294,7 +306,8 @@ export async function changeTaskStatusAction(
   const userResult = await requireUserAction();
   if (!userResult.ok) return userResult;
 
-  const parsed = taskStatusEnum.safeParse(newStatus);
+  const keys = await activeStatusKeys();
+  const parsed = taskStatusEnumFromKeys(keys).safeParse(newStatus);
   if (!parsed.success) return err("Status inválido.", "validation_status");
 
   const current = await getTask(taskId);

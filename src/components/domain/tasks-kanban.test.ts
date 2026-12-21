@@ -8,23 +8,30 @@ const harness = vi.hoisted(() => ({
   states: [] as unknown[], cursor: 0, dirty: false,
   action: vi.fn(), refresh: vi.fn(),
 }));
-vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
-  useState: <T,>(initial: T) => {
-    const slot = harness.cursor++;
-    if (!(slot in harness.states)) harness.states[slot] = initial;
-    return [harness.states[slot], (next: T | ((old: T) => T)) => {
-      const old = harness.states[slot] as T;
-      const value = typeof next === "function" ? (next as (old: T) => T)(old) : next;
-      if (old !== value) { harness.states[slot] = value; harness.dirty = true; }
-    }];
-  },
-}));
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof import("react")>();
+  return {
+    ...react,
+    useState: <T,>(initial: T) => {
+      const slot = harness.cursor++;
+      if (!(slot in harness.states)) harness.states[slot] = initial;
+      return [harness.states[slot], (next: T | ((old: T) => T)) => {
+        const old = harness.states[slot] as T;
+        const value = typeof next === "function" ? (next as (old: T) => T)(old) : next;
+        if (old !== value) { harness.states[slot] = value; harness.dirty = true; }
+      }];
+    },
+  };
+});
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: harness.refresh }),
   useSearchParams: () => new URLSearchParams("view=kanban"),
 }));
 vi.mock("@/lib/actions/tasks", () => ({ changeTaskStatusAction: harness.action }));
+vi.mock("./TaskStatusCatalogContext", () => ({
+  useTaskStatusCatalog: () => defaultTaskStatusCatalog(),
+}));
+import { defaultTaskStatusCatalog } from "@/lib/tasks/task-status-catalog";
 import { TasksKanban } from "./TasksKanban";
 
 function task(id: string, status: TaskStatus = "todo"): CrossFrenteTaskRow {
@@ -41,7 +48,13 @@ function render(tasks: CrossFrenteTaskRow[], openTruncated = false, doneTruncate
   do {
     harness.cursor = 0;
     harness.dirty = false;
-    tree = TasksKanban({ tasks, today: "2026-12-03", limit: 200, openTruncated, doneTruncated });
+    tree = TasksKanban({
+      tasks,
+      today: "2026-12-03",
+      limit: 200,
+      openTruncated,
+      doneTruncated,
+    });
   } while (harness.dirty);
   return tree;
 }

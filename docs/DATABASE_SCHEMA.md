@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-17 (`clients.medical_specialty` + campos personalizados do Cliente)
+**Última análise**: 2026-12-18 (catálogo configurável `task_status_catalog`)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -14,7 +14,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 |---|---|---|
 | **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_custom_field_definitions`, `client_custom_field_values`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 10 |
 | **Operação** | `operations`, `operation_financials` | 2 |
-| **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_assignees`, `task_files`, `task_delivery_versions`, `task_review_events`, `task_design_references`, `task_checklist_items` | 10 |
+| **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_status_catalog`, `task_assignees`, `task_files`, `task_delivery_versions`, `task_review_events`, `task_design_references`, `task_checklist_items` | 11 |
 | **Pessoas** | `persons`, `person_external_contacts`, `person_compensation` | 3 |
 | **Briefing** | `briefings`, `briefing_versions` | 2 |
 | **Reuniões / Decisões** | `meetings`, `meeting_attendees`, `meeting_agenda_items`, `meeting_agenda_next_steps`, `decisions`, `operation_risk_blockers` | 6 |
@@ -37,11 +37,15 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
 | **Financeiro Dryos** | `company_payables` | 1 |
-| **Total atual** | | **58** |
+| **Total atual** | | **59** |
 
 ---
 
 ## Tabelas
+
+### `task_status_catalog` — status configuráveis de tarefa
+
+Catálogo admin (`task_status_catalog`): `key` slug estável (FK em `tasks.status`), `label` PT, `pill_variant`, `sort_order`, `semantic_category` (`open` | `in_progress` | `waiting` | `review` | `done`), `is_system`, `is_active`, `archived_at`. Seeds: `todo`, `doing`, `waiting_client`, `blocked`, `review`, `done`. RLS: leitura para `authenticated`; escrita só admin. `tasks.status` é `text` com FK — enum `task_status` removido (migration `20261218193000`).
 
 ### Tarefas · Design, revisão e arquivos (migrations `20261203173000`–`20261203173200`)
 

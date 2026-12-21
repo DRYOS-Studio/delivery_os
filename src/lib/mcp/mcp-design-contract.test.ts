@@ -4,6 +4,7 @@ import type { Database } from "@/lib/db/types";
 import { MCP_TOOL_ZOD_ARGS } from "@/lib/mcp/tool-args/bindings";
 import { MCP_TOOL_DEFINITIONS, mcpToolIsIdempotent } from "@/lib/mcp/tools/registry";
 import { dispatchMcpTool } from "@/lib/mcp/tools/dispatch";
+import { supabaseTaskStatusCatalogChain } from "@/test/supabase-task-status-catalog";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const design = { task_kind: "design", design_briefing: "Briefing", design_copy: "Texto aprovado", design_format: "Post", design_dimensions: "1080x1080", design_quantity: 2, design_reviewer_id: id };
@@ -12,11 +13,32 @@ function fake(options: { existing?: Record<string, unknown>; error?: string; zer
   const rpcCalls: unknown[] = [];
   const existing = { id, title: "Peça", status: "todo", area_id: null, frente_id: id, operation_id: id, parent_task_id: null, ...design, ...options.existing };
   const result = (data: unknown) => ({ data, error: options.error ? { message: options.error, code: "23514" } : null });
-  const supabase = { rpc: async (name: string, args: unknown) => { rpcCalls.push({ name, args }); return result(id); }, from: () => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => result(existing) }) }),
-    insert: (row: Record<string, unknown>) => { inserts.push(row); return { select: () => ({ single: async () => result({ id, operation_id: id }) }) }; },
-    update: (row: Record<string, unknown>) => { updates.push(row); return { eq: () => ({ select: () => ({ maybeSingle: async () => result(options.zero ? null : { id }) }) }) }; },
-  }) } as unknown as SupabaseClient<Database>;
+  const supabase = {
+    rpc: async (name: string, args: unknown) => {
+      rpcCalls.push({ name, args });
+      return result(id);
+    },
+    from: (table: string) => {
+      if (table === "task_status_catalog") return supabaseTaskStatusCatalogChain();
+      return {
+        select: () => ({ eq: () => ({ maybeSingle: async () => result(existing) }) }),
+        insert: (row: Record<string, unknown>) => {
+          inserts.push(row);
+          return { select: () => ({ single: async () => result({ id, operation_id: id }) }) };
+        },
+        update: (row: Record<string, unknown>) => {
+          updates.push(row);
+          return {
+            eq: () => ({
+              select: () => ({
+                maybeSingle: async () => result(options.zero ? null : { id }),
+              }),
+            }),
+          };
+        },
+      };
+    },
+  } as unknown as SupabaseClient<Database>;
   return { ctx: { supabase, callerUserId: id }, inserts, updates, rpcCalls };
 }
 async function call(name: string, args: Record<string, unknown>, f = fake()) {
