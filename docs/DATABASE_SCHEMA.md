@@ -45,7 +45,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 ### `task_status_catalog` — status configuráveis de tarefa
 
-Catálogo admin (`task_status_catalog`): `key` slug estável (FK em `tasks.status` e `task_template_items.default_status`), `label` PT, `pill_variant`, `sort_order`, `semantic_category` (`open` | `in_progress` | `waiting` | `review` | `done`), `is_system`, `is_active`, `archived_at`. Seeds: `todo`, `doing`, `waiting_client`, `blocked`, `review`, `done`. RLS: leitura para `authenticated`; escrita só admin. `tasks.status` é `text` com FK — enum `task_status` removido (migration `20261218193000`).
+Catálogo admin (`task_status_catalog`): `key` slug estável (FK em `tasks.status` e `task_template_items.default_status`), `label` PT, `pill_variant`, `sort_order`, `semantic_category` (`open` | `in_progress` | `waiting` | `review` | `done`), `is_system`, `is_active`, `archived_at`. Seeds: `todo`, `doing`, `waiting_client`, `blocked`, `review`, `done`. Helpers `task_status_is_done(text)` / `task_status_is_open(text)` (EXECUTE para `authenticated`, `service_role`) alimentam o trigger `manage_task_completed_at` e métricas de aberta/concluída. RLS: leitura para `authenticated`; escrita só admin. `tasks.status` é `text` com FK — enum `task_status` removido (migration `20261218193000`; grants em `20261221201000`).
 
 ### `task_templates` / `task_template_items` — biblioteca global de modelos de tarefa
 
