@@ -4,6 +4,10 @@ import type { Database } from "@/lib/db/types";
 
 const state = vi.hoisted(() => ({ supabase: null as unknown, setCached: null as unknown }));
 
+vi.mock("@/lib/notifications/task-whatsapp", () => ({
+  notifyTaskAssignedWhatsAppFireAndForget: vi.fn(),
+}));
+
 vi.mock("@/lib/mcp/idempotency", () => {
   const setCachedMcpResult = vi.fn(async () => undefined);
   state.setCached = setCachedMcpResult;
@@ -74,6 +78,20 @@ function makeSupabase(rpcImpl: () => Promise<{ error: unknown }>) {
                 error: null,
               }),
             }),
+          }),
+          update: () => ({
+            eq: () => ({
+              select: () => ({
+                maybeSingle: async () => ({ data: { id: TASK_ID }, error: null }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "task_assignees") {
+        return {
+          select: () => ({
+            eq: async () => ({ data: [], error: null }),
           }),
         };
       }

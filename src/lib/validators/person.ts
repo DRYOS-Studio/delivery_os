@@ -1,6 +1,27 @@
 import { z } from "zod";
+import { normalizePhoneToE164 } from "@/lib/utils/phone";
 
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
+const emptyToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
+
+const optionalWhatsApp = z.preprocess(
+  emptyToNull,
+  z
+    .string()
+    .trim()
+    .nullable()
+    .superRefine((val, ctx) => {
+      if (val === null) return;
+      const normalized = normalizePhoneToE164(val);
+      if (!normalized) {
+        ctx.addIssue({
+          code: "custom",
+          message: "WhatsApp inválido. Use DDI + número (ex: +55 21 99999-8888).",
+        });
+      }
+    })
+    .transform((val) => (val === null ? null : normalizePhoneToE164(val))),
+);
 
 const optionalEmail = z.preprocess(
   emptyToUndefined,
@@ -55,6 +76,7 @@ const internalSchema = z.object({
     z.undefined().optional(),
   ),
   client_id: z.preprocess(emptyToUndefined, z.undefined().optional()),
+  whatsapp: optionalWhatsApp,
   hourly_rate: hourlyRateInput,
   monthly_compensation: monthlyCompInput,
   contracted_weekly_hours: contractedHoursInput,
@@ -75,6 +97,7 @@ const externalSchema = z.object({
     .min(1, "Papel externo obrigatório.")
     .max(80, "Papel muito longo (máx 80)."),
   client_id: z.string().uuid("Cliente obrigatório."),
+  whatsapp: optionalWhatsApp,
   hourly_rate: hourlyRateInput,
   monthly_compensation: monthlyCompInput,
   contracted_weekly_hours: contractedHoursInput,

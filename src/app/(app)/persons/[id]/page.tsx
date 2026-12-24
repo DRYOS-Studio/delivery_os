@@ -58,6 +58,16 @@ export default async function Page({
                 {person.email}
               </a>
             )}
+            {person.whatsapp && (
+              <a
+                href={`https://wa.me/${person.whatsapp.replace(/\D/g, "")}`}
+                className="block mt-1 font-mono text-xs text-oak hover:underline"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {person.whatsapp}
+              </a>
+            )}
           </div>
         </div>
         <Link href={`/persons/${person.id}/edit`}>

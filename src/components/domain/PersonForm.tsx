@@ -73,6 +73,7 @@ export function PersonForm(props: Props): React.JSX.Element {
             props.initialData.monthly_compensation ?? null,
           contracted_weekly_hours:
             props.initialData.contracted_weekly_hours ?? null,
+          whatsapp: props.initialData.whatsapp ?? undefined,
         }
       : {
           kind: "external",
@@ -80,6 +81,7 @@ export function PersonForm(props: Props): React.JSX.Element {
           email: props.initialData.email ?? undefined,
           external_role: props.initialData.external_role ?? "",
           client_id: props.initialData.client_id ?? "",
+          whatsapp: props.initialData.whatsapp ?? undefined,
           hourly_rate: props.initialData.hourly_rate ?? null,
           monthly_compensation:
             props.initialData.monthly_compensation ?? null,
@@ -94,6 +96,7 @@ export function PersonForm(props: Props): React.JSX.Element {
         hourly_rate: null,
         monthly_compensation: null,
         contracted_weekly_hours: null,
+        whatsapp: undefined,
       };
 
   const {
@@ -128,6 +131,7 @@ export function PersonForm(props: Props): React.JSX.Element {
     fd.set("kind", data.kind);
     fd.set("name", data.name);
     fd.set("email", data.email ?? "");
+    fd.set("whatsapp", data.whatsapp ?? "");
     if (data.kind === "internal") {
       fd.set("specialty", data.specialty);
     } else {
@@ -233,6 +237,24 @@ export function PersonForm(props: Props): React.JSX.Element {
           id="email"
           type="email"
           {...register("email")}
+          disabled={busy}
+          className={inputCn}
+        />
+      </Field>
+
+      <Field
+        label="WhatsApp"
+        htmlFor="whatsapp"
+        error={errors.whatsapp?.message}
+        hint="Opcional. DDI + número — usado em avisos de tarefa (Zernio)."
+      >
+        <input
+          id="whatsapp"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="+55 21 99999-8888"
+          {...register("whatsapp")}
           disabled={busy}
           className={inputCn}
         />

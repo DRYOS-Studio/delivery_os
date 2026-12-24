@@ -317,6 +317,7 @@ Discriminada por `kind`; campos mutuamente exclusivos via CHECK constraint.
 | `kind` | enum `person_kind` | `internal` (DRYOS) ou `external` (do Cliente) |
 | `name` | text NOT NULL | |
 | `email` | text | nullable |
+| `whatsapp` | text | nullable; E.164 (`+DDI…`) para notificações Zernio |
 | `specialty` | text | NOT NULL se `internal`, NULL se `external` |
 | `external_role` | text | NOT NULL se `external`, NULL se `internal` |
 | `client_id` | uuid → clients (RESTRICT) | NOT NULL se `external`, NULL se `internal` |
@@ -1059,8 +1060,8 @@ Registra cada disparo (sucesso ou falha) pra webhook n8n (por Operação ou glob
 |---|---|---|
 | `id` | uuid PK | |
 | `operation_id` | uuid → operations (CASCADE), **nullable** | NULL só quando `event_type = 'daily_digest'` |
-| `event_type` | text NOT NULL | CHECK in `('frente_stale', 'sla_breach', 'daily_digest')` |
-| `subject_kind` | text NOT NULL | CHECK in `('frente', 'sla_incident', 'daily_digest')` |
+| `event_type` | text NOT NULL | CHECK inclui WhatsApp Zernio: `whatsapp_task_assigned`, `whatsapp_task_charge`, `whatsapp_task_overdue_summary` + `frente_stale`, `sla_breach`, `daily_digest` |
+| `subject_kind` | text NOT NULL | CHECK inclui `task`, `person` (resumo atrasadas) + `frente`, `sla_incident`, `daily_digest` |
 | `subject_id` | uuid NOT NULL | id da Frente ou do incidente |
 | `sent_at` | timestamptz default now() | |
 | `payload` | jsonb NOT NULL | snapshot do JSON enviado (payload v1) |
