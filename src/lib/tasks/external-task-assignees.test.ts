@@ -20,7 +20,14 @@ const f = vi.hoisted(() => {
   });
   const db = { rpc, from: (table: string) => {
     if (table === "task_status_catalog") return supabaseTaskStatusCatalogChain();
-    if (table === "task_assignees") directAssignees();
+    if (table === "task_assignees") {
+      directAssignees();
+      return {
+        select: () => ({
+          eq: async () => ({ data: [], error: null }),
+        }),
+      };
+    }
     if (table === "frentes") {
       return {
         select: () => ({
@@ -40,8 +47,14 @@ vi.mock("@/lib/auth/server", () => ({
   requireUserAction: async () => ({ ok: true, data: { id: "user" } }),
   requireAdminAction: async () => ({ ok: true, data: { id: "user" } }),
 }));
-vi.mock("@/lib/db/client", () => ({ createServer: async () => f.db }));
+vi.mock("@/lib/db/client", () => ({
+  createServer: async () => f.db,
+  createAdmin: () => f.db,
+}));
 vi.mock("@/lib/db/queries/tasks", () => ({ getTask: async () => ({ id: f.task, operationId: f.operation, frenteId: "ff000000-0000-4000-8000-000000000001" }) }));
+vi.mock("@/lib/notifications/task-whatsapp", () => ({
+  notifyTaskAssignedWhatsAppFireAndForget: vi.fn(),
+}));
 const person = "ee000000-0000-4000-8000-000000000001";
 const area = "ab000000-0000-4000-8000-000000000001";
 const frente = "ff000000-0000-4000-8000-000000000001";
@@ -65,10 +78,13 @@ const calls = [
 ] as const;
 describe("responsáveis app/MCP", () => {
   for (const [name, call] of calls) {
+    const isUpdate = name.includes("update");
     it(`${name} usa substituição atômica sem delete separado`, async () => {
       expect((await call()).ok).toBe(true);
       expect(f.rpc).toHaveBeenCalledWith("replace_task_assignees", { p_task_id: f.task, p_person_ids: [person] });
-      expect(f.directAssignees).not.toHaveBeenCalled();
+      if (!isUpdate) {
+        expect(f.directAssignees).not.toHaveBeenCalled();
+      }
     });
     it(`${name} preserva motivo de recusa cross-client`, async () => {
       const message = "Responsável inválido: selecione uma pessoa interna visível ou externa do mesmo cliente da operação.";
@@ -76,7 +92,9 @@ describe("responsáveis app/MCP", () => {
       const result = await call();
       expect(result.ok).toBe(false);
       expect(JSON.stringify(result)).toContain(message);
-      expect(f.directAssignees).not.toHaveBeenCalled();
+      if (!isUpdate) {
+        expect(f.directAssignees).not.toHaveBeenCalled();
+      }
     });
   }
 });

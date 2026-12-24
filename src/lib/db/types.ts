@@ -2484,6 +2484,7 @@ export type Database = {
           name: string
           specialty: string | null
           updated_at: string
+          whatsapp: string | null
         }
         Insert: {
           archived_at?: string | null
@@ -2496,6 +2497,7 @@ export type Database = {
           name: string
           specialty?: string | null
           updated_at?: string
+          whatsapp?: string | null
         }
         Update: {
           archived_at?: string | null
@@ -2508,6 +2510,7 @@ export type Database = {
           name?: string
           specialty?: string | null
           updated_at?: string
+          whatsapp?: string | null
         }
         Relationships: [
           {

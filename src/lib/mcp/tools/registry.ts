@@ -719,6 +719,45 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "send_task_whatsapp_charge",
+    access: "write",
+    idempotent: true,
+    description:
+      "Dispara template Zernio deliveryos_cobranca_tarefa para responsáveis da tarefa (Utility pt_BR). Requer ZERNIO_API_KEY no servidor.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string" },
+        assignee_person_id: { type: "string" },
+        ...idem,
+      },
+      required: ["task_id"],
+    },
+  },
+  {
+    name: "send_person_overdue_whatsapp_charge",
+    access: "write",
+    idempotent: true,
+    description:
+      "Cobrança batch de tarefas atrasadas de uma pessoa: 1 atrasada → deliveryos_cobranca_tarefa; 2+ → deliveryos_resumo_tarefas_atrasadas (1 mensagem).",
+    inputSchema: {
+      type: "object",
+      properties: { person_id: { type: "string" }, ...idem },
+      required: ["person_id"],
+    },
+  },
+  {
+    name: "send_all_overdue_whatsapp_charges",
+    access: "write",
+    idempotent: true,
+    description:
+      "Roda cobrança batch de atrasadas para cada pessoa com tarefa vencida (consolidação 2+ por pessoa). Automação/cron.",
+    inputSchema: {
+      type: "object",
+      properties: { ...idem },
+    },
+  },
+  {
     name: "list_persons",
     access: "read",
     description: "Pessoas (internas/externas).",
