@@ -13,6 +13,10 @@ import { AdminAccountsPayablePanel } from "@/components/domain/AdminAccountsPaya
 import { AdminRealCashFlowPanel } from "@/components/domain/AdminRealCashFlowPanel";
 import { listAccountsPayable } from "@/lib/db/queries/accounts-payable";
 import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
+import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
+import { listFinancialLiabilities } from "@/lib/db/queries/financial-liabilities";
+import { AdminFinanceClarityPanel } from "@/components/domain/AdminFinanceClarityPanel";
+import { AdminFinancialLiabilitiesPanel } from "@/components/domain/AdminFinancialLiabilitiesPanel";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 
 type TabKey = "receber" | "pagar-real" | "pagar";
@@ -49,6 +53,8 @@ export default async function AdminFinanceiroPage({
     financialSettings,
     accountsPayable,
     cashFlow,
+    dre,
+    liabilities,
   ] = await Promise.all([
     listAdminReceivables(),
     listAdminPayables(),
@@ -57,6 +63,8 @@ export default async function AdminFinanceiroPage({
     getFinancialSettings(),
     listAccountsPayable(),
     loadRealCashFlowSummary(asOf),
+    loadDreCompetenceSummary(defaultCompetenceYm),
+    listFinancialLiabilities(),
   ]);
 
   const clientOptions = clients.map((c) => ({ id: c.id, name: c.name }));
@@ -75,10 +83,15 @@ export default async function AdminFinanceiroPage({
         searchParamName="tab"
       />
       <AdminFinancialSettingsPanel settings={financialSettings} />
+      <AdminFinanceClarityPanel dre={dre} cashFlow={cashFlow} />
       <AdminRealCashFlowPanel
         summary={cashFlow}
         initialCashBalance={financialSettings.initialCashBalance}
         initialCashDate={financialSettings.initialCashDate}
+      />
+      <AdminFinancialLiabilitiesPanel
+        rows={liabilities}
+        defaultCompetenceYm={defaultCompetenceYm}
       />
       {tab === "receber" ? (
         <AdminFinanceReceivablesPanel

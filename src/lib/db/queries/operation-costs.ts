@@ -7,6 +7,11 @@ import { resolveOperationCostMonthlyAmount } from "@/lib/utils/operation-cost-am
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
 import { sumTaxableRevenueByOperationForMonth } from "@/lib/utils/operation-taxable-revenue";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
+import {
+  competenceMonthFromYm,
+  lastDayOfYm,
+  spansCompetenceMonth,
+} from "@/lib/utils/competence-month";
 import { ACTIVE_STATUSES } from "@/lib/utils/operation-status";
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -551,6 +556,7 @@ export async function getOperationMonthlyCosts(
 export async function getOperationsMonthlyCostsBatch(
   operationIds: string[],
   supabaseClient?: SupabaseClient<Database>,
+  refYmOverride?: string,
 ): Promise<Map<string, OperationCostBreakdown>> {
   const uniqueIds = [...new Set(operationIds)];
   if (uniqueIds.length === 0) return new Map();
@@ -558,26 +564,43 @@ export async function getOperationsMonthlyCostsBatch(
   const supabase = supabaseClient ?? (await createServer());
   const today = todayISO();
 
-  const refYm = today.slice(0, 7);
+  const refYm = refYmOverride ?? today.slice(0, 7);
+  const competenceScoped = refYmOverride !== undefined;
+  const monthStart = competenceScoped ? competenceMonthFromYm(refYm) : null;
+  const monthEnd = competenceScoped ? lastDayOfYm(refYm) : null;
+
+  let costsQuery = applyOperationCostNotVoided(
+    supabase.from("operation_costs").select("*"),
+  ).in("operation_id", uniqueIds);
+  if (competenceScoped && monthStart && monthEnd) {
+    costsQuery = costsQuery
+      .lte("started_at", monthEnd)
+      .or(`ended_at.is.null,ended_at.gte.${monthStart}`);
+  } else {
+    costsQuery = applyOperationCostVigentForBreakdown(costsQuery, today);
+  }
+
+  let allocQuery = supabase
+    .from("allocations")
+    .select(
+      `${ALLOC_SELECT_FIELDS},
+        frente:frentes!fk_allocations_frente_id!inner(id, operation_id, archived_at)`,
+    )
+    .is("frente.archived_at", null)
+    .in("frente.operation_id", uniqueIds);
+  if (competenceScoped && monthStart) {
+    allocQuery = allocQuery.or(`end_date.is.null,end_date.gte.${monthStart}`);
+  } else {
+    allocQuery = allocQuery.or(`end_date.is.null,end_date.gt.${today}`);
+  }
 
   const [opsRes, costsRes, allocRes, chargesRes] = await Promise.all([
     supabase
       .from("operation_financials")
       .select("operation_id, monthly_recurring_revenue, tax_rate_pct")
       .in("operation_id", uniqueIds),
-    applyOperationCostVigentForBreakdown(
-      supabase.from("operation_costs").select("*"),
-      today,
-    ).in("operation_id", uniqueIds),
-    supabase
-      .from("allocations")
-      .select(
-        `${ALLOC_SELECT_FIELDS},
-        frente:frentes!fk_allocations_frente_id!inner(id, operation_id, archived_at)`,
-      )
-      .is("frente.archived_at", null)
-      .in("frente.operation_id", uniqueIds)
-      .or(`end_date.is.null,end_date.gt.${today}`),
+    costsQuery,
+    allocQuery,
     supabase
       .from("client_charges")
       .select("operation_id, status, competence, amount, discount_amount")
@@ -619,6 +642,14 @@ export async function getOperationsMonthlyCostsBatch(
   const costsByOp = new Map<string, OperationCostRow[]>();
   for (const r of costsRes.data ?? []) {
     const raw = r as RawCostRow;
+    if (
+      competenceScoped &&
+      monthStart &&
+      monthEnd &&
+      !spansCompetenceMonth(raw.started_at, raw.ended_at, monthStart, monthEnd)
+    ) {
+      continue;
+    }
     const opMeta = (opsRes.data ?? []).find(
       (o) => o.operation_id === raw.operation_id,
     );
@@ -649,18 +680,22 @@ export async function getOperationsMonthlyCostsBatch(
     allocsByOp.set(frente.operation_id, list);
   }
 
+  const finByOpId = new Map(
+    (opsRes.data ?? []).map((o) => [o.operation_id, o] as const),
+  );
+
   const out = new Map<string, OperationCostBreakdown>();
-  for (const op of opsRes.data ?? []) {
-    const opId = op.operation_id;
+  for (const opId of uniqueIds) {
+    const op = finByOpId.get(opId);
     const chargedRevenue =
-      op.monthly_recurring_revenue === null ||
-      op.monthly_recurring_revenue === undefined
+      op?.monthly_recurring_revenue === null ||
+      op?.monthly_recurring_revenue === undefined
         ? null
-        : Number(op.monthly_recurring_revenue);
+        : Number(op?.monthly_recurring_revenue);
     const taxRatePct =
-      op.tax_rate_pct === null || op.tax_rate_pct === undefined
+      op?.tax_rate_pct === null || op?.tax_rate_pct === undefined
         ? null
-        : Number(op.tax_rate_pct);
+        : Number(op?.tax_rate_pct);
     out.set(
       opId,
       computeBreakdown(

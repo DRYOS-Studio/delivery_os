@@ -22,4 +22,12 @@ export const financialSettingsSchema = z.object({
     .max(4000)
     .optional()
     .transform((v) => (v && v.trim() !== "" ? v.trim() : null)),
+  monthly_profit_goal: z
+    .union([z.string(), z.number()])
+    .optional()
+    .transform((v) => {
+      if (v === undefined || v === "") return 25000;
+      const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
+      return Number.isFinite(n) && n >= 0 ? n : 25000;
+    }),
 });

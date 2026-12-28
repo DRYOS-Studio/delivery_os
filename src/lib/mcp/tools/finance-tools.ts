@@ -99,6 +99,7 @@ export async function mcpGetFinancialSettings(
         settings: {
           initial_cash_balance: row.initialCashBalance,
           initial_cash_date: row.initialCashDate,
+          monthly_profit_goal: row.monthlyProfitGoal,
           notes: row.notes,
           updated_at: row.updatedAt,
         },
@@ -131,6 +132,7 @@ export async function mcpUpdateFinancialSettings(
       {
         initialCashBalance: parsed.data.initial_cash_balance,
         initialCashDate: parsed.data.initial_cash_date,
+        monthlyProfitGoal: parsed.data.monthly_profit_goal,
         notes: parsed.data.notes,
       },
       supabase,
@@ -141,6 +143,7 @@ export async function mcpUpdateFinancialSettings(
         settings: {
           initial_cash_balance: row.initialCashBalance,
           initial_cash_date: row.initialCashDate,
+          monthly_profit_goal: row.monthlyProfitGoal,
           notes: row.notes,
           updated_at: row.updatedAt,
         },

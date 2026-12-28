@@ -24,6 +24,10 @@ import {
   type ClientChargeStatus,
 } from "@/lib/utils/client-charge-status";
 import {
+  listContractPriceSteps,
+  toPriceStepSlices,
+} from "@/lib/db/queries/contract-price-steps";
+import {
   buildPlannedChargesFromContract,
   DEFAULT_CHARGE_MONTHS_AHEAD,
   plannedChargeKey,
@@ -483,16 +487,20 @@ export async function generateClientChargesFromContract(
   const operationId =
     contract.operationId ??
     (await pickOperationForClient(contract.clientId, supabase));
+  const db = await resolveSupabase(supabase);
+  const priceSteps = toPriceStepSlices(
+    await listContractPriceSteps(contractId, db),
+  );
   const planned = buildPlannedChargesFromContract(
     contract,
     operationId,
     monthsAhead,
+    priceSteps,
   );
   if (planned.length === 0) {
     return { inserted: 0, skipped: 0, chargeIds: [] };
   }
 
-  const db = await resolveSupabase(supabase);
   const existingByKey = await loadExistingChargeSlotsByContract(db, contractId);
   let inserted = 0;
   let skipped = 0;

@@ -61,6 +61,15 @@ function chargeGenSupabase(slots: SlotRow[]) {
           }),
         };
       }
+      if (table === "contract_price_steps") {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
       if (table === "client_charges") {
         const matchFilters = (filters: [string, string][]) =>
           slots.filter((r) =>

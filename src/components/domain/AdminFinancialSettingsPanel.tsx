@@ -42,7 +42,8 @@ export function AdminFinancialSettingsPanel({
           Caixa base
         </h2>
         <p className="text-sm text-mute">
-          Saldo de referência antes das movimentações registradas no sistema.
+          Saldo de abertura do dia (data de referência ≥ início do extrato
+          consolidado no caixa real).
         </p>
       </div>
       {settings.initialCashDate && settings.initialCashBalance !== null && (
@@ -80,12 +81,22 @@ export function AdminFinancialSettingsPanel({
           />
         </label>
         <label className="text-sm text-ink grid gap-1">
-          Data de referência
+          Data de abertura (≥)
           <input
             name="initial_cash_date"
             type="date"
             className="rounded border border-line bg-cream-paper px-3 py-2 text-sm"
             defaultValue={settings.initialCashDate ?? ""}
+          />
+        </label>
+        <label className="text-sm text-ink grid gap-1">
+          Meta lucro líquido / mês (R$)
+          <input
+            name="monthly_profit_goal"
+            type="text"
+            inputMode="decimal"
+            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm"
+            defaultValue={String(settings.monthlyProfitGoal)}
           />
         </label>
         <label className="text-sm text-ink grid gap-1">
