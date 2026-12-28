@@ -20,6 +20,7 @@ export type PersonListItem = {
   specialty: string | null;
   externalRole: string | null;
   email: string | null;
+  whatsapp: string | null;
   clientId: string | null;
   clientName: string | null;
 };
@@ -60,7 +61,7 @@ export async function listPersons(
     .from("persons")
     .select(
       `
-      id, name, kind, specialty, external_role, email, client_id,
+      id, name, kind, specialty, external_role, email, whatsapp, client_id,
       client:clients(name)
       `,
     )
@@ -91,6 +92,10 @@ export async function listPersons(
       p.kind === "external" && isAdmin
         ? contactMap.get(p.id)?.email ?? null
         : null;
+    const externalWhatsapp =
+      p.kind === "external" && isAdmin
+        ? (p.whatsapp ?? contactMap.get(p.id)?.phone ?? null)
+        : null;
     return {
       id: p.id,
       name: p.name,
@@ -98,6 +103,7 @@ export async function listPersons(
       specialty: p.specialty,
       externalRole: p.external_role,
       email: p.kind === "internal" ? p.email : externalEmail,
+      whatsapp: p.kind === "internal" ? p.whatsapp : externalWhatsapp,
       clientId: p.client_id,
       clientName: p.client?.name ?? null,
     };
@@ -122,9 +128,10 @@ export async function getPerson(id: string): Promise<PersonDetail | null> {
       return {
         ...data,
         email: contacts?.email ?? null,
+        whatsapp: data.whatsapp ?? contacts?.phone ?? null,
       };
     }
-    return { ...data, email: null };
+    return { ...data, email: null, whatsapp: null };
   }
   const profile = await getProfile();
   if (profile?.role !== "admin") return data;

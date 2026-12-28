@@ -4,14 +4,26 @@ const m = vi.hoisted(() => ({ inserts: [] as unknown[], updates: [] as unknown[]
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth/server", () => ({ requireUserAction: async () => ({ ok: true, data: { id: "u" } }), requireAdminAction: vi.fn() }));
 vi.mock("@/lib/db/queries/tasks", () => ({ getTask: async () => m.current }));
+vi.mock("@/lib/notifications/task-whatsapp", () => ({
+  notifyTaskAssignedWhatsAppFireAndForget: vi.fn(),
+}));
 vi.mock("@/lib/db/client", () => ({
   createServer: async () => ({
     rpc: async () => ({ error: null }),
-    from: (table: string) => ({
-      select: () => ({ eq: () => ({ single: async () => ({ data: { operation_id: "op" }, error: null }) }) }),
-      insert: (v: unknown) => { m.inserts.push([table, v]); return { select: () => ({ single: async () => ({ data: { id: "new", operation_id: "op" }, error: null }) }) }; },
-      update: (v: unknown) => { m.updates.push([table, v]); return { eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: { id: "task" }, error: null }) }) }) }; },
-    }),
+    from: (table: string) => {
+      if (table === "task_assignees") {
+        return {
+          select: () => ({
+            eq: async () => ({ data: [], error: null }),
+          }),
+        };
+      }
+      return {
+        select: () => ({ eq: () => ({ single: async () => ({ data: { operation_id: "op" }, error: null }) }) }),
+        insert: (v: unknown) => { m.inserts.push([table, v]); return { select: () => ({ single: async () => ({ data: { id: "new", operation_id: "op" }, error: null }) }) }; },
+        update: (v: unknown) => { m.updates.push([table, v]); return { eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: { id: "task" }, error: null }) }) }) }; },
+      };
+    },
   }),
 }));
 import { createTaskAction, updateTaskAction } from "./tasks";
@@ -44,7 +56,27 @@ describe("tarefas Geral/Design — actions", () => {
     const original = mod.createServer;
     vi.spyOn(mod, "createServer").mockImplementationOnce(async () => {
       const c = await original();
-      return { ...c, from: () => ({ update: () => ({ eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) } as unknown as Awaited<ReturnType<typeof original>>;
+      return {
+        ...c,
+        from: (table: string) => {
+          if (table === "task_assignees") {
+            return {
+              select: () => ({
+                eq: async () => ({ data: [], error: null }),
+              }),
+            };
+          }
+          return {
+            update: () => ({
+              eq: () => ({
+                select: () => ({
+                  maybeSingle: async () => ({ data: null, error: null }),
+                }),
+              }),
+            }),
+          };
+        },
+      } as unknown as Awaited<ReturnType<typeof original>>;
     });
     expect(await updateTaskAction("task", fd({ title: "Peça", status: "doing" }))).toMatchObject({ ok: false, code: "not_updated" });
   });

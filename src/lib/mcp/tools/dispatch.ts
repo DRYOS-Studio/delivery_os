@@ -217,6 +217,9 @@ import {
   mcpListTaskStatuses,
   mcpUpdateTask,
   mcpRegisterDesignDeliveryVersion,
+  mcpSendAllOverdueWhatsAppCharges,
+  mcpSendPersonOverdueWhatsAppCharge,
+  mcpSendTaskWhatsAppCharge,
 } from "@/lib/mcp/tools/task-tools";
 import { mcpListActivityEvents } from "@/lib/mcp/tools/activity-tools";
 
@@ -652,6 +655,35 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     case "add_task_comment": {
       const r = await mcpAddTaskComment(ctx.supabase, args, ctx.callerUserId);
       return r;
+    }
+    case "send_task_whatsapp_charge": {
+      const r = await mcpSendTaskWhatsAppCharge(args);
+      return r.ok
+        ? { ok: true, data: { sent: r.sent, skipped: r.skipped, failed: r.failed } }
+        : { ok: false, error: r.message, ...(r.notFound ? { notFound: true } : {}) };
+    }
+    case "send_person_overdue_whatsapp_charge": {
+      const r = await mcpSendPersonOverdueWhatsAppCharge(args);
+      return r.ok
+        ? {
+            ok: true,
+            data: { template: r.template, skipped: r.skipped ?? false },
+          }
+        : { ok: false, error: r.message };
+    }
+    case "send_all_overdue_whatsapp_charges": {
+      const r = await mcpSendAllOverdueWhatsAppCharges(args);
+      return r.ok
+        ? {
+            ok: true,
+            data: {
+              persons: r.persons,
+              sent: r.sent,
+              skipped: r.skipped,
+              failed: r.failed,
+            },
+          }
+        : { ok: false, error: r.message };
     }
     case "list_persons": {
       const r = await mcpListPersons(ctx, args);

@@ -19,6 +19,7 @@ import {
 } from "@/lib/db/queries/tasks";
 import { ActivityFeedSection } from "@/components/domain/ActivityFeedSection";
 import { TaskCommentsSection } from "@/components/domain/TaskCommentsSection";
+import { TaskWhatsAppChargeButton } from "@/components/domain/TaskWhatsAppChargeButton";
 
 export default async function Page({
   params,
@@ -84,6 +85,11 @@ export default async function Page({
         parents={parents}
         isAdmin={isAdmin}
       />
+      {task.assignees.length > 0 && (
+        <div className="mt-4">
+          <TaskWhatsAppChargeButton taskId={tid} />
+        </div>
+      )}
       <ActivityFeedSection
         events={activityEvents}
         scope={{ kind: "task", taskId: tid }}

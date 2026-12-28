@@ -91,6 +91,7 @@ export function PersonsTable({
             <Th>Tipo</Th>
             <Th>Especialidade / Papel</Th>
             <Th>E-mail</Th>
+            <Th>WhatsApp</Th>
             <Th>Cliente</Th>
             <Th className="text-right">Ações</Th>
           </tr>
@@ -121,6 +122,20 @@ export function PersonsTable({
                 {p.email ? (
                   <a href={`mailto:${p.email}`} className="hover:underline">
                     {p.email}
+                  </a>
+                ) : (
+                  "—"
+                )}
+              </Td>
+              <Td className="font-mono text-xs text-mute">
+                {p.whatsapp ? (
+                  <a
+                    href={`https://wa.me/${p.whatsapp.replace(/\D/g, "")}`}
+                    className="hover:underline"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {p.whatsapp}
                   </a>
                 ) : (
                   "—"

@@ -8,9 +8,20 @@
 
 import type { DailyDigestData } from "./digest-types";
 
-export type NotificationEvent = "frente_stale" | "sla_breach" | "daily_digest";
+export type NotificationEvent =
+  | "frente_stale"
+  | "sla_breach"
+  | "daily_digest"
+  | "whatsapp_task_assigned"
+  | "whatsapp_task_charge"
+  | "whatsapp_task_overdue_summary";
 
-export type SubjectKind = "frente" | "sla_incident" | "daily_digest";
+export type SubjectKind =
+  | "frente"
+  | "sla_incident"
+  | "daily_digest"
+  | "task"
+  | "person";
 
 export type FrenteStaleContext = {
   actionable_status: string;

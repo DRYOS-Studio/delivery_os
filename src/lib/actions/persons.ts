@@ -30,6 +30,7 @@ function parseFormData(formData: FormData) {
     contracted_weekly_hours: (
       (formData.get("contracted_weekly_hours") as string | null) ?? ""
     ).trim(),
+    whatsapp: ((formData.get("whatsapp") as string | null) ?? "").trim(),
   };
 }
 
@@ -72,6 +73,7 @@ export async function createPersonAction(
           specialty: data.specialty,
           external_role: null,
           client_id: null,
+          whatsapp: data.whatsapp ?? null,
         }
       : {
           kind: "external",
@@ -80,6 +82,7 @@ export async function createPersonAction(
           specialty: null,
           external_role: data.external_role,
           client_id: data.client_id,
+          whatsapp: data.whatsapp ?? null,
         };
 
   const { data: row, error: dbError } = await supabase
@@ -95,11 +98,18 @@ export async function createPersonAction(
   }
   if (!row) return err("Falha inesperada ao criar Pessoa.", "no_data");
 
-  if (data.kind === "external" && data.email) {
+  if (
+    data.kind === "external" &&
+    (data.email || data.whatsapp)
+  ) {
     const adminGuard = await requireAdminAction();
     if (!adminGuard.ok) return adminGuard;
     try {
-      await upsertPersonExternalContacts(row.id, data.email);
+      await upsertPersonExternalContacts(
+        row.id,
+        data.email ?? null,
+        data.whatsapp ?? null,
+      );
     } catch (e) {
       await supabase.from("persons").delete().eq("id", row.id);
       const message = e instanceof Error ? e.message : "Falha ao salvar contato.";
@@ -156,12 +166,14 @@ export async function updatePersonAction(
           name: data.name,
           email: data.email ?? null,
           specialty: data.specialty,
+          whatsapp: data.whatsapp ?? null,
         }
       : {
           name: data.name,
           email: null,
           external_role: data.external_role,
           client_id: data.client_id,
+          whatsapp: data.whatsapp ?? null,
         };
 
   const supabase = await createServer();
@@ -176,11 +188,18 @@ export async function updatePersonAction(
     return dbErr(dbError, "updatePersonAction");
   }
 
-  if (data.kind === "external" && data.email !== undefined) {
+  if (
+    data.kind === "external" &&
+    (data.email !== undefined || data.whatsapp !== undefined)
+  ) {
     const adminGuardExternal = await requireAdminAction();
     if (!adminGuardExternal.ok) return adminGuardExternal;
     try {
-      await upsertPersonExternalContacts(id, data.email ?? null);
+      await upsertPersonExternalContacts(
+        id,
+        data.email ?? null,
+        data.whatsapp ?? null,
+      );
     } catch (e) {
       const message = e instanceof Error ? e.message : "Falha ao salvar contato.";
       return err(message, "db_error");

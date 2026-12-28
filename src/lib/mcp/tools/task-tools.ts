@@ -13,6 +13,14 @@ import { mcpTaskStatusKeySchema, taskSchema } from "@/lib/validators/task";
 import { defaultTaskStatusCatalog } from "@/lib/tasks/task-status-catalog";
 import { z } from "zod";
 import { DESIGN_KEYS, mcpTaskCreateFields, mcpRegisterDesignDeliverySchema } from "@/lib/mcp/tool-args/task-design";
+import { createAdmin } from "@/lib/db/client";
+import {
+  notifyTaskAssignedWhatsAppFireAndForget,
+  sendOverdueWhatsAppBatchForAllAssignees,
+  sendPersonOverdueWhatsAppBatch,
+  sendTaskChargeWhatsAppToAllAssignees,
+  sendTaskChargeWhatsAppToPerson,
+} from "@/lib/notifications/task-whatsapp";
 
 async function assertActiveTaskStatus(
   supabase: SupabaseClient<Database>,
@@ -326,6 +334,8 @@ export async function mcpCreateDeliveryTask(
     };
   }
 
+  notifyTaskAssignedWhatsAppFireAndForget(row.id, data.assignee_person_ids);
+
   return { ok: true, id: row.id, operation_id: row.operation_id };
 }
 
@@ -401,6 +411,7 @@ export async function mcpCreateAreaTask(
       message: `Tarefa criada (id ${row.id}), mas o responsável foi recusado: ${syncErr.message} Use update_task para ajustar; não recrie a tarefa.`,
     };
   }
+  notifyTaskAssignedWhatsAppFireAndForget(row.id, data.assignee_person_ids);
   return { ok: true, id: row.id, operation_id: row.operation_id };
 }
 
@@ -540,6 +551,13 @@ export async function mcpUpdateTask(
   }
 
   if (assignee_person_ids !== undefined) {
+    const { data: prevRows } = await supabase
+      .from("task_assignees")
+      .select("person_id")
+      .eq("task_id", taskId);
+    const previousAssignees = Array.isArray(prevRows)
+      ? prevRows.map((r) => r.person_id)
+      : [];
     const ids = assignee_person_ids === null ? [] : assignee_person_ids;
     const syncErr = await syncAssignees(supabase, taskId, ids);
     if (syncErr) {
@@ -547,6 +565,10 @@ export async function mcpUpdateTask(
         ok: false,
         message: syncErr.deadlock ? ASSIGNEES_DEADLOCK_PUBLIC_MESSAGE : syncErr.message,
       };
+    }
+    const newlyAssigned = ids.filter((id) => !previousAssignees.includes(id));
+    if (newlyAssigned.length > 0) {
+      notifyTaskAssignedWhatsAppFireAndForget(taskId, newlyAssigned);
     }
   }
 
@@ -672,4 +694,123 @@ export async function mcpAddTaskComment(
   }
   if (!row) return { ok: false, message: "Falha ao comentar." };
   return { ok: true, id: row.id };
+}
+
+const chargeArgs = z.object({
+  task_id: z.string().uuid(),
+  assignee_person_id: z.string().uuid().optional(),
+  idempotency_key: z.string().min(8).max(200).optional(),
+});
+
+export async function mcpSendTaskWhatsAppCharge(
+  rawArgs: Record<string, unknown>,
+): Promise<
+  | { ok: true; sent: number; skipped: number; failed: number }
+  | { ok: false; message: string; notFound?: boolean }
+> {
+  const parsed = chargeArgs.safeParse(rawArgs);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+  void parsed.data.idempotency_key;
+  const { task_id: taskId, assignee_person_id: personId } = parsed.data;
+
+  const admin = createAdmin();
+  const { data: task, error } = await admin
+    .from("tasks")
+    .select("id")
+    .eq("id", taskId)
+    .maybeSingle();
+  if (error) return { ok: false, message: error.message };
+  if (!task) return { ok: false, message: "Tarefa não encontrada.", notFound: true };
+
+  if (personId) {
+    const r = await sendTaskChargeWhatsAppToPerson({
+      taskId,
+      personId,
+      supabaseAdmin: admin,
+    });
+    if (r.skipped) return { ok: true, sent: 0, skipped: 1, failed: 0 };
+    if (!r.ok) {
+      return {
+        ok: false,
+        message:
+          r.error === "no_whatsapp"
+            ? "Responsável sem WhatsApp."
+            : "Falha ao enviar cobrança.",
+      };
+    }
+    return { ok: true, sent: 1, skipped: 0, failed: 0 };
+  }
+
+  const batch = await sendTaskChargeWhatsAppToAllAssignees(taskId);
+  return {
+    ok: true,
+    sent: batch.sent,
+    skipped: batch.skipped,
+    failed: batch.failed,
+  };
+}
+
+const personOverdueChargeArgs = z.object({
+  person_id: z.string().uuid(),
+  idempotency_key: z.string().min(8).max(200).optional(),
+});
+
+export async function mcpSendPersonOverdueWhatsAppCharge(
+  rawArgs: Record<string, unknown>,
+): Promise<
+  | { ok: true; template: string | undefined; skipped?: boolean }
+  | { ok: false; message: string; notFound?: boolean }
+> {
+  const parsed = personOverdueChargeArgs.safeParse(rawArgs);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+  void parsed.data.idempotency_key;
+  const r = await sendPersonOverdueWhatsAppBatch(parsed.data.person_id);
+  if (r.skipped) {
+    return { ok: true, template: r.template, skipped: true };
+  }
+  if (!r.ok) {
+    const msg =
+      r.error === "no_overdue"
+        ? "Nenhuma tarefa atrasada para esta pessoa."
+        : r.error === "no_whatsapp"
+          ? "Pessoa sem WhatsApp."
+          : "Falha ao enviar.";
+    return { ok: false, message: msg };
+  }
+  return { ok: true, template: r.template };
+}
+
+const allOverdueChargeArgs = z.object({
+  idempotency_key: z.string().min(8).max(200).optional(),
+});
+
+export async function mcpSendAllOverdueWhatsAppCharges(
+  rawArgs: Record<string, unknown>,
+): Promise<
+  | {
+      ok: true;
+      persons: number;
+      sent: number;
+      skipped: number;
+      failed: number;
+    }
+  | { ok: false; message: string }
+> {
+  const parsed = allOverdueChargeArgs.safeParse(rawArgs);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+  void parsed.data.idempotency_key;
+  const batch = await sendOverdueWhatsAppBatchForAllAssignees();
+  return {
+    ok: true,
+    persons: batch.persons,
+    sent: batch.sent,
+    skipped: batch.skipped,
+    failed: batch.failed,
+  };
 }

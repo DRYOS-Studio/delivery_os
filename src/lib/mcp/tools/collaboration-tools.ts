@@ -23,7 +23,7 @@ export async function mcpListPersons(
   let q = ctx.supabase
     .from("persons")
     .select(
-      "id, name, kind, email, specialty, external_role, client_id, archived_at",
+      "id, name, kind, email, whatsapp, specialty, external_role, client_id, archived_at",
     )
     .is("archived_at", null)
     .order("name", { ascending: true })
@@ -53,6 +53,7 @@ export async function mcpCreatePerson(
           specialty: p.specialty,
           external_role: null,
           client_id: null,
+          whatsapp: p.whatsapp ?? null,
         }
       : {
           kind: "external",
@@ -61,6 +62,7 @@ export async function mcpCreatePerson(
           specialty: null,
           external_role: p.external_role,
           client_id: p.client_id,
+          whatsapp: p.whatsapp ?? null,
         };
   const { data, error } = await ctx.supabase
     .from("persons")

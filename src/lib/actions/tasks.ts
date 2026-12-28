@@ -8,6 +8,9 @@ import { getTask } from "@/lib/db/queries/tasks";
 import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import { activeStatusOptions } from "@/lib/tasks/task-status-catalog";
 import {
+  notifyTaskAssignedWhatsAppFireAndForget,
+} from "@/lib/notifications/task-whatsapp";
+import {
   type TaskInput,
   taskSchemaWithStatusKeys,
   taskStatusEnumFromKeys,
@@ -83,6 +86,18 @@ async function validate(formData: FormData) {
 }
 
 /** Substituição atômica no banco: uma falha nunca apaga os responsáveis atuais. */
+async function listTaskAssigneeIds(
+  supabase: Awaited<ReturnType<typeof createServer>>,
+  taskId: string,
+): Promise<string[]> {
+  const { data } = await supabase
+    .from("task_assignees")
+    .select("person_id")
+    .eq("task_id", taskId);
+  if (!Array.isArray(data)) return [];
+  return data.map((r) => r.person_id);
+}
+
 async function syncAssignees(
   supabase: Awaited<ReturnType<typeof createServer>>,
   taskId: string,
@@ -199,6 +214,8 @@ export async function createTaskAction(
   );
   if (syncError) return assigneesErr(syncError, "createTaskAction.assignees", true);
 
+  notifyTaskAssignedWhatsAppFireAndForget(row.id, data.assignee_person_ids);
+
   revalidateForTask(row.operation_id, frenteId);
   return ok({ id: row.id, frenteId });
 }
@@ -246,6 +263,8 @@ export async function createAreaTaskAction(
   );
   if (syncError) return assigneesErr(syncError, "createAreaTaskAction.assignees", true);
 
+  notifyTaskAssignedWhatsAppFireAndForget(row.id, data.assignee_person_ids);
+
   revalidateForTask(operationId, null);
   return ok({ id: row.id });
 }
@@ -265,6 +284,7 @@ export async function updateTaskAction(
   const data = v.data;
 
   const supabase = await createServer();
+  const previousAssignees = await listTaskAssigneeIds(supabase, taskId);
   // Formulário sem `task_kind` (ex.: tarefa de área antiga) preserva tipo e briefing atuais.
   const { data: updated, error } = await supabase
     .from("tasks")
@@ -294,6 +314,13 @@ export async function updateTaskAction(
     data.assignee_person_ids,
   );
   if (syncError) return assigneesErr(syncError, "updateTaskAction.assignees", false);
+
+  const newlyAssigned = data.assignee_person_ids.filter(
+    (id) => !previousAssignees.includes(id),
+  );
+  if (newlyAssigned.length > 0) {
+    notifyTaskAssignedWhatsAppFireAndForget(taskId, newlyAssigned);
+  }
 
   revalidateForTask(current.operationId, current.frenteId);
   return ok({ id: taskId, frenteId: current.frenteId });

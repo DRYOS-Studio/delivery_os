@@ -4,6 +4,10 @@ import type { Database } from "@/lib/db/types";
 import { mcpUpdateTaskSchema } from "@/lib/mcp/tool-args/task-update";
 import { mcpUpdateTask } from "@/lib/mcp/tools/task-tools";
 
+vi.mock("@/lib/notifications/task-whatsapp", () => ({
+  notifyTaskAssignedWhatsAppFireAndForget: vi.fn(),
+}));
+
 const TASK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 describe("mcpUpdateTaskSchema", () => {
@@ -54,6 +58,9 @@ describe("mcpUpdateTask handler", () => {
         }
         if (table === "task_assignees") {
           return {
+            select: () => ({
+              eq: async () => ({ data: [], error: null }),
+            }),
             delete: deleteAssignees,
             insert: vi.fn(() => ({ error: null })),
           };

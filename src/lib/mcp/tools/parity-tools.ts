@@ -35,7 +35,7 @@ export async function mcpGetPerson(
   const { data, error } = await ctx.supabase
     .from("persons")
     .select(
-      "id, name, kind, email, specialty, external_role, client_id, archived_at, created_at, updated_at, compensation:person_compensation(hourly_rate, monthly_compensation, contracted_weekly_hours)",
+      "id, name, kind, email, whatsapp, specialty, external_role, client_id, archived_at, created_at, updated_at, compensation:person_compensation(hourly_rate, monthly_compensation, contracted_weekly_hours)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -79,6 +79,7 @@ export async function mcpUpdatePerson(
           specialty: p.specialty,
           external_role: null,
           client_id: null,
+          whatsapp: p.whatsapp ?? null,
         }
       : {
           kind: "external" as const,
@@ -87,6 +88,7 @@ export async function mcpUpdatePerson(
           specialty: null,
           external_role: p.external_role,
           client_id: p.client_id,
+          whatsapp: p.whatsapp ?? null,
         };
   const { error } = await ctx.supabase.from("persons").update(row).eq("id", id);
   if (error) return { ok: false, message: error.message };
