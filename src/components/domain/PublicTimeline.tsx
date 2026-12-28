@@ -51,34 +51,23 @@ export function PublicTimeline({
 
   return (
     <section className="mb-9">
-      <div className="flex items-center gap-2 mb-4">
-        <h2 className="font-display text-lg text-ink font-semibold">
-          Reuniões e decisões
-        </h2>
-        <Pill variant="neutral">{items.length}</Pill>
-      </div>
+      <h2 className="font-display text-lg text-ink font-semibold mb-4">
+        Reuniões e decisões
+      </h2>
 
-      {items.length === 0 ? (
-        <Card>
-          <p className="text-sm text-mute text-center py-2">
-            Nenhuma reunião ou decisão pública registrada ainda.
-          </p>
-        </Card>
-      ) : (
-        <ul className="space-y-3">
-          {visible.map((item) => (
-            <TimelineItem
-              key={`${item.type}-${item.payload.id}`}
-              item={item}
-            />
-          ))}
-          {items.length > LIMIT && (
-            <li className="text-xs text-mute font-mono">
-              Mostrando {LIMIT} de {items.length}.
-            </li>
-          )}
-        </ul>
-      )}
+      <ul className="space-y-3">
+        {visible.map((item) => (
+          <TimelineItem
+            key={`${item.type}-${item.payload.id}`}
+            item={item}
+          />
+        ))}
+        {items.length > LIMIT && (
+          <li className="text-xs text-mute font-mono">
+            Mostrando {LIMIT} de {items.length}.
+          </li>
+        )}
+      </ul>
     </section>
   );
 }

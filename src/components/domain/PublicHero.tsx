@@ -1,38 +1,26 @@
 import { Pill } from "@/components/ui/Pill";
-import type { PublicOperationView } from "@/lib/db/queries/public";
-import { formatHours } from "@/lib/utils/sla";
+import type { PublicOperationHeader } from "@/lib/db/queries/public-portal-dto";
 import {
-  statusLabel,
-  statusPillVariant,
-} from "@/lib/utils/operation-status";
+  publicPortalStatusLabel,
+  publicPortalStatusVariant,
+} from "@/lib/public-portal/client-operation-status";
 
 export function PublicHero({
-  op,
+  header,
 }: {
-  op: PublicOperationView;
+  header: PublicOperationHeader;
 }): React.JSX.Element {
   return (
     <section className="mb-8">
       <p className="font-mono text-[10px] uppercase tracking-wider text-mute mb-2">
-        {op.clientName}
+        {header.clientName}
       </p>
-      <h1 className="font-display text-3xl font-semibold text-ink leading-tight mb-3">
-        {op.name}
+      <h1 className="font-display text-2xl sm:text-3xl font-semibold text-ink leading-tight mb-3 break-words">
+        {header.name}
       </h1>
-      <div className="flex items-center gap-2 flex-wrap">
-        <Pill variant="sage" showDot>
-          {op.catalogLineLabel}
-        </Pill>
-        <Pill variant={statusPillVariant(op.status)}>
-          {statusLabel(op.status)}
-        </Pill>
-        {(op.responseHours !== null || op.resolutionHours !== null) && (
-          <Pill variant="oak">
-            SLA: resp {formatHours(op.responseHours)} · res{" "}
-            {formatHours(op.resolutionHours)}
-          </Pill>
-        )}
-      </div>
+      <Pill variant={publicPortalStatusVariant(header.status)} showDot>
+        {publicPortalStatusLabel(header.status)}
+      </Pill>
     </section>
   );
 }

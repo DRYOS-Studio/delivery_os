@@ -1,5 +1,5 @@
 import { Avatar, type AvatarColor } from "@/components/ui/Avatar";
-import type { TeamPerson } from "@/lib/db/queries/public-report";
+import type { PublicTeamMember } from "@/lib/db/queries/public-portal-dto";
 import { getInitials } from "@/lib/utils/initials";
 
 const COLOR_CYCLE: AvatarColor[] = ["oak", "sage-deep", "oak-light"];
@@ -11,7 +11,7 @@ function colorForIndex(i: number): AvatarColor {
 export function PublicTeamGrid({
   people,
 }: {
-  people: TeamPerson[];
+  people: PublicTeamMember[];
 }): React.JSX.Element {
   if (people.length === 0) return <></>;
 
@@ -37,7 +37,7 @@ export function PublicTeamGrid({
       >
         {people.map((p, i) => (
           <article
-            key={p.personId}
+            key={`${p.name}-${p.roleLabel}-${i}`}
             className="bg-card border border-line rounded-lg p-6 flex flex-col items-center text-center transition-all hover:shadow-md hover:-translate-y-0.5"
           >
             <Avatar

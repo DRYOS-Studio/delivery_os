@@ -2,7 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
 import type {
-  IncidentListItem,
+  PublicIncidentListItem,
   IncidentSeverity,
   IncidentStatus,
 } from "@/lib/db/queries/incidents";
@@ -45,7 +45,7 @@ export function PublicSLAList({
   incidents,
   op,
 }: {
-  incidents: IncidentListItem[];
+  incidents: PublicIncidentListItem[];
   op: OpSLAConfig;
 }): React.JSX.Element {
   const hasSLA = op.response_hours !== null || op.resolution_hours !== null;
@@ -55,24 +55,21 @@ export function PublicSLAList({
 
   return (
     <section className="mb-9">
-      <div className="flex items-center gap-2 mb-4">
-        <h2 className="font-display text-lg text-ink font-semibold">
-          SLA &amp; incidentes
-        </h2>
-        <Pill variant="neutral">{incidents.length}</Pill>
-      </div>
+      <h2 className="font-display text-lg text-ink font-semibold mb-4">
+        Atendimento
+      </h2>
 
       {hasSLA && (
         <Card className="mb-4">
-          <p className="text-sm text-ink-soft">
+          <p className="text-sm text-ink-soft break-words">
             <span className="font-mono text-[10px] text-mute uppercase tracking-wide">
-              Compromisso:
+              Compromisso de atendimento:
             </span>{" "}
-            Resposta em até{" "}
+            Primeira resposta em até{" "}
             <span className="font-semibold">
               {formatHours(op.response_hours)}
             </span>{" "}
-            · Resolução em até{" "}
+            · Solução em até{" "}
             <span className="font-semibold">
               {formatHours(op.resolution_hours)}
             </span>
@@ -80,13 +77,7 @@ export function PublicSLAList({
         </Card>
       )}
 
-      {incidents.length === 0 ? (
-        <Card>
-          <p className="text-sm text-mute text-center py-2">
-            Nenhum incidente registrado.
-          </p>
-        </Card>
-      ) : (
+      {incidents.length > 0 && (
         <ul className="space-y-2">
           {incidents.map((i) => (
             <Row key={i.id} incident={i} op={op} />
@@ -101,7 +92,7 @@ function Row({
   incident,
   op,
 }: {
-  incident: IncidentListItem;
+  incident: PublicIncidentListItem;
   op: OpSLAConfig;
 }) {
   const breach = slaBreachLevel(
@@ -150,13 +141,13 @@ function Row({
               {relativeFromNow(incident.openedAt)}
               {incident.respondedAt && (
                 <>
-                  {" · resp. "}
+                  {" · respondido "}
                   {relativeFromNow(incident.respondedAt)}
                 </>
               )}
               {incident.resolvedAt && (
                 <>
-                  {" · resolv. "}
+                  {" · resolvido "}
                   {relativeFromNow(incident.resolvedAt)}
                 </>
               )}

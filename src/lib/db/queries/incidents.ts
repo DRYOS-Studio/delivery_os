@@ -30,6 +30,21 @@ export type IncidentListItem = {
 const INCIDENT_FIELDS =
   "id, title, description, severity, status, opened_at, responded_at, resolved_at, opened_by, source, problem_origin, occurrence_count, ntfy_topic, closed_via";
 
+const PUBLIC_INCIDENT_FIELDS =
+  "id, title, description, severity, status, opened_at, responded_at, resolved_at, problem_origin";
+
+export type PublicIncidentListItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  severity: IncidentSeverity;
+  status: IncidentStatus;
+  openedAt: string;
+  respondedAt: string | null;
+  resolvedAt: string | null;
+  problemOrigin: IncidentProblemOrigin;
+};
+
 async function resolveAuthorEmails(
   ids: ReadonlyArray<string>,
 ): Promise<Map<string, string>> {
@@ -133,18 +148,41 @@ export async function countOpenIncidents(
 }
 
 // Public: usa createAdmin (bypassa RLS); exclui cancelled
+function mapPublicIncidentRow(r: {
+  id: string;
+  title: string;
+  description: string | null;
+  severity: IncidentSeverity;
+  status: IncidentStatus;
+  opened_at: string;
+  responded_at: string | null;
+  resolved_at: string | null;
+  problem_origin: IncidentProblemOrigin;
+}): PublicIncidentListItem {
+  return {
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    severity: r.severity,
+    status: r.status,
+    openedAt: r.opened_at,
+    respondedAt: r.responded_at,
+    resolvedAt: r.resolved_at,
+    problemOrigin: r.problem_origin,
+  };
+}
+
 export async function listPublicIncidents(
   operationId: string,
-): Promise<IncidentListItem[]> {
+): Promise<PublicIncidentListItem[]> {
   const admin = createAdmin();
   const { data, error } = await admin
     .from("sla_incidents")
-    .select(INCIDENT_FIELDS)
+    .select(PUBLIC_INCIDENT_FIELDS)
     .eq("operation_id", operationId)
     .neq("status", "cancelled")
     .order("opened_at", { ascending: false });
   if (error) throw new Error(`listPublicIncidents: ${error.message}`);
   if (!data) return [];
-  // sem opener email pra view pública
-  return mapWithEmails(data, new Map());
+  return data.map(mapPublicIncidentRow);
 }
