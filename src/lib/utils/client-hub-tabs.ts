@@ -54,7 +54,11 @@ export const CLIENT_HUB_TABS: readonly ClientHubTabDef[] = [
     label: "Ferramentas",
     href: (id) => `/clients/${id}/ferramentas`,
   },
-  { key: "diagnostico", label: "Diagnóstico", href: (id) => `/clients/${id}/diagnostico` },
+  {
+    key: "diagnostico",
+    label: "Diagnóstico",
+    href: (id) => `/clients/${id}/diagnostic`,
+  },
   { key: "tarefas", label: "Tarefas", href: (id) => `/clients/${id}/tarefas` },
 ] as const;
 

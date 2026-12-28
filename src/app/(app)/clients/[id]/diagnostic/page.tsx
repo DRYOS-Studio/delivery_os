@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { ClientDiagnosticSummaryCard } from "@/components/domain/ClientDiagnosticSummaryCard";
 import { ManagementDiagnosticReport } from "@/components/domain/ManagementDiagnosticReport";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { getClient } from "@/lib/db/queries/clients";
@@ -32,6 +33,11 @@ export default async function Page({
         <PageHeader
           title="Diagnóstico de Gestão"
           subtitle={`${client.name} · Avaliação de Maturidade`}
+        />
+        <ClientDiagnosticSummaryCard
+          diagnostic={diagnostic}
+          clientId={client.id}
+          showReportLink={false}
         />
       </div>
       <ManagementDiagnosticReport
