@@ -18,6 +18,8 @@ import type { AccountPayableRow } from "@/lib/db/queries/accounts-payable";
 
 export type CashFlowChargeInput = {
   operation_id: string | null;
+  /** Nome do cliente para labels de projeção; opcional para não quebrar chamadas existentes. */
+  client_name?: string | null;
   status: string;
   competence: string;
   due_date: string;
@@ -88,6 +90,62 @@ export type CashFlowUpcomingEvent = {
   direction: "in" | "out";
   label: string;
   kind: "charge" | "disbursement" | "payable" | "das" | "commission";
+};
+
+export type CashFlowUpcomingEventWithBalance = CashFlowUpcomingEvent & {
+  balanceAfter: number;
+};
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Prefixo do cliente em labels de cobrança quando o nome está disponível. */
+export function chargeProjectionLabel(
+  clientName: string | null | undefined,
+  suffix: string,
+): string {
+  const name = clientName?.trim();
+  if (!name) return suffix;
+  return `${name} — ${suffix}`;
+}
+
+/** Saldo acumulado após cada evento na ordem cronológica já definida em `events`. */
+export function attachRunningBalances(
+  startBalance: number,
+  events: CashFlowUpcomingEvent[],
+): CashFlowUpcomingEventWithBalance[] {
+  let running = startBalance;
+  return events.map((ev) => {
+    const delta = ev.direction === "in" ? ev.amount : -ev.amount;
+    running = roundMoney(running + delta);
+    return { ...ev, balanceAfter: running };
+  });
+}
+
+/** Menor saldo negativo na série (ou null se nunca ficou negativo). */
+export function findNegativeCashNadir(
+  rows: CashFlowUpcomingEventWithBalance[],
+): { date: string; balance: number } | null {
+  let worst: { date: string; balance: number } | null = null;
+  for (const row of rows) {
+    if (row.balanceAfter >= 0) continue;
+    if (!worst || row.balanceAfter < worst.balance) {
+      worst = { date: row.date, balance: row.balanceAfter };
+    }
+  }
+  return worst;
+}
+
+export const cashFlowKindDisplayLabel: Record<
+  CashFlowUpcomingEvent["kind"],
+  string
+> = {
+  charge: "Receber",
+  payable: "Conta",
+  das: "DAS",
+  commission: "Comissão",
+  disbursement: "Conta",
 };
 
 function chargeCashIn(ch: CashFlowChargeInput): number | null {
@@ -278,14 +336,25 @@ function projectedChargeFlows(
     const amount =
       resolveNetReceived(ch.paid_amount, ch.gateway_fee, ch.net_received) ?? paid;
     if (!isInOpenWindow(evt, asOf, windowEnd)) return null;
-    return { date: evt, amount, label: "Liquidação de cobrança" };
+    return {
+      date: evt,
+      amount,
+      label: chargeProjectionLabel(
+        ch.client_name,
+        "Liquidação de cobrança",
+      ),
+    };
   }
 
   const evt = ch.settled_at ?? ch.due_date;
   if (!isInOpenWindow(evt, asOf, windowEnd)) return null;
   const open = Math.max(0, netDue - paid);
   if (open <= 0) return null;
-  return { date: evt, amount: open, label: "Cobrança prevista" };
+  return {
+    date: evt,
+    amount: open,
+    label: chargeProjectionLabel(ch.client_name, "Cobrança prevista"),
+  };
 }
 
 function projectedPayableFlows(

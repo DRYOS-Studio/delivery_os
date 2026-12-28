@@ -12,6 +12,18 @@ import type { CommissionDisbursementRow } from "@/lib/utils/commission-cash-flow
 
 type Db = SupabaseClient<Database>;
 
+function clientNameFromChargeEmbed(
+  operations: unknown,
+): string | null {
+  const op = Array.isArray(operations) ? operations[0] : operations;
+  if (!op || typeof op !== "object") return null;
+  const clientEmbed = (op as { client?: unknown }).client;
+  const client = Array.isArray(clientEmbed) ? clientEmbed[0] : clientEmbed;
+  if (!client || typeof client !== "object") return null;
+  const name = (client as { name?: unknown }).name;
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
 export async function loadRealCashFlowSummary(
   asOf: string = calendarDateLocalToday(),
   client?: Db,
@@ -30,7 +42,8 @@ export async function loadRealCashFlowSummary(
     supabase
       .from("client_charges")
       .select(
-        "id, operation_id, status, competence, due_date, amount, discount_amount, paid_at, paid_amount, gateway_fee, net_received, settled_at",
+        `id, operation_id, status, competence, due_date, amount, discount_amount, paid_at, paid_amount, gateway_fee, net_received, settled_at,
+        operations ( client:clients!fk_operations_client_id ( name ) )`,
       )
       .neq("status", "cancelada"),
     supabase
@@ -109,6 +122,7 @@ export async function loadRealCashFlowSummary(
     initialCashDate: settings.initialCashDate,
     charges: (chargesRes.data ?? []).map((ch) => ({
       operation_id: ch.operation_id,
+      client_name: clientNameFromChargeEmbed(ch.operations),
       status: ch.status,
       competence: ch.competence,
       due_date: ch.due_date,
