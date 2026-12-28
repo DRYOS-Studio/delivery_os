@@ -919,6 +919,7 @@ export type Database = {
           due_date: string
           external_id: string | null
           external_provider: string | null
+          asaas_payment_id: string | null
           gateway_fee: number | null
           id: string
           net_received: number | null
@@ -944,6 +945,7 @@ export type Database = {
           due_date: string
           external_id?: string | null
           external_provider?: string | null
+          asaas_payment_id?: string | null
           gateway_fee?: number | null
           id?: string
           net_received?: number | null
@@ -969,6 +971,7 @@ export type Database = {
           due_date?: string
           external_id?: string | null
           external_provider?: string | null
+          asaas_payment_id?: string | null
           gateway_fee?: number | null
           id?: string
           net_received?: number | null
@@ -1078,6 +1081,7 @@ export type Database = {
           id: string
           initial_cash_balance: number | null
           initial_cash_date: string | null
+          monthly_profit_goal: number
           notes: string | null
           updated_at: string
         }
@@ -1086,6 +1090,7 @@ export type Database = {
           id?: string
           initial_cash_balance?: number | null
           initial_cash_date?: string | null
+          monthly_profit_goal?: number
           notes?: string | null
           updated_at?: string
         }
@@ -1094,10 +1099,153 @@ export type Database = {
           id?: string
           initial_cash_balance?: number | null
           initial_cash_date?: string | null
+          monthly_profit_goal?: number
           notes?: string | null
           updated_at?: string
         }
         Relationships: []
+      }
+      financial_liabilities: {
+        Row: {
+          created_at: string
+          creditor: string
+          due_day: number | null
+          id: string
+          installment_amount: number | null
+          kind: Database["public"]["Enums"]["financial_liability_kind"]
+          monthly_interest_rate: number | null
+          name: string
+          notes: string | null
+          original_amount: number
+          remaining_balance: number
+          remaining_installments: number | null
+          start_date: string | null
+          status: Database["public"]["Enums"]["financial_liability_status"]
+          total_installments: number | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          creditor: string
+          due_day?: number | null
+          id?: string
+          installment_amount?: number | null
+          kind: Database["public"]["Enums"]["financial_liability_kind"]
+          monthly_interest_rate?: number | null
+          name: string
+          notes?: string | null
+          original_amount: number
+          remaining_balance: number
+          remaining_installments?: number | null
+          start_date?: string | null
+          status?: Database["public"]["Enums"]["financial_liability_status"]
+          total_installments?: number | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          creditor?: string
+          due_day?: number | null
+          id?: string
+          installment_amount?: number | null
+          kind?: Database["public"]["Enums"]["financial_liability_kind"]
+          monthly_interest_rate?: number | null
+          name?: string
+          notes?: string | null
+          original_amount?: number
+          remaining_balance?: number
+          remaining_installments?: number | null
+          start_date?: string | null
+          status?: Database["public"]["Enums"]["financial_liability_status"]
+          total_installments?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      contract_price_steps: {
+        Row: {
+          contract_id: string
+          created_at: string
+          effective_from: string
+          id: string
+          monthly_amount: number
+          notes: string | null
+          updated_at: string
+        }
+        Insert: {
+          contract_id: string
+          created_at?: string
+          effective_from: string
+          id?: string
+          monthly_amount: number
+          notes?: string | null
+          updated_at?: string
+        }
+        Update: {
+          contract_id?: string
+          created_at?: string
+          effective_from?: string
+          id?: string
+          monthly_amount?: number
+          notes?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_contract_price_steps_contract"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "client_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      asaas_webhook_events: {
+        Row: {
+          asaas_payment_id: string | null
+          client_charge_id: string | null
+          created_at: string
+          error_message: string | null
+          event_id: string
+          event_type: string
+          id: string
+          payload: Json
+          processed_at: string | null
+          status: string
+        }
+        Insert: {
+          asaas_payment_id?: string | null
+          client_charge_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          event_id: string
+          event_type: string
+          id?: string
+          payload: Json
+          processed_at?: string | null
+          status: string
+        }
+        Update: {
+          asaas_payment_id?: string | null
+          client_charge_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          event_id?: string
+          event_type?: string
+          id?: string
+          payload?: Json
+          processed_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_asaas_webhook_events_client_charge"
+            columns: ["client_charge_id"]
+            isOneToOne: false
+            referencedRelation: "client_charges"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       company_payables: {
         Row: {
@@ -1179,6 +1327,8 @@ export type Database = {
           due_date: string
           id: string
           kind: Database["public"]["Enums"]["account_payable_kind"]
+          legacy_company_payable_id: string | null
+          liability_id: string | null
           notes: string | null
           operation_cost_id: string | null
           operation_id: string | null
@@ -1197,6 +1347,8 @@ export type Database = {
           due_date: string
           id?: string
           kind: Database["public"]["Enums"]["account_payable_kind"]
+          legacy_company_payable_id?: string | null
+          liability_id?: string | null
           notes?: string | null
           operation_cost_id?: string | null
           operation_id?: string | null
@@ -1215,6 +1367,8 @@ export type Database = {
           due_date?: string
           id?: string
           kind?: Database["public"]["Enums"]["account_payable_kind"]
+          legacy_company_payable_id?: string | null
+          liability_id?: string | null
           notes?: string | null
           operation_cost_id?: string | null
           operation_id?: string | null
@@ -1224,6 +1378,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "fk_accounts_payable_liability"
+            columns: ["liability_id"]
+            isOneToOne: false
+            referencedRelation: "financial_liabilities"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "fk_accounts_payable_operation"
             columns: ["operation_id"]
@@ -4137,6 +4298,13 @@ export type Database = {
         | "tax_das"
         | "other"
       account_payable_status: "prevista" | "paga" | "cancelada"
+      financial_liability_kind:
+        | "emprestimo"
+        | "parcelamento_imposto"
+        | "cartao_parcelado"
+        | "fornecedor"
+        | "outro"
+      financial_liability_status: "ativo" | "quitado" | "renegociado"
       company_payable_category:
         | "ferramentas"
         | "servicos"
@@ -4391,6 +4559,14 @@ export const Constants = {
         "other",
       ],
       account_payable_status: ["prevista", "paga", "cancelada"],
+      financial_liability_kind: [
+        "emprestimo",
+        "parcelamento_imposto",
+        "cartao_parcelado",
+        "fornecedor",
+        "outro",
+      ],
+      financial_liability_status: ["ativo", "quitado", "renegociado"],
       company_payable_category: [
         "ferramentas",
         "servicos",

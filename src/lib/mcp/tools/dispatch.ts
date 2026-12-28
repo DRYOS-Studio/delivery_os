@@ -99,6 +99,16 @@ import {
   mcpUpdateAccountPayable,
 } from "@/lib/mcp/tools/accounts-payable-tools";
 import {
+  mcpCreateFinancialLiability,
+  mcpDeleteContractPriceStep,
+  mcpGenerateLiabilityPayables,
+  mcpGetRealCashFlowSummary,
+  mcpListContractPriceSteps,
+  mcpListFinancialLiabilities,
+  mcpUpdateFinancialLiability,
+  mcpUpsertContractPriceStep,
+} from "@/lib/mcp/tools/financial-clarity-pr3-tools";
+import {
   mcpCreateClientChargeDisbursement,
   mcpListClientChargeDisbursements,
   mcpMarkClientChargeDisbursementPaid,
@@ -567,6 +577,38 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "delete_account_payable": {
       const r = await mcpDeleteAccountPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "get_real_cash_flow_summary": {
+      const r = await mcpGetRealCashFlowSummary(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_financial_liabilities": {
+      const r = await mcpListFinancialLiabilities(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_financial_liability": {
+      const r = await mcpCreateFinancialLiability(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_financial_liability": {
+      const r = await mcpUpdateFinancialLiability(ctx, args);
+      return flattenResult(r);
+    }
+    case "generate_liability_payables": {
+      const r = await mcpGenerateLiabilityPayables(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_contract_price_steps": {
+      const r = await mcpListContractPriceSteps(ctx, args);
+      return flattenResult(r);
+    }
+    case "upsert_contract_price_step": {
+      const r = await mcpUpsertContractPriceStep(ctx, args);
+      return flattenResult(r);
+    }
+    case "delete_contract_price_step": {
+      const r = await mcpDeleteContractPriceStep(ctx, args);
       return flattenResult(r);
     }
     case "list_referral_partners": {

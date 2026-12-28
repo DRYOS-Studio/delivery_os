@@ -551,6 +551,7 @@ export async function getOperationMonthlyCosts(
 export async function getOperationsMonthlyCostsBatch(
   operationIds: string[],
   supabaseClient?: SupabaseClient<Database>,
+  refYmOverride?: string,
 ): Promise<Map<string, OperationCostBreakdown>> {
   const uniqueIds = [...new Set(operationIds)];
   if (uniqueIds.length === 0) return new Map();
@@ -558,7 +559,7 @@ export async function getOperationsMonthlyCostsBatch(
   const supabase = supabaseClient ?? (await createServer());
   const today = todayISO();
 
-  const refYm = today.slice(0, 7);
+  const refYm = refYmOverride ?? today.slice(0, 7);
 
   const [opsRes, costsRes, allocRes, chargesRes] = await Promise.all([
     supabase

@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { ClientContractForm } from "@/components/domain/ClientContractForm";
+import { ContractPriceStepsSection } from "@/components/domain/ContractPriceStepsSection";
 import { requireAdmin } from "@/lib/auth/server";
+import { listContractPriceSteps } from "@/lib/db/queries/contract-price-steps";
 import { getClientContract } from "@/lib/db/queries/client-contracts";
 import { listClientOperationOptions } from "@/lib/db/queries/client-operation-options";
 
@@ -14,17 +16,21 @@ export default async function Page({
   const { id, cid } = await params;
   if (!UUID_RE.test(id) || !UUID_RE.test(cid)) notFound();
   await requireAdmin(`/clients/${id}/contratos/${cid}/edit`);
-  const [contract, operationOptions] = await Promise.all([
+  const [contract, operationOptions, priceSteps] = await Promise.all([
     getClientContract(cid),
     listClientOperationOptions(id),
+    listContractPriceSteps(cid),
   ]);
   if (!contract || contract.clientId !== id) notFound();
   return (
-    <ClientContractForm
-      mode="edit"
-      clientId={id}
-      contract={contract}
-      operationOptions={operationOptions}
-    />
+    <>
+      <ClientContractForm
+        mode="edit"
+        clientId={id}
+        contract={contract}
+        operationOptions={operationOptions}
+      />
+      <ContractPriceStepsSection contractId={cid} steps={priceSteps} />
+    </>
   );
 }

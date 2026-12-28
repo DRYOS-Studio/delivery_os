@@ -15,6 +15,7 @@ export async function updateFinancialSettingsAction(
   const parsed = financialSettingsSchema.safeParse({
     initial_cash_balance: formData.get("initial_cash_balance"),
     initial_cash_date: formData.get("initial_cash_date"),
+    monthly_profit_goal: formData.get("monthly_profit_goal"),
     notes: formData.get("notes") ?? undefined,
   });
   if (!parsed.success) {
@@ -25,6 +26,7 @@ export async function updateFinancialSettingsAction(
     const row = await upsertFinancialSettings({
       initialCashBalance: parsed.data.initial_cash_balance,
       initialCashDate: parsed.data.initial_cash_date,
+      monthlyProfitGoal: parsed.data.monthly_profit_goal,
       notes: parsed.data.notes,
     });
     revalidatePath("/admin/financeiro");

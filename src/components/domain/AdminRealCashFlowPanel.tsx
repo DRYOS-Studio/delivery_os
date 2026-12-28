@@ -51,6 +51,33 @@ export function AdminRealCashFlowPanel({
           inclui contas a pagar previstas e DAS estimado quando não há guia real
         </p>
       </div>
+      <div className="sm:col-span-2 lg:col-span-4 border-t border-line pt-3 mt-1">
+        <p className="text-xs text-mute uppercase tracking-wide mb-2">
+          Projeção 30 dias (após {formatDateBR(summary.asOf)})
+        </p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <span className="text-sm text-ok">
+            Entradas {formatMoneyBR(summary.projected30dIn)}
+          </span>
+          <span className="text-sm text-warning">
+            Saídas {formatMoneyBR(summary.projected30dOut)}
+          </span>
+          <span className="text-sm text-ink font-medium">
+            Saldo projetado {formatMoneyBR(summary.projected30dBalance)}
+          </span>
+        </div>
+        {summary.upcomingEvents.length > 0 ? (
+          <ul className="mt-2 text-xs text-mute space-y-1 max-h-32 overflow-y-auto">
+            {summary.upcomingEvents.slice(0, 8).map((ev, i) => (
+              <li key={`${ev.date}-${ev.kind}-${i}`}>
+                {formatDateBR(ev.date)} ·{" "}
+                {ev.direction === "in" ? "+" : "-"}
+                {formatMoneyBR(ev.amount)} — {ev.label}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </section>
   );
 }

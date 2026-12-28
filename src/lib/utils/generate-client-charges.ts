@@ -1,4 +1,8 @@
 import type { Database } from "@/lib/db/types";
+import {
+  monthlyAmountForCompetence,
+  type ContractPriceStepSlice,
+} from "@/lib/utils/contract-price-steps";
 
 export type ClientChargeType = Database["public"]["Enums"]["client_charge_type"];
 export type ClientContractStatus =
@@ -78,6 +82,7 @@ export function buildPlannedChargesFromContract(
   contract: ContractForChargeGeneration,
   operationId: string | null,
   monthsAhead: number = DEFAULT_CHARGE_MONTHS_AHEAD,
+  priceSteps: ReadonlyArray<ContractPriceStepSlice> = [],
 ): PlannedClientChargeInsert[] {
   if (contract.status !== "vigente") return [];
 
@@ -114,8 +119,8 @@ export function buildPlannedChargesFromContract(
     });
   }
 
-  const monthly = contract.monthlyValue ?? 0;
-  if (monthly > 0) {
+  const baseMonthly = contract.monthlyValue ?? 0;
+  if (baseMonthly > 0 || priceSteps.length > 0) {
     const paymentDay =
       contract.paymentDayOfMonth ?? parseYmd(anchor).d;
     const start = monthStartFromAnchor(anchor);
@@ -130,12 +135,19 @@ export function buildPlannedChargesFromContract(
       const due = dueDateInMonth(y, m, paymentDay, minDue);
       if (endDate && due > endDate) break;
 
+      const amount = monthlyAmountForCompetence(
+        competence,
+        baseMonthly,
+        priceSteps,
+      );
+      if (amount <= 0) continue;
+
       rows.push({
         ...base,
         charge_type: "mensalidade",
         competence,
         due_date: due,
-        amount: monthly,
+        amount,
         status: "prevista",
         paid_at: null,
         paid_amount: null,

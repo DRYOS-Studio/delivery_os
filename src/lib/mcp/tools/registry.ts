@@ -1455,8 +1455,108 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
       properties: {
         initial_cash_balance: { type: ["number", "null"] },
         initial_cash_date: { type: ["string", "null"] },
+        monthly_profit_goal: { type: "number" },
         notes: { type: ["string", "null"] },
       },
+    },
+  },
+  {
+    name: "get_real_cash_flow_summary",
+    access: "admin",
+    description:
+      "Fluxo de caixa real consolidado com projeção dos próximos 30 dias e próximos eventos.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        as_of: { type: "string", description: "AAAA-MM-DD" },
+      },
+    },
+  },
+  {
+    name: "list_financial_liabilities",
+    access: "admin",
+    description: "Lista passivos/dívidas Dryos (financial_liabilities).",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "create_financial_liability",
+    access: "admin",
+    idempotent: true,
+    description: "Cria passivo/dívida Dryos.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        creditor: { type: "string" },
+        kind: { type: "string" },
+        original_amount: { type: "number" },
+        remaining_balance: { type: "number" },
+        installment_amount: { type: "number" },
+        due_day: { type: "number" },
+      },
+      required: ["name", "creditor", "kind", "original_amount", "remaining_balance"],
+    },
+  },
+  {
+    name: "update_financial_liability",
+    access: "admin",
+    idempotent: true,
+    description: "Atualiza passivo financeiro.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+    },
+  },
+  {
+    name: "generate_liability_payables",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Gera parcela do passivo em accounts_payable para a competência (idempotente).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        liability_id: { type: "string" },
+        competence_month: { type: "string" },
+      },
+      required: ["liability_id", "competence_month"],
+    },
+  },
+  {
+    name: "list_contract_price_steps",
+    access: "admin",
+    description: "Lista degraus de preço de um contrato.",
+    inputSchema: {
+      type: "object",
+      properties: { contract_id: { type: "string" } },
+      required: ["contract_id"],
+    },
+  },
+  {
+    name: "upsert_contract_price_step",
+    access: "admin",
+    idempotent: true,
+    description: "Cria ou atualiza degrau de mensalidade (effective_from = 1º dia do mês).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        contract_id: { type: "string" },
+        effective_from: { type: "string" },
+        monthly_amount: { type: "number" },
+        notes: { type: "string" },
+      },
+      required: ["contract_id", "effective_from", "monthly_amount"],
+    },
+  },
+  {
+    name: "delete_contract_price_step",
+    access: "admin",
+    description: "Remove degrau de preço por id.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
     },
   },
   {

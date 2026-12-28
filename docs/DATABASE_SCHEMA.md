@@ -36,8 +36,8 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Comentários** | `task_comments`, `operation_comments` | 2 |
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
-| **Financeiro Dryos** | `company_payables`, `accounts_payable`, `financial_settings` | 3 |
-| **Total atual** | | **63** |
+| **Financeiro Dryos** | `company_payables`, `accounts_payable`, `financial_settings`, `financial_liabilities`, `contract_price_steps`, `asaas_webhook_events` | 6 |
+| **Total atual** | | **66** |
 
 ---
 
@@ -249,7 +249,8 @@ Uma única linha (`id` fixo). Saldo inicial de caixa e data de referência para 
 |---|---|---|
 | `id` | uuid PK | singleton `00000000-0000-0000-0000-000000000001` |
 | `initial_cash_balance` | numeric(14,2) | pode ser negativo (ajuste CFO PR2) |
-| `initial_cash_date` | date | nullable |
+| `initial_cash_date` | date | nullable; saldo de abertura do dia (≥) |
+| `monthly_profit_goal` | numeric(14,2) | meta DRE competência (default 25000) |
 | `notes` | text | |
 | `created_at`, `updated_at` | timestamptz | |
 
@@ -271,7 +272,25 @@ Lançamentos reais de saída com competência, vencimento, baixa e vínculo opci
 | `paid_at` / `paid_amount` | date / numeric | quando paga |
 | `operation_id` | uuid | opcional |
 | `operation_cost_id` | uuid | opcional; UNIQUE com competência (ativo) |
+| `liability_id` | uuid | opcional; parcela de `financial_liabilities` |
+| `legacy_company_payable_id` | uuid | migração idempotente de `company_payables` |
 | `auto_generated` | boolean | rotina mensal |
+
+---
+
+### `financial_liabilities` — passivos e dívidas Dryos
+
+Empréstimos, parcelamentos, cartão etc. Saldo devedor abatido opcionalmente ao pagar `accounts_payable` vinculado. RLS admin-only. PR3: `20261228210000_financial_clarity_pr3_dre_liabilities_asaas.sql`.
+
+### `contract_price_steps` — degraus de mensalidade por contrato
+
+`effective_from` (1º dia do mês), `monthly_amount` vigente na geração de `client_charges`. UNIQUE `(contract_id, effective_from)`. RLS admin-only.
+
+### `asaas_webhook_events` — log idempotente webhook Asaas
+
+`event_id` UNIQUE, `payload` jsonb, ligação opcional a `client_charges`. RLS admin-only.
+
+Coluna `client_charges.asaas_payment_id` (text, UNIQUE parcial) para baixa automática.
 
 ---
 

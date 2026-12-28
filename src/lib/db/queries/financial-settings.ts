@@ -9,6 +9,7 @@ export type FinancialSettingsRow = {
   id: string;
   initialCashBalance: number | null;
   initialCashDate: string | null;
+  monthlyProfitGoal: number;
   notes: string | null;
   updatedAt: string;
 };
@@ -21,6 +22,7 @@ function mapRow(r: Database["public"]["Tables"]["financial_settings"]["Row"]): F
         ? null
         : Number(r.initial_cash_balance),
     initialCashDate: r.initial_cash_date,
+    monthlyProfitGoal: Number(r.monthly_profit_goal ?? 25000),
     notes: r.notes,
     updatedAt: r.updated_at,
   };
@@ -32,7 +34,9 @@ export async function getFinancialSettings(
   const db = supabase ?? (await createServer());
   const { data, error } = await db
     .from("financial_settings")
-    .select("id, initial_cash_balance, initial_cash_date, notes, created_at, updated_at")
+    .select(
+      "id, initial_cash_balance, initial_cash_date, monthly_profit_goal, notes, created_at, updated_at",
+    )
     .eq("id", FINANCIAL_SETTINGS_SINGLETON_ID)
     .maybeSingle();
   if (error) throw new Error(`getFinancialSettings: ${error.message}`);
@@ -41,6 +45,7 @@ export async function getFinancialSettings(
       id: FINANCIAL_SETTINGS_SINGLETON_ID,
       initialCashBalance: null,
       initialCashDate: null,
+      monthlyProfitGoal: 25000,
       notes: null,
       updatedAt: new Date().toISOString(),
     };
@@ -52,6 +57,7 @@ export async function upsertFinancialSettings(
   input: {
     initialCashBalance: number | null;
     initialCashDate: string | null;
+    monthlyProfitGoal: number;
     notes: string | null;
   },
   supabase?: SupabaseClient<Database>,
@@ -64,11 +70,14 @@ export async function upsertFinancialSettings(
         id: FINANCIAL_SETTINGS_SINGLETON_ID,
         initial_cash_balance: input.initialCashBalance,
         initial_cash_date: input.initialCashDate,
+        monthly_profit_goal: input.monthlyProfitGoal,
         notes: input.notes,
       },
       { onConflict: "id" },
     )
-    .select("id, initial_cash_balance, initial_cash_date, notes, created_at, updated_at")
+    .select(
+      "id, initial_cash_balance, initial_cash_date, monthly_profit_goal, notes, created_at, updated_at",
+    )
     .single();
   if (error) throw new Error(`upsertFinancialSettings: ${error.message}`);
   return mapRow(data);

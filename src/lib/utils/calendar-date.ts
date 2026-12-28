@@ -40,3 +40,16 @@ export function calendarDateLocalToday(): string {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+
+/** Soma dias civis a uma data AAAA-MM-DD. */
+export function addCalendarDays(ymd: string, days: number): string {
+  const [ys, ms, ds] = ymd.split("-").map(Number);
+  const y = ys ?? 2000;
+  const m = (ms ?? 1) - 1;
+  const d = ds ?? 1;
+  const dt = new Date(Date.UTC(y, m, d + days));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}

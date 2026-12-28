@@ -9,6 +9,7 @@ import {
   getAccountPayable,
 } from "@/lib/db/queries/accounts-payable";
 import { generateMonthlyAccountsPayable } from "@/lib/db/queries/accounts-payable-generate";
+import { applyLiabilityBalanceOnPayablePaid } from "@/lib/db/queries/financial-liabilities";
 import {
   createAccountPayableSchema,
   generateMonthlyPayablesSchema,
@@ -175,6 +176,20 @@ export async function markAccountPayablePaidAction(
     })
     .eq("id", id);
   if (error) return dbErr(error, "markAccountPayablePaid");
+
+  if (existing.liabilityId) {
+    try {
+      await applyLiabilityBalanceOnPayablePaid(
+        existing.liabilityId,
+        parsed.data.paid_amount,
+        supabase,
+      );
+    } catch (e) {
+      return err(
+        e instanceof Error ? e.message : "Falha ao atualizar saldo do passivo.",
+      );
+    }
+  }
 
   revalidateFinance();
   return ok({ id });

@@ -49,6 +49,15 @@ function adminMcpSupabase(opts?: {
           }),
         };
       }
+      if (table === "contract_price_steps") {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        };
+      }
       if (table === "client_contracts") {
         return {
           select: () => ({
