@@ -1,6 +1,7 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { Menu, Search, X } from "lucide-react";
+import { useCommandPalette } from "@/components/command/CommandPalette";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils/cn";
@@ -13,6 +14,7 @@ type Props = {
 export function MobileShell({ sidebar, children }: Props) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const { openPalette } = useCommandPalette();
 
   // Fecha drawer ao navegar
   useEffect(() => {
@@ -53,14 +55,24 @@ export function MobileShell({ sidebar, children }: Props) {
             DRYOS Studio
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Abrir menu"
-          className="text-ink hover:text-oak transition-colors p-2 -mr-2"
-        >
-          <Menu className="w-5 h-5" strokeWidth={1.75} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={openPalette}
+            aria-label="Buscar"
+            className="text-ink hover:text-oak transition-colors p-2"
+          >
+            <Search className="w-5 h-5" strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Abrir menu"
+            className="text-ink hover:text-oak transition-colors p-2 -mr-2"
+          >
+            <Menu className="w-5 h-5" strokeWidth={1.75} />
+          </button>
+        </div>
       </header>
 
       {/* Sidebar desktop — fixed, visível em md+ */}

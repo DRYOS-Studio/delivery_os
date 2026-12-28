@@ -2,6 +2,7 @@ import { LogOut } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
 import { getProfile } from "@/lib/auth/server";
 import { SidebarNav } from "@/components/layout/SidebarNav";
+import { SidebarSearchTrigger } from "@/components/layout/SidebarSearchTrigger";
 import { Avatar } from "@/components/ui/Avatar";
 import { Pill } from "@/components/ui/Pill";
 import { countActiveClients } from "@/lib/db/queries/clients";
@@ -18,18 +19,21 @@ export async function Sidebar() {
     operationsCount,
     personsCounts,
     hotCriticalCount,
+    myOpenTasks,
   ] = await Promise.all([
     getProfile(),
     countActiveClients(),
     countActiveOperations(),
     countActivePersons(),
     countHotCriticalFrentes(),
+    (async () => {
+      const p = await getProfile();
+      if (!p?.personId) return 0;
+      return countMyOpenTasks(p.personId);
+    })(),
   ]);
   const email = profile?.user.email ?? "anon";
   const isAdmin = profile?.role === "admin";
-  const myOpenTasks = profile?.personId
-    ? await countMyOpenTasks(profile.personId)
-    : 0;
   const myTasksCount = myOpenTasks > 0 ? myOpenTasks : undefined;
 
   return (
@@ -47,6 +51,8 @@ export async function Sidebar() {
           </span>
         </div>
       </div>
+
+      <SidebarSearchTrigger />
 
       <SidebarNav
         clientsCount={clientsCount}
