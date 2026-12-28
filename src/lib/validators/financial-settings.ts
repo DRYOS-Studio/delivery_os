@@ -12,8 +12,7 @@ export const financialSettingsSchema = z.object({
       if (v === undefined || v === "") return null;
       const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
       return Number.isFinite(n) ? n : null;
-    })
-    .refine((n) => n === null || n >= 0, "Saldo inicial não pode ser negativo."),
+    }),
   initial_cash_date: z
     .union([isoDate, z.literal(""), z.null()])
     .optional()

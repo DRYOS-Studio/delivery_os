@@ -73,6 +73,14 @@ import {
 import { clientAcquisitionCostMcpSchema } from "@/lib/validators/client-acquisition-cost";
 import { operationTaxRateSchema } from "@/lib/validators/operation-tax-rate";
 import { mcpDeleteCompanyPayableSchema } from "@/lib/validators/company-payable";
+import {
+  createAccountPayableSchema,
+  generateMonthlyPayablesSchema,
+  listAccountsPayableFiltersSchema,
+  markAccountPayablePaidSchema,
+  mcpDeleteAccountPayableSchema,
+  mcpUpdateAccountPayableSchema,
+} from "@/lib/validators/account-payable";
 
 const uuid = z.string().uuid();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -289,6 +297,15 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
     acquisition_cost_id: uuid,
   }),
   delete_company_payable: mcpDeleteCompanyPayableSchema,
+  list_accounts_payable: listAccountsPayableFiltersSchema,
+  generate_monthly_payables: generateMonthlyPayablesSchema,
+  create_account_payable: createAccountPayableSchema,
+  update_account_payable: mcpUpdateAccountPayableSchema,
+  mark_account_payable_paid: markAccountPayablePaidSchema.extend({
+    payable_id: z.string().uuid(),
+  }),
+  undo_account_payable_payment: z.object({ payable_id: z.string().uuid() }),
+  delete_account_payable: mcpDeleteAccountPayableSchema,
 };
 
 /** Ferramentas com schema Zod `.strict()` — catálogo publica additionalProperties: false. */
