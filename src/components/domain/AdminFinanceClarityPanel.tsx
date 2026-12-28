@@ -5,12 +5,15 @@ import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
   dre: DreCompetenceSummary;
-  cashFlow: RealCashFlowSummary & { asOf: string };
+  cashFlow?: RealCashFlowSummary & { asOf: string };
+  /** Visão geral: só DRE e meta, sem repetir projeção +30d do caixa. */
+  dreOnly?: boolean;
 };
 
 export function AdminFinanceClarityPanel({
   dre,
   cashFlow,
+  dreOnly = false,
 }: Props): React.JSX.Element {
   const goalPct = Math.min(100, Math.max(0, dre.goalPercent));
 
@@ -21,15 +24,20 @@ export function AdminFinanceClarityPanel({
     >
       <div>
         <h2 className="font-display text-lg font-semibold text-ink">
-          DRE (competência) × fluxo de caixa real
+          {dreOnly
+            ? "DRE da competência e meta de lucro"
+            : "DRE (competência) × fluxo de caixa real"}
         </h2>
         <p className="text-sm text-mute">
-          Competência {dre.competenceYm}: receita e custos do mês. Caixa real
-          liquidado até {formatDateBR(cashFlow.asOf)} com projeção +30 dias.
+          {dreOnly
+            ? `Competência ${dre.competenceYm}: receita, custos e lucro líquido do mês.`
+            : `Competência ${dre.competenceYm}: receita e custos do mês. Caixa real liquidado até ${cashFlow ? formatDateBR(cashFlow.asOf) : "—"} com projeção +30 dias.`}
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div
+        className={`grid gap-3 sm:grid-cols-2 ${dreOnly ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
+      >
         <MetricCard
           label="Receita (competência)"
           value={formatMoneyBR(dre.revenue)}
@@ -40,11 +48,13 @@ export function AdminFinanceClarityPanel({
           value={formatMoneyBR(dre.netProfit)}
           accent="ok"
         />
-        <MetricCard
-          label="Saldo caixa +30d"
-          value={formatMoneyBR(cashFlow.projected30dBalance)}
-          hint={`entradas ${formatMoneyBR(cashFlow.projected30dIn)} · saídas ${formatMoneyBR(cashFlow.projected30dOut)}`}
-        />
+        {!dreOnly && cashFlow ? (
+          <MetricCard
+            label="Saldo caixa +30d"
+            value={formatMoneyBR(cashFlow.projected30dBalance)}
+            hint={`entradas ${formatMoneyBR(cashFlow.projected30dIn)} · saídas ${formatMoneyBR(cashFlow.projected30dOut)}`}
+          />
+        ) : null}
       </div>
 
       <div data-testid="profit-goal-thermometer" className="space-y-2">
