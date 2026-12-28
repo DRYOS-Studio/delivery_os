@@ -31,3 +31,24 @@ export function dasDueDateForPaymentMonth(paymentYm: string): string {
 export function dasCompetenceForPaymentMonth(paymentYm: string): string {
   return previousCompetenceYm(paymentYm);
 }
+
+/** Último dia civil do mês YYYY-MM (AAAA-MM-DD). */
+export function lastDayOfYm(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  const year = y ?? 2000;
+  const month = m ?? 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${year}-${String(month).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
+}
+
+/** Custo/alocação vigente em pelo menos um dia do intervalo [monthStart, monthEnd]. */
+export function spansCompetenceMonth(
+  startedAt: string,
+  endedAt: string | null,
+  monthStart: string,
+  monthEnd: string,
+): boolean {
+  if (startedAt > monthEnd) return false;
+  if (endedAt !== null && endedAt < monthStart) return false;
+  return true;
+}

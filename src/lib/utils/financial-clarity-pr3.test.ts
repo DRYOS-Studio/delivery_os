@@ -4,7 +4,11 @@ import {
   computeRealCashFlowSummary,
   computeProjected30dWindow,
 } from "@/lib/utils/real-cash-flow";
-import { computeDreCompetenceSummary } from "@/lib/utils/dre-competence";
+import {
+  collectOperationIdsForDreCompetence,
+  computeDreCompetenceSummary,
+  sumDreOverheadAccountsPayable,
+} from "@/lib/utils/dre-competence";
 import { monthlyAmountForCompetence } from "@/lib/utils/contract-price-steps";
 import { buildPlannedChargesFromContract } from "@/lib/utils/generate-client-charges";
 import { dasDueDateForPaymentMonth } from "@/lib/utils/competence-month";
@@ -47,6 +51,126 @@ describe("projeção 30 dias — DAS dia 20", () => {
     expect(dasEvent?.date).toBe(dasDueDateForPaymentMonth("2026-03"));
     expect(dasEvent?.amount).toBe(600);
     expect(summary.projected30dOut).toBeGreaterThanOrEqual(600);
+  });
+});
+
+describe("DRE competência — operação encerrada retroativa", () => {
+  it("mantém custos e imposto na mesma competência da receita", () => {
+    const charges = [
+      {
+        operation_id: "op-closed",
+        status: "paga",
+        competence: "2026-02-01",
+        amount: 10_000,
+        discount_amount: 0,
+      },
+    ];
+    const breakdownClosed = {
+      fixedCost: 2_000,
+      categorySubtotals: {},
+      adHocMonthly: 2_000,
+      adHocOnceTotal: 0,
+      adHocItems: [],
+      allocations: [],
+      allocationsTotal: 1_000,
+      taxRatePct: 6,
+      taxMonthlyAmount: 600,
+      totalMonthly: 3_600,
+      chargedRevenue: 10_000,
+    };
+    const inflated = computeDreCompetenceSummary({
+      competenceYm: "2026-02",
+      charges,
+      operationBreakdowns: new Map(),
+      monthlyProfitGoal: 25_000,
+    });
+    expect(inflated.revenue).toBe(10_000);
+    expect(inflated.netProfit).toBe(10_000);
+
+    const ids = collectOperationIdsForDreCompetence({
+      competenceYm: "2026-02",
+      activeOperationIds: new Set(),
+      charges,
+      costOperationIdsInMonth: new Set(["op-closed"]),
+      commissionOperationIdsInMonth: new Set(),
+    });
+    expect(ids.has("op-closed")).toBe(true);
+
+    const consistent = computeDreCompetenceSummary({
+      competenceYm: "2026-02",
+      charges,
+      operationBreakdowns: new Map([["op-closed", breakdownClosed]]),
+      monthlyProfitGoal: 25_000,
+    });
+    expect(consistent.costs).toBe(3_600);
+    expect(consistent.netProfit).toBe(6_400);
+  });
+});
+
+describe("DRE competência — despesas avulsas em accounts_payable", () => {
+  it("abate lucro sem duplicar operation_cost nem DAS", () => {
+    const overhead = sumDreOverheadAccountsPayable(
+      [
+        {
+          amount: 800,
+          competenceMonth: "2026-03-01",
+          status: "prevista",
+          operationCostId: null,
+          kind: "manual",
+        },
+        {
+          amount: 500,
+          competenceMonth: "2026-03-01",
+          status: "prevista",
+          operationCostId: "cost-1",
+          kind: "operation_cost",
+        },
+        {
+          amount: 400,
+          competenceMonth: "2026-03-01",
+          status: "prevista",
+          operationCostId: null,
+          kind: "tax_das",
+        },
+      ],
+      "2026-03",
+    );
+    expect(overhead).toBe(800);
+
+    const dre = computeDreCompetenceSummary({
+      competenceYm: "2026-03",
+      charges: [
+        {
+          operation_id: "op-1",
+          status: "prevista",
+          competence: "2026-03-01",
+          amount: 20_000,
+          discount_amount: 0,
+        },
+      ],
+      operationBreakdowns: new Map([
+        [
+          "op-1",
+          {
+            fixedCost: 2_000,
+            categorySubtotals: {},
+            adHocMonthly: 2_000,
+            adHocOnceTotal: 0,
+            adHocItems: [],
+            allocations: [],
+            allocationsTotal: 0,
+            taxRatePct: 6,
+            taxMonthlyAmount: 1_200,
+            totalMonthly: 3_200,
+            chargedRevenue: 20_000,
+          },
+        ],
+      ]),
+      overheadAccountsPayable: overhead,
+      monthlyProfitGoal: 25_000,
+    });
+    expect(dre.costs).toBe(4_000);
+    expect(dre.netProfit).toBe(16_000);
   });
 });
 
