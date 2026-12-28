@@ -14,7 +14,10 @@ import {
 } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { splitClientFormPayload } from "@/lib/db/client-payload";
-import { upsertClientSensitiveContacts } from "@/lib/db/queries/client-sensitive-contacts";
+import {
+  mergeClientSensitiveContacts,
+  upsertClientSensitiveContacts,
+} from "@/lib/db/queries/client-sensitive-contacts";
 import { clientHasActiveOperations, getClient } from "@/lib/db/queries/clients";
 import { clientSchema, type ClientOutput } from "@/lib/validators/client";
 
@@ -32,11 +35,15 @@ function get(formData: FormData, key: string): string {
   return (formData.get(key) as string | null) ?? "";
 }
 
-function formDataToClientInput(formData: FormData) {
+function formDataToClientInput(formData: FormData, includeExtendedContacts: boolean) {
   const cnpjRaw = stripDigits(formData.get("cnpj") as string | null);
   const zipRaw = stripDigits(formData.get("address_zip") as string | null);
   const stateRaw = get(formData, "address_state").trim().toUpperCase();
-  return {
+  const cpfRaw = stripDigits(formData.get("cpf") as string | null);
+  const legalRepCpfRaw = stripDigits(
+    formData.get("legal_representative_cpf") as string | null,
+  );
+  const base = {
     name: get(formData, "name"),
     slug: get(formData, "slug"),
     notes: get(formData, "notes"),
@@ -55,6 +62,20 @@ function formDataToClientInput(formData: FormData) {
     address_state: stateRaw,
     address_zip: zipRaw,
   };
+  if (!includeExtendedContacts) return base;
+  return {
+    ...base,
+    cpf: cpfRaw,
+    formal_email: get(formData, "formal_email"),
+    focal_point_name: get(formData, "focal_point_name"),
+    focal_point_email: get(formData, "focal_point_email"),
+    focal_point_phone: get(formData, "focal_point_phone"),
+    financial_contact_name: get(formData, "financial_contact_name"),
+    financial_contact_email: get(formData, "financial_contact_email"),
+    financial_contact_phone: get(formData, "financial_contact_phone"),
+    legal_representative_cpf: legalRepCpfRaw,
+    legal_representative_email: get(formData, "legal_representative_email"),
+  };
 }
 
 export async function createClientAction(
@@ -63,16 +84,16 @@ export async function createClientAction(
   const userResult = await requireUserAction();
   if (!userResult.ok) return userResult;
 
-  const parsed = clientSchema.safeParse(formDataToClientInput(formData));
+  const adminGuard = await requireAdminAction();
+  if (!adminGuard.ok) return adminGuard;
+
+  const parsed = clientSchema.safeParse(formDataToClientInput(formData, true));
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     const message = first?.message ?? "Dados inválidos.";
     const field = (first?.path[0] as string | undefined) ?? "validation";
     return err(message, `validation_${field}`);
   }
-
-  const adminGuard = await requireAdminAction();
-  if (!adminGuard.ok) return adminGuard;
 
   const { public: publicRow, sensitive } = splitClientFormPayload(parsed.data);
   const supabase = await createServer();
@@ -91,7 +112,7 @@ export async function createClientAction(
   if (!data) return err("Falha inesperada ao criar Cliente.", "no_data");
 
   try {
-    await upsertClientSensitiveContacts(data.id, sensitive);
+    await mergeClientSensitiveContacts(data.id, sensitive);
   } catch (e) {
     await supabase.from("clients").delete().eq("id", data.id);
     const message = e instanceof Error ? e.message : "Falha ao salvar contatos.";
@@ -110,16 +131,16 @@ export async function updateClientAction(
   const adminGuard = await requireAdminAction();
   if (!adminGuard.ok) return adminGuard;
 
-  const parsed = clientSchema.safeParse(formDataToClientInput(formData));
+  const current = await getClient(id);
+  if (!current) return err("Cliente não encontrado.", "not_found");
+
+  const parsed = clientSchema.safeParse(formDataToClientInput(formData, true));
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     const message = first?.message ?? "Dados inválidos.";
     const field = (first?.path[0] as string | undefined) ?? "validation";
     return err(message, `validation_${field}`);
   }
-
-  const current = await getClient(id);
-  if (!current) return err("Cliente não encontrado.", "not_found");
 
   if (parsed.data.slug !== current.slug) {
     const hasOps = await clientHasActiveOperations(id);
@@ -149,7 +170,7 @@ export async function updateClientAction(
   }
 
   try {
-    await upsertClientSensitiveContacts(id, sensitive);
+    await mergeClientSensitiveContacts(id, sensitive);
   } catch (e) {
     const message = e instanceof Error ? e.message : "Falha ao salvar contatos.";
     return err(message, "db_error");

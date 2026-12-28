@@ -10,8 +10,10 @@ import {
 } from "@/lib/tasks/task-status-catalog";
 import { compareByDueUrgency } from "@/lib/tasks/due-badge";
 
-export const TASKS_VIEWS = ["lista", "kanban", "calendario"] as const;
+export const TASKS_VIEWS = ["lista", "kanban"] as const;
 export type TasksView = (typeof TASKS_VIEWS)[number];
+
+const LEGACY_CALENDAR_VIEW = "calendario";
 
 export const TASKS_VIEW_COOKIE = "dryos_tasks_view";
 /** Janela da coluna Concluída no Kanban. */
@@ -20,9 +22,17 @@ export const KANBAN_DONE_WINDOW_DAYS = 30;
 const BASE_PATH = "/tasks";
 
 export function parseTasksView(raw: string | undefined | null): TasksView | null {
+  if (raw === LEGACY_CALENDAR_VIEW) return "lista";
   return (TASKS_VIEWS as readonly string[]).includes(raw ?? "")
     ? (raw as TasksView)
     : null;
+}
+
+export function normalizeTasksViewCookie(
+  raw: string | undefined,
+): string | undefined {
+  if (raw === LEGACY_CALENDAR_VIEW) return "lista";
+  return raw;
 }
 
 /** URL vence; sem URL válida usa a lembrada; senão Lista. */
@@ -30,7 +40,11 @@ export function resolveTasksView(
   urlRaw: string | undefined,
   rememberedRaw: string | undefined,
 ): TasksView {
-  return parseTasksView(urlRaw) ?? parseTasksView(rememberedRaw) ?? "lista";
+  return (
+    parseTasksView(urlRaw) ??
+    parseTasksView(normalizeTasksViewCookie(rememberedRaw)) ??
+    "lista"
+  );
 }
 
 /** Troca só o `view`, preservando todos os outros params. */
@@ -112,6 +126,24 @@ export function kanbanMoveErrorMessage(
 ): string {
   const reason = serverError.replace(TECH_PREFIX, "").trim().replace(/\.$/, "");
   return `Não foi possível mover “${title}” para ${targetLabel}: ${reason}. A tarefa voltou para a coluna original.`;
+}
+
+export function listStatusCycleErrorMessage(
+  title: string,
+  targetLabel: string,
+  serverError: string,
+): string {
+  const reason = serverError.replace(TECH_PREFIX, "").trim().replace(/\.$/, "");
+  return `Não foi possível alterar o status de “${title}” para ${targetLabel}: ${reason}.`;
+}
+
+/** Status exibido após tentativa de ciclo rápido na lista. */
+export function resolveStatusAfterCycleAttempt(
+  previous: TaskStatus,
+  attempted: TaskStatus,
+  ok: boolean,
+): TaskStatus {
+  return ok ? attempted : previous;
 }
 
 export function buildKanbanColumns(

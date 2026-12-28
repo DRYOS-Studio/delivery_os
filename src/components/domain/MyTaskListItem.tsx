@@ -36,6 +36,8 @@ function formatShortDate(iso: string): string {
 
 export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }: Props) {
   const duePill = dueDatePill(task.dueDate, task.status);
+  const showSemPrazo =
+    task.status !== "done" && task.dueDate === null && duePill === null;
   const titleStyle =
     task.status === "done" ? "line-through text-mute" : "text-ink";
   const assigneeLabel = showAssignee
@@ -53,7 +55,12 @@ export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }
   return (
     <li className="flex items-start gap-3 px-4 py-3 border-b border-line last:border-b-0">
       <div className="shrink-0 pt-0.5">
-        <StatusCycleButton taskId={task.id} currentStatus={task.status} taskKind={task.taskKind} />
+        <StatusCycleButton
+          taskId={task.id}
+          taskTitle={task.title}
+          currentStatus={task.status}
+          taskKind={task.taskKind}
+        />
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -73,11 +80,13 @@ export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }
           {startLabel ? ` · ${startLabel}` : ""}
         </p>
       </div>
-      {duePill && (
-        <div className="shrink-0">
+      <div className="shrink-0 flex flex-col items-end gap-1">
+        {showSemPrazo ? (
+          <Pill variant="neutral">Sem prazo</Pill>
+        ) : duePill ? (
           <Pill variant={duePill.variant}>{duePill.text}</Pill>
-        </div>
-      )}
+        ) : null}
+      </div>
     </li>
   );
 }

@@ -69,7 +69,12 @@ export function TaskListItem({
     >
       <div className="flex items-center gap-3 md:contents">
         <div className="md:col-span-1 md:flex md:justify-center shrink-0">
-          <StatusCycleButton taskId={task.id} currentStatus={task.status} taskKind={task.taskKind} />
+          <StatusCycleButton
+            taskId={task.id}
+            taskTitle={task.title}
+            currentStatus={task.status}
+            taskKind={task.taskKind}
+          />
         </div>
         <div className="md:col-span-5 flex-1 min-w-0">
           <div className="flex items-center gap-2 min-w-0">

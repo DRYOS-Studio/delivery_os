@@ -87,7 +87,7 @@ export function SidebarNav({
       { href: "/", label: "Home", icon: Home },
       {
         href: "/tasks",
-        label: "Tasks",
+        label: "Tarefas",
         icon: ListChecks,
         count: myTasksCount,
       },

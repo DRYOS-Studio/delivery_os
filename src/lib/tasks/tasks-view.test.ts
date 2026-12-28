@@ -7,6 +7,8 @@ import {
   kanbanDoneSinceIso,
   parseTasksView,
   resolveTasksView,
+  resolveStatusAfterCycleAttempt,
+  listStatusCycleErrorMessage,
   tasksViewHref,
 } from "@/lib/tasks/tasks-view";
 import { defaultTaskStatusCatalog } from "@/lib/tasks/task-status-catalog";
@@ -14,10 +16,10 @@ import { defaultTaskStatusCatalog } from "@/lib/tasks/task-status-catalog";
 const catalog = defaultTaskStatusCatalog();
 
 describe("parseTasksView / resolveTasksView", () => {
-  it("aceita só os três modos", () => {
+  it("aceita lista e kanban; calendario legado vira lista", () => {
     expect(parseTasksView("lista")).toBe("lista");
     expect(parseTasksView("kanban")).toBe("kanban");
-    expect(parseTasksView("calendario")).toBe("calendario");
+    expect(parseTasksView("calendario")).toBe("lista");
     expect(parseTasksView("board")).toBeNull();
     expect(parseTasksView(undefined)).toBeNull();
   });
@@ -32,8 +34,29 @@ describe("parseTasksView / resolveTasksView", () => {
     expect(resolveTasksView(undefined, undefined)).toBe("lista");
   });
 
+  it("cookie calendario legado abre em lista", () => {
+    expect(resolveTasksView(undefined, "calendario")).toBe("lista");
+  });
+
   it("URL inválida cai na lembrada", () => {
-    expect(resolveTasksView("xyz", "calendario")).toBe("calendario");
+    expect(resolveTasksView("xyz", "kanban")).toBe("kanban");
+  });
+});
+
+describe("resolveStatusAfterCycleAttempt", () => {
+  it("rollback quando a mutação falha", () => {
+    expect(resolveStatusAfterCycleAttempt("todo", "doing", false)).toBe("todo");
+    expect(resolveStatusAfterCycleAttempt("doing", "done", true)).toBe("done");
+  });
+});
+
+describe("listStatusCycleErrorMessage", () => {
+  it("formata erro do servidor", () => {
+    expect(
+      listStatusCycleErrorMessage("Tarefa X", "Fazendo", "changeTaskStatusAction: not_updated"),
+    ).toBe(
+      "Não foi possível alterar o status de “Tarefa X” para Fazendo: not_updated.",
+    );
   });
 });
 

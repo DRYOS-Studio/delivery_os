@@ -1,12 +1,25 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CLIENT_HUB_TABS,
   type ClientHubTabKey,
 } from "@/lib/utils/client-hub-tabs";
 import { cn } from "@/lib/utils/cn";
+
+const HIDDEN_NAV_TAB_KEYS = new Set<ClientHubTabKey>(["cac", "diagnostico"]);
+
+function HubTabPendingIndicator() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span
+      aria-hidden
+      className="absolute top-1.5 right-0.5 w-1.5 h-1.5 rounded-full bg-oak animate-pulse"
+    />
+  );
+}
 
 function activeTabFromPathname(
   clientId: string,
@@ -36,6 +49,7 @@ export function ClientHubNav({
   const pathname = usePathname();
   const active = activeTabFromPathname(clientId, pathname);
   const tabs = CLIENT_HUB_TABS.filter((t) => {
+    if (HIDDEN_NAV_TAB_KEYS.has(t.key)) return false;
     if (t.adminOnly && !isAdmin) return false;
     if (t.requiresVaultAccess && !isAdmin && !canAccessVault) return false;
     return true;
@@ -59,6 +73,7 @@ export function ClientHubNav({
               )}
             >
               {t.label}
+              <HubTabPendingIndicator />
             </Link>
           );
         })}

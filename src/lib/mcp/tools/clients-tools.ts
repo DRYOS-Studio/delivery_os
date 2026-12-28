@@ -215,9 +215,17 @@ export async function mcpUpdateClient(
     if (error.code === "23505") return { ok: false, message: "Slug já em uso." };
     return { ok: false, message: error.message };
   }
+  const sensBase = currentSens
+    ? (({ client_id: _c, created_at: _a, updated_at: _u, ...r }) => r)(
+        currentSens,
+      )
+    : null;
   const { error: sensErr } = await ctx.supabase
     .from("client_sensitive_contacts")
-    .upsert({ client_id: id, ...sensitive }, { onConflict: "client_id" });
+    .upsert(
+      { client_id: id, ...(sensBase ?? {}), ...sensitive },
+      { onConflict: "client_id" },
+    );
   if (sensErr) return { ok: false, message: sensErr.message };
   return { ok: true, data: { id } };
 }

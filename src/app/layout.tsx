@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/react";
 import { Funnel_Display, Onest, JetBrains_Mono } from "next/font/google";
 import "../styles/globals.css";
 
@@ -46,6 +47,7 @@ export default function RootLayout({
     >
       <body className="font-body bg-bg text-ink-soft antialiased">
         {children}
+        <Analytics />
       </body>
     </html>
   );

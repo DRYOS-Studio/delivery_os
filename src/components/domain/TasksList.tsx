@@ -11,6 +11,7 @@ import {
   hasTaskListScope,
   type TaskListScope,
 } from "@/lib/tasks/task-list-scope";
+import type { TaskPendencyFilter } from "@/lib/tasks/task-pendency";
 
 type Props = {
   tasks: CrossFrenteTaskRow[];
@@ -21,6 +22,8 @@ type Props = {
   myPersonId: string | null;
   scope: TaskListScope;
   scopeOptions: TaskScopeFilterOptions;
+  activePendency: TaskPendencyFilter[];
+  listTotal: number;
   currentQuery?: string;
 };
 
@@ -59,13 +62,15 @@ export function TasksList({
   myPersonId,
   scope,
   scopeOptions,
+  activePendency,
+  listTotal,
   currentQuery = "",
 }: Props) {
   const showAssignee = selectedAssignee === "all";
   const scopedToEntity = hasTaskListScope(scope);
   // `counts` vem de countTasks (total real, sem teto); `tasks` já vem cortado
   // em TASKS_PAGE_LIMIT. A diferença é o que a lista não está mostrando.
-  const total = counts[filter];
+  const total = listTotal;
   const truncated = total > tasks.length;
 
   return (
@@ -78,6 +83,7 @@ export function TasksList({
         myPersonId={myPersonId}
         scope={scope}
         scopeOptions={scopeOptions}
+        activePendency={activePendency}
       />
 
       {tasks.length === 0 ? (

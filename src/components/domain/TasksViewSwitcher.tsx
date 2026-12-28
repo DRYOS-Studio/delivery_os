@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Columns3, List } from "lucide-react";
+import { Columns3, List } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils/cn";
@@ -17,7 +17,6 @@ const OPTIONS: Array<{
 }> = [
   { view: "lista", label: "Lista", icon: List },
   { view: "kanban", label: "Kanban", icon: Columns3 },
-  { view: "calendario", label: "Calendário", icon: CalendarDays },
 ];
 
 /** Lembra a escolha para quando a URL vier sem `?view=` (lido no servidor). */
