@@ -1,13 +1,48 @@
+import Link from "next/link";
 import { MetricCard } from "@/components/ui/MetricCard";
 import type { DashboardSummary } from "@/lib/db/queries/dashboard";
 import { formatMoneyBR } from "@/lib/utils/money";
 
+type HomeFinanceKpis = {
+  cashBalance: number;
+  dreNetProfit: number;
+};
+
 type Props = {
   summary: DashboardSummary;
   isAdmin: boolean;
+  finance?: HomeFinanceKpis | null;
 };
 
-export function HomeKpiStrip({ summary, isAdmin }: Props) {
+function FinanceMetricLink({
+  href,
+  label,
+  value,
+  hint,
+  variant,
+}: {
+  href: string;
+  label: string;
+  value: string;
+  hint?: string;
+  variant?: "critical";
+}) {
+  return (
+    <Link
+      href={href}
+      className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage/60"
+    >
+      <MetricCard
+        label={label}
+        value={value}
+        {...(hint ? { hint } : {})}
+        {...(variant ? { variant } : {})}
+      />
+    </Link>
+  );
+}
+
+export function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
   return (
     <div
       className={`grid grid-cols-2 md:grid-cols-3 gap-3 ${
@@ -22,13 +57,19 @@ export function HomeKpiStrip({ summary, isAdmin }: Props) {
         {...(summary.frentesStale > 0 ? { variant: "warning" as const } : {})}
       />
       <MetricCard label="Tasks abertas" value={summary.openTasks} />
-      {isAdmin && (
+      {isAdmin && finance && (
         <>
-          <MetricCard label="MRR" value={formatMoneyBR(summary.mrrTotal)} />
-          <MetricCard
-            label="Margem mensal"
-            value={formatMoneyBR(summary.monthlyMarginTotal)}
-            {...(summary.monthlyMarginTotal < 0
+          <FinanceMetricLink
+            href="/admin/financeiro"
+            label="Caixa hoje"
+            value={formatMoneyBR(finance.cashBalance)}
+          />
+          <FinanceMetricLink
+            href="/admin/financeiro"
+            label="Lucro líquido do mês"
+            value={formatMoneyBR(finance.dreNetProfit)}
+            hint="Meta R$ 25k"
+            {...(finance.dreNetProfit < 0
               ? { variant: "critical" as const }
               : {})}
           />

@@ -415,6 +415,7 @@ RLS `persons_scoped_select`: admin; interna com alocação em op visível; inter
 | `start_date`, `end_date` | date | nullable; Tipo C/E não tem fim (validado via Frente) |
 | `response_hours` | int | SLA prometido pra primeira resposta. CHECK 0-720. Null = sem SLA |
 | `resolution_hours` | int | SLA prometido pra resolução total. CHECK 0-720. Null = sem SLA |
+| `is_delivery` | boolean NOT NULL default true | false = operação puramente financeira; excluída do Painel `/` |
 | `created_at`, `updated_at`, `archived_at` | timestamptz | |
 
 ---

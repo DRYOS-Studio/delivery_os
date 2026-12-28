@@ -144,7 +144,11 @@ describe("DAS na geração mensal", () => {
     const client = {
       from: (table: string) => {
         if (table === "operation_costs") {
-          return { select: () => Promise.resolve({ data: [], error: null }) };
+          return {
+            select: () => ({
+              is: () => Promise.resolve({ data: [], error: null }),
+            }),
+          };
         }
         if (table === "operation_financials") {
           return {
@@ -232,23 +236,25 @@ describe("geração mensal idempotente", () => {
       from: (table: string) => {
         if (table === "operation_costs") {
           return {
-            select: () =>
-              Promise.resolve({
-                data: [
-                  {
-                    id: "cost-1",
-                    operation_id: "op-1",
-                    label: "Figma",
-                    amount: 200,
-                    commission_percent: null,
-                    category: "infra",
-                    recurrence: "mensal",
-                    started_at: "2026-01-01",
-                    ended_at: null,
-                  },
-                ],
-                error: null,
-              }),
+            select: () => ({
+              is: () =>
+                Promise.resolve({
+                  data: [
+                    {
+                      id: "cost-1",
+                      operation_id: "op-1",
+                      label: "Figma",
+                      amount: 200,
+                      commission_percent: null,
+                      category: "infra",
+                      recurrence: "mensal",
+                      started_at: "2026-01-01",
+                      ended_at: null,
+                    },
+                  ],
+                  error: null,
+                }),
+            }),
           };
         }
         if (table === "operation_financials") {

@@ -12,6 +12,8 @@ import {
   getDashboardSummary,
   getTopVillainsByFrequency,
 } from "@/lib/db/queries/dashboard";
+import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
+import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
 import {
   countHotCriticalFrentes,
   listFrentesNeedingAttention,
@@ -20,6 +22,7 @@ import {
   getActiveOperations,
   type OperationCardData,
 } from "@/lib/db/queries/operations";
+import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { normalizeStatusFilter } from "@/lib/utils/status-filter";
 
 const NAME_OVERRIDES: Record<string, string> = {
@@ -56,23 +59,32 @@ export default async function Page({
   const { status: statusRaw } = await searchParams;
   const status = normalizeStatusFilter(statusRaw);
 
+  const profile = await getProfile();
+  const isAdmin = profile?.role === "admin";
+  const asOf = calendarDateLocalToday();
+  const competenceYm = asOf.slice(0, 7);
+
   const [
-    profile,
     summary,
     operations,
     attentionFrentes,
     hotCriticalCount,
     topVillains,
+    cashFlow,
+    dre,
   ] = await Promise.all([
-    getProfile(),
-    getDashboardSummary(),
-    getActiveOperations(),
+    getDashboardSummary({
+      isAdmin,
+      deliveryOperationsOnly: true,
+    }),
+    getActiveOperations({ deliveryOnly: true }),
     listFrentesNeedingAttention(),
     countHotCriticalFrentes(),
     getTopVillainsByFrequency(5),
+    isAdmin ? loadRealCashFlowSummary(asOf) : Promise.resolve(null),
+    isAdmin ? loadDreCompetenceSummary(competenceYm) : Promise.resolve(null),
   ]);
 
-  const isAdmin = profile?.role === "admin";
   const name = nameFromEmail(profile?.user.email);
   const hour = new Date().getHours();
   const counts = countByStatus(operations);
@@ -87,6 +99,11 @@ export default async function Page({
     status === "todas"
       ? operations
       : operations.filter((o) => o.status === status);
+
+  const finance =
+    cashFlow && dre
+      ? { cashBalance: cashFlow.balance, dreNetProfit: dre.netProfit }
+      : null;
 
   return (
     <>
@@ -105,7 +122,7 @@ export default async function Page({
         }
       />
 
-      <HomeKpiStrip summary={summary} isAdmin={isAdmin} />
+      <HomeKpiStrip summary={summary} isAdmin={isAdmin} finance={finance} />
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mt-8">
         <div className="xl:col-span-2 flex flex-col gap-7">

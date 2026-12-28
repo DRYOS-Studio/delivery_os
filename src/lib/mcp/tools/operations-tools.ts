@@ -32,6 +32,9 @@ function operationInsert(data: z.infer<typeof operationSchema>) {
     end_date: data.end_date ?? null,
     response_hours: data.response_hours ?? null,
     resolution_hours: data.resolution_hours ?? null,
+    ...(data.is_delivery !== undefined
+      ? { is_delivery: data.is_delivery }
+      : {}),
   };
 }
 

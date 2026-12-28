@@ -1,10 +1,18 @@
 import { createServer } from "@/lib/db/client";
+import { ACTIVE_STATUSES } from "@/lib/utils/operation-status";
 import {
-  ACTIVE_STATUSES,
-  isActiveStatus,
-} from "@/lib/utils/operation-status";
+  type DashboardOperationRow,
+  isDashboardActiveDeliveryOperation,
+} from "@/lib/db/queries/dashboard-delivery";
 import { getActiveOperationsMonthlyCostsTotal } from "@/lib/db/queries/operation-costs";
 import { STALENESS_THRESHOLDS } from "@/lib/utils/staleness";
+
+export type GetDashboardSummaryOptions = {
+  /** Quando false, não consulta MRR/custos (painel membro). */
+  isAdmin?: boolean;
+  /** KPI de operações ativas só conta `is_delivery` (Home `/`). */
+  deliveryOperationsOnly?: boolean;
+};
 
 export type DashboardSummary = {
   mrrTotal: number;
@@ -33,13 +41,26 @@ export type VillainFrequency = {
   count: number;
 };
 
-export async function getDashboardSummary(): Promise<DashboardSummary> {
+export async function getDashboardSummary(
+  options: GetDashboardSummaryOptions = {},
+): Promise<DashboardSummary> {
+  const isAdmin = options.isAdmin === true;
   const supabase = await createServer();
 
   const staleThreshold = new Date(
     Date.now() - STALENESS_THRESHOLDS.hot * 86_400_000,
   ).toISOString();
   const since30 = new Date(Date.now() - 30 * 86_400_000).toISOString();
+
+  const finQuery = isAdmin
+    ? supabase
+        .from("operation_financials")
+        .select("operation_id, monthly_recurring_revenue")
+    : Promise.resolve({ data: [] as { operation_id: string; monthly_recurring_revenue: number | null }[], error: null });
+
+  const costsQuery = isAdmin
+    ? getActiveOperationsMonthlyCostsTotal()
+    : Promise.resolve(0);
 
   const [
     opsRes,
@@ -50,8 +71,6 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     externalCountRes,
     openAllocsRes,
     openTasksRes,
-    // 3 queries fixas independente de K operações (audit #9) — antes era
-    // 3 queries seriais × K, com scan org-wide de allocations por chamada.
     monthlyCostsTotal,
   ] = await Promise.all([
     supabase
@@ -60,8 +79,8 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
       // Operações de um Cliente arquivado sumirem também do card "Operações
       // arquivadas" — que iria a 0 em vez de contá-las. A cláusula do Cliente
       // pertence ao predicado ATIVA, não à contagem de arquivadas.
-      .select("id, archived_at, status, client:clients!inner(archived_at)"),
-    supabase.from("operation_financials").select("operation_id, monthly_recurring_revenue"),
+      .select("id, archived_at, status, is_delivery, client:clients!inner(archived_at)"),
+    finQuery,
     supabase
       .from("frentes")
       .select("actionable_status, updated_at")
@@ -96,7 +115,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
       // ativas" sem o Cliente arquivado e "tarefas abertas" com as dele.
       .is("operation.archived_at", null)
       .in("status", ["todo", "doing", "blocked", "review"]),
-    getActiveOperationsMonthlyCostsTotal(),
+    costsQuery,
   ]);
 
   if (opsRes.error)
@@ -125,7 +144,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     throw new Error(
       `dashboard.getDashboardSummary.tasks: ${openTasksRes.error.message}`,
     );
-  if (finRes.error)
+  if (isAdmin && finRes.error)
     throw new Error(
       `dashboard.getDashboardSummary.financials: ${finRes.error.message}`,
     );
@@ -136,24 +155,21 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     ),
   );
 
-  const ops = opsRes.data ?? [];
-  // ATIVA: não arquivada E status não-terminal (senão Operação cancelada segue somando MRR).
-  const clienteArquivado = (o: (typeof ops)[number]): boolean => {
-    const c = o.client as
-      | { archived_at: string | null }
-      | { archived_at: string | null }[]
-      | null;
-    const one = Array.isArray(c) ? (c[0] ?? null) : c;
-    return one?.archived_at != null;
-  };
-  const active = ops.filter(
-    (o) => !o.archived_at && isActiveStatus(o.status) && !clienteArquivado(o),
+  const ops = (opsRes.data ?? []) as DashboardOperationRow[];
+  const activeForFinance = ops.filter((o) =>
+    isDashboardActiveDeliveryOperation(o),
   );
-  const mrrTotal = active.reduce(
-    (sum, o) => sum + (mrrByOp.get(o.id) ?? 0),
-    0,
-  );
-  const activeOperations = active.length;
+  const activeOperations = ops.filter((o) =>
+    isDashboardActiveDeliveryOperation(o, {
+      deliveryOnly: options.deliveryOperationsOnly === true,
+    }),
+  ).length;
+  const mrrTotal = isAdmin
+    ? activeForFinance.reduce(
+        (sum, o) => sum + (mrrByOp.get(o.id) ?? 0),
+        0,
+      )
+    : 0;
   // Direto, não por complemento: senão o card "Operações arquivadas" contaria as
   // concluídas/canceladas que ainda não foram arquivadas.
   const archivedOperations = ops.filter((o) => o.archived_at !== null).length;
@@ -167,7 +183,7 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
   ).length;
   const frentesStale = frentes.length - frentesHealthy;
 
-  const monthlyMarginTotal = mrrTotal - monthlyCostsTotal;
+  const monthlyMarginTotal = isAdmin ? mrrTotal - monthlyCostsTotal : 0;
 
   return {
     mrrTotal,

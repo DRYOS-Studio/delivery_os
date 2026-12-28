@@ -104,6 +104,7 @@ export function OperationForm(props: Props): React.JSX.Element {
         end_date: props.initialData.endDate ?? undefined,
         notification_webhook_url:
           props.initialData.notificationWebhookUrl ?? undefined,
+        is_delivery: props.initialData.isDelivery,
       }
     : {
         client_id:
@@ -185,6 +186,9 @@ export function OperationForm(props: Props): React.JSX.Element {
     fd.set("end_date", data.end_date ?? "");
     if (isAdmin) {
       fd.set("notification_webhook_url", data.notification_webhook_url ?? "");
+    }
+    if (isEdit && isAdmin) {
+      fd.set("is_delivery", data.is_delivery === true ? "true" : "false");
     }
     const result = isEdit
       ? await updateOperationAction(props.initialData.id, fd)
@@ -338,6 +342,25 @@ export function OperationForm(props: Props): React.JSX.Element {
           </select>
         </Field>
       </div>
+
+      {isEdit && isAdmin ? (
+        <Field
+          label="Painel de entrega"
+          htmlFor="is_delivery"
+          hint="Desmarque para operações puramente financeiras (ex.: comissões de parceria). Não aparecem no Painel /."
+        >
+          <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
+            <input
+              id="is_delivery"
+              type="checkbox"
+              className="rounded border-line"
+              disabled={busy}
+              {...register("is_delivery")}
+            />
+            Conta como operação de entrega no Painel
+          </label>
+        </Field>
+      ) : null}
 
       <Field
         label="Nome da Operação"

@@ -73,6 +73,12 @@ export const operationSchema = z
       emptyToUndefined,
       z.string().uuid().optional(),
     ),
+    is_delivery: z.preprocess((v) => {
+      if (v === undefined || v === null || v === "") return undefined;
+      if (v === true || v === "true" || v === "on") return true;
+      if (v === false || v === "false") return false;
+      return v;
+    }, z.boolean().optional()),
     notification_webhook_url: z.preprocess(
       emptyToUndefined,
       z

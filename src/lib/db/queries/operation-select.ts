@@ -1,7 +1,7 @@
 /** Financeiro vive em `operation_financials` (RLS admin). */
 
 export const OPERATION_DETAIL_SELECT_ADMIN = `
-      id, name, catalog_group, product_line, status,
+      id, name, catalog_group, product_line, status, is_delivery,
       response_hours, resolution_hours,
       diagnostic_id, start_date, end_date,
       created_at,

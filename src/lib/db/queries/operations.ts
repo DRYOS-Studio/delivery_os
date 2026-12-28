@@ -82,7 +82,12 @@ type ActiveOperationCardRow = {
  * Os dois excluem Operação de Cliente arquivado.
  */
 export async function getActiveOperations(
-  options: { clientId?: string; scope?: "ativa" | "visivel" } = {},
+  options: {
+    clientId?: string;
+    scope?: "ativa" | "visivel";
+    /** Painel de entrega (/): exclui operações `is_delivery = false`. */
+    deliveryOnly?: boolean;
+  } = {},
 ): Promise<OperationCardData[]> {
   const supabase = await createServer();
 
@@ -100,6 +105,10 @@ export async function getActiveOperations(
 
     if (options.clientId) {
       query = query.eq("client_id", options.clientId);
+    }
+
+    if (options.deliveryOnly === true) {
+      query = query.eq("is_delivery", true);
     }
 
     return query;
@@ -329,6 +338,7 @@ export type FrenteListItem = {
 export type OperationDetail = {
   id: string;
   name: string;
+  isDelivery: boolean;
   catalogGroup: Op["catalog_group"];
   legacyProductLine: Op["product_line"];
   catalogLineLabel: string;
@@ -399,6 +409,7 @@ export async function getOperation(
   type DetailBase = {
     id: string;
     name: string;
+    is_delivery?: boolean | null;
     catalog_group?: Op["catalog_group"] | null;
     product_line: Op["product_line"];
     status: Op["status"];
@@ -475,6 +486,7 @@ export async function getOperation(
   return {
     id: row.id,
     name: row.name,
+    isDelivery: row.is_delivery !== false,
     catalogGroup: row.catalog_group ?? null,
     legacyProductLine: row.product_line,
     catalogLineLabel: operationCatalogLineLabel(
