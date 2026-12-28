@@ -1,3 +1,4 @@
+import { CornerDownRight } from "lucide-react";
 import Link from "next/link";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
@@ -10,6 +11,11 @@ type Props = {
   showAssignee?: boolean;
   /** Query atual do /tasks: Design abre a bancada em painel mantendo filtros. */
   currentQuery?: string;
+  isSubtask?: boolean;
+  subtasks?: { done: number; total: number };
+  stalledLabel?: string;
+  /** Quando false, renderiza só o miolo (linha-mãe já tem `<li>` externo). */
+  asListItem?: boolean;
 };
 
 function dueDatePill(
@@ -34,7 +40,15 @@ function formatShortDate(iso: string): string {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }: Props) {
+export function MyTaskListItem({
+  task,
+  showAssignee = false,
+  currentQuery = "",
+  isSubtask = false,
+  subtasks,
+  stalledLabel,
+  asListItem = true,
+}: Props) {
   const duePill = dueDatePill(task.dueDate, task.status);
   const showSemPrazo =
     task.status !== "done" && task.dueDate === null && duePill === null;
@@ -52,8 +66,12 @@ export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }
   const editHref = taskOpenHref(task, currentQuery);
   const contextLabel = task.area?.name ?? task.frenteName ?? "—";
 
-  return (
-    <li className="flex items-start gap-3 px-4 py-3 border-b border-line last:border-b-0">
+  const rowCn = `flex items-start gap-3 px-4 py-3 border-b border-line last:border-b-0 ${
+    isSubtask ? "bg-surface/40 md:pl-10" : ""
+  }`;
+
+  const body = (
+    <>
       <div className="shrink-0 pt-0.5">
         <StatusCycleButton
           taskId={task.id}
@@ -64,6 +82,12 @@ export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
+          {isSubtask && (
+            <CornerDownRight
+              className="w-3.5 h-3.5 text-mute-soft shrink-0"
+              strokeWidth={1.75}
+            />
+          )}
           {task.taskKind === "design" && <Pill variant="sage">Design</Pill>}
           {task.area && <Pill variant="oak">{task.area.name}</Pill>}
           <Link
@@ -79,14 +103,25 @@ export function MyTaskListItem({ task, showAssignee = false, currentQuery = "" }
           {assigneeLabel ? ` · ${assigneeLabel}` : ""}
           {startLabel ? ` · ${startLabel}` : ""}
         </p>
+        {!isSubtask && subtasks && subtasks.total > 0 && (
+          <span className="font-mono text-[10px] text-mute-soft">
+            {subtasks.done}/{subtasks.total} subtarefas
+          </span>
+        )}
       </div>
       <div className="shrink-0 flex flex-col items-end gap-1">
+        {stalledLabel && <Pill variant="warning">{stalledLabel}</Pill>}
         {showSemPrazo ? (
           <Pill variant="neutral">Sem prazo</Pill>
         ) : duePill ? (
           <Pill variant={duePill.variant}>{duePill.text}</Pill>
         ) : null}
       </div>
-    </li>
+    </>
   );
+
+  if (!asListItem) {
+    return <div className={rowCn}>{body}</div>;
+  }
+  return <li className={rowCn}>{body}</li>;
 }

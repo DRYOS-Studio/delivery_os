@@ -886,6 +886,32 @@ export async function countTasks(
   return { open, done, all: filtered.length };
 }
 
+/**
+ * Contagens X/Y de subtarefas por tarefa-mãe (todas as filhas no banco, sem filtro de aba).
+ * Uma consulta agregada; RLS aplica o mesmo gating da lista.
+ */
+export async function getSubtaskTotalsByParentIds(
+  parentIds: string[],
+): Promise<Record<string, { done: number; total: number }>> {
+  if (parentIds.length === 0) return {};
+  const supabase = await createServer();
+  const { catalog } = await statusKeysForQueries();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("parent_task_id, status")
+    .in("parent_task_id", parentIds);
+  if (error) throw new Error(`getSubtaskTotalsByParentIds: ${error.message}`);
+  const out: Record<string, { done: number; total: number }> = {};
+  for (const row of data ?? []) {
+    const parentId = row.parent_task_id;
+    if (!parentId) continue;
+    const acc = (out[parentId] ??= { done: 0, total: 0 });
+    acc.total += 1;
+    if (isDoneStatus(row.status as TaskStatus, catalog)) acc.done += 1;
+  }
+  return out;
+}
+
 export async function countMyOpenTasks(personId: string): Promise<number> {
   const { open } = await statusKeysForQueries();
   const supabase = await createServer();
