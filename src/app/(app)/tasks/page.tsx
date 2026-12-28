@@ -3,13 +3,18 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { TasksKanban } from "@/components/domain/TasksKanban";
 import { TasksList } from "@/components/domain/TasksList";
+import { TasksListHeaderActions } from "@/components/domain/TasksListHeaderActions";
+import { TasksListInlineCreateProvider } from "@/components/domain/TasksListInlineCreateContext";
 import { TasksToolbar } from "@/components/domain/TasksToolbar";
 import { TasksViewSwitcher } from "@/components/domain/TasksViewSwitcher";
 import { DesignWorkbench } from "@/components/domain/design-workbench/DesignWorkbench";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { requireProfile } from "@/lib/auth/server";
-import { listInternalPersons } from "@/lib/db/queries/persons";
+import {
+  listInternalPersons,
+  listTaskAssigneeOptions,
+} from "@/lib/db/queries/persons";
 import { listTaskScopeFilterOptions } from "@/lib/db/queries/task-scope-filters";
 import {
   TASKS_PAGE_LIMIT,
@@ -21,6 +26,7 @@ import {
   type TaskListFilter,
 } from "@/lib/db/queries/tasks";
 import { parseTaskPendencyParams } from "@/lib/tasks/task-pendency";
+import { buildTasksListPresentation } from "@/lib/tasks/tasks-list-present";
 import {
   TASKS_TIME_ZONE,
   calendarDateInTimeZone,
@@ -90,7 +96,14 @@ export default async function Page({
   const currentQuery = new URLSearchParams(
     Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string"),
   ).toString();
-  const [tasks, kanban, counts, listTotal, persons, panelTask] = await Promise.all([
+  const inlineAssigneeOperationId =
+    scope.operationId ??
+    (scope.frenteId
+      ? scopeOptions.frentes.find((f) => f.id === scope.frenteId)?.operationId
+      : undefined);
+
+  const [tasks, kanban, counts, listTotal, persons, assigneeOptions, panelTask] =
+    await Promise.all([
     view === "lista"
       ? listTasks(filter, effectiveAssignee, scope, pendency)
       : [],
@@ -105,29 +118,40 @@ export default async function Page({
     countTasks(effectiveAssignee, scope),
     countListTasks(filter, effectiveAssignee, scope, pendency),
     listInternalPersons(),
+    view === "lista"
+      ? listTaskAssigneeOptions(inlineAssigneeOperationId)
+      : Promise.resolve([]),
     panelId ? getTask(panelId) : Promise.resolve(null),
   ]);
   const panel = panelTask?.taskKind === "design" && panelTask.design ? panelTask : null;
   const closeHref = taskPanelCloseHref(currentQuery);
 
+  const listPresentation =
+    view === "lista" && tasks.length > 0
+      ? await buildTasksListPresentation(tasks, filter, today)
+      : view === "lista"
+        ? await buildTasksListPresentation([], filter, today)
+        : null;
+
   const subtitle = `${counts.open} ${counts.open === 1 ? "tarefa aberta" : "tarefas abertas"}`;
 
-  return (
+  const headerActions =
+    view === "lista" ? (
+      <TasksListHeaderActions />
+    ) : (
+      <Link href="/tasks/new">
+        <Button variant="sage">
+          <Plus className="w-4 h-4" strokeWidth={1.75} />
+          Criar tarefa
+        </Button>
+      </Link>
+    );
+
+  const body = (
     <>
-      <PageHeader
-        title="Tarefas"
-        subtitle={subtitle}
-        actions={
-          <Link href="/tasks/new">
-            <Button variant="sage">
-              <Plus className="w-4 h-4" strokeWidth={1.75} />
-              Criar tarefa
-            </Button>
-          </Link>
-        }
-      />
+      <PageHeader title="Tarefas" subtitle={subtitle} actions={headerActions} />
       <TasksViewSwitcher current={view} />
-      {view === "lista" ? (
+      {view === "lista" && listPresentation ? (
         <TasksList
           tasks={tasks}
           filter={filter}
@@ -140,6 +164,8 @@ export default async function Page({
           activePendency={pendency}
           listTotal={listTotal}
           currentQuery={currentQuery}
+          presentation={listPresentation}
+          assigneeOptions={assigneeOptions}
         />
       ) : null}
       {view === "kanban" && kanban ? (
@@ -180,5 +206,11 @@ export default async function Page({
         </div>
       ) : null}
     </>
+  );
+
+  return view === "lista" ? (
+    <TasksListInlineCreateProvider>{body}</TasksListInlineCreateProvider>
+  ) : (
+    body
   );
 }

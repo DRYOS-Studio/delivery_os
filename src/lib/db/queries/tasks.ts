@@ -1,5 +1,6 @@
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
+import { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
 import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import type { TaskListScope } from "@/lib/tasks/task-list-scope";
 import {
@@ -500,11 +501,8 @@ function mapCrossFrenteRow(row: CrossFrenteJoinedRow): CrossFrenteTaskRow {
  * Lista tasks agregadas de todas as Frentes visíveis (RLS aplica o gating por
  * Operação). `assigneePersonId` undefined = todas; informado = só daquela pessoa.
  */
-/**
- * Teto de linhas do `/tasks`. A página compara `tasks.length` com o total de
- * `countTasks` pra sinalizar truncamento — não há paginação por página ainda.
- */
-export const TASKS_PAGE_LIMIT = 200;
+/** Reexport: definição canônica em `@/lib/tasks/tasks-page-limit` (seguro pra client). */
+export { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
 
 async function assigneeCountByTaskId(
   supabase: Awaited<ReturnType<typeof createServer>>,
@@ -884,6 +882,32 @@ export async function countTasks(
   const open = filtered.filter((r) => isOpenStatus(r.status, catalog)).length;
   const done = filtered.filter((r) => isDoneStatus(r.status, catalog)).length;
   return { open, done, all: filtered.length };
+}
+
+/**
+ * Contagens X/Y de subtarefas por tarefa-mãe (todas as filhas no banco, sem filtro de aba).
+ * Uma consulta agregada; RLS aplica o mesmo gating da lista.
+ */
+export async function getSubtaskTotalsByParentIds(
+  parentIds: string[],
+): Promise<Record<string, { done: number; total: number }>> {
+  if (parentIds.length === 0) return {};
+  const supabase = await createServer();
+  const { catalog } = await statusKeysForQueries();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("parent_task_id, status")
+    .in("parent_task_id", parentIds);
+  if (error) throw new Error(`getSubtaskTotalsByParentIds: ${error.message}`);
+  const out: Record<string, { done: number; total: number }> = {};
+  for (const row of data ?? []) {
+    const parentId = row.parent_task_id;
+    if (!parentId) continue;
+    const acc = (out[parentId] ??= { done: 0, total: 0 });
+    acc.total += 1;
+    if (isDoneStatus(row.status as TaskStatus, catalog)) acc.done += 1;
+  }
+  return out;
 }
 
 export async function countMyOpenTasks(personId: string): Promise<number> {

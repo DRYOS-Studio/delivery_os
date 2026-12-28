@@ -106,6 +106,30 @@ export async function listActivityForTask(
   return (data as RawEvent[]).map(mapRow);
 }
 
+/**
+ * Último instante em que cada tarefa entrou em `waiting_client` (evento de status).
+ * Uma consulta para o lote inteiro; a ordenação `created_at desc` permite deduplicar no app.
+ */
+export async function latestWaitingClientStatusEvents(
+  taskIds: string[],
+): Promise<Array<{ subjectId: string; createdAt: string; newValue: unknown }>> {
+  if (taskIds.length === 0) return [];
+  const supabase = await createServer();
+  const { data, error } = await supabase
+    .from("activity_events")
+    .select("subject_id, created_at, new_value")
+    .eq("subject_type", "task")
+    .eq("field_key", "status")
+    .in("subject_id", taskIds)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`latestWaitingClientStatusEvents: ${error.message}`);
+  return (data ?? []).map((r) => ({
+    subjectId: r.subject_id,
+    createdAt: r.created_at,
+    newValue: r.new_value,
+  }));
+}
+
 export async function listActivityForOperation(
   operationId: string,
   filters: ActivityListFilters = {},

@@ -1,17 +1,23 @@
-import { MyTaskListItem } from "@/components/domain/MyTaskListItem";
+"use client";
+
+import { TasksListGrouped } from "@/components/domain/TasksListGrouped";
+import {
+  TaskListInlineCreate,
+  type InlineCreateContext,
+} from "@/components/domain/TaskListInlineCreate";
+import { useTasksListInlineCreate } from "@/components/domain/TasksListInlineCreateContext";
 import { TasksToolbar } from "@/components/domain/TasksToolbar";
 import type { TaskScopeFilterOptions } from "@/lib/db/queries/task-scope-filters";
 import type { InternalPersonItem } from "@/lib/db/queries/persons";
-import {
-  TASKS_PAGE_LIMIT,
-  type CrossFrenteTaskRow,
-  type TaskListFilter,
-} from "@/lib/db/queries/tasks";
+import type { TaskAssigneeOption } from "@/lib/utils/task-assignees";
+import type { CrossFrenteTaskRow, TaskListFilter } from "@/lib/db/queries/tasks";
+import { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
 import {
   hasTaskListScope,
   type TaskListScope,
 } from "@/lib/tasks/task-list-scope";
 import type { TaskPendencyFilter } from "@/lib/tasks/task-pendency";
+import type { TasksListPresentation } from "@/lib/tasks/tasks-list-present";
 
 type Props = {
   tasks: CrossFrenteTaskRow[];
@@ -25,6 +31,8 @@ type Props = {
   activePendency: TaskPendencyFilter[];
   listTotal: number;
   currentQuery?: string;
+  presentation: TasksListPresentation;
+  assigneeOptions: TaskAssigneeOption[];
 };
 
 function emptyMessage(
@@ -65,13 +73,21 @@ export function TasksList({
   activePendency,
   listTotal,
   currentQuery = "",
+  presentation,
+  assigneeOptions,
 }: Props) {
+  const { open: inlineOpen, setOpen: setInlineOpen } = useTasksListInlineCreate();
   const showAssignee = selectedAssignee === "all";
   const scopedToEntity = hasTaskListScope(scope);
-  // `counts` vem de countTasks (total real, sem teto); `tasks` já vem cortado
-  // em TASKS_PAGE_LIMIT. A diferença é o que a lista não está mostrando.
   const total = listTotal;
   const truncated = total > tasks.length;
+
+  const inlineCtx: InlineCreateContext = {
+    scope,
+    scopeOptions,
+    assigneeOptions,
+    currentQuery,
+  };
 
   return (
     <section>
@@ -86,7 +102,7 @@ export function TasksList({
         activePendency={activePendency}
       />
 
-      {tasks.length === 0 ? (
+      {tasks.length === 0 && !inlineOpen ? (
         <div className="bg-card border border-line rounded p-7 text-center">
           <p className="font-body text-sm text-mute">
             {emptyMessage(
@@ -99,16 +115,23 @@ export function TasksList({
       ) : (
         <div className="bg-card border border-line rounded shadow-sm overflow-hidden">
           <ul>
-            {tasks.map((t) => (
-              <MyTaskListItem
-                key={t.id}
-                task={t}
-                showAssignee={showAssignee}
-                currentQuery={currentQuery}
-              />
-            ))}
+            <TasksListGrouped
+              executionTasks={presentation.executionTasks}
+              waitingClientTasks={presentation.waitingClientTasks}
+              subtaskTotals={presentation.subtaskTotals}
+              stalledLabelByTaskId={presentation.stalledLabelByTaskId}
+              showAssignee={showAssignee}
+              currentQuery={currentQuery}
+              inlineCreateSlot={
+                <TaskListInlineCreate
+                  open={inlineOpen}
+                  onOpenChange={setInlineOpen}
+                  {...inlineCtx}
+                />
+              }
+            />
             {truncated && (
-              <li className="text-xs text-mute font-mono">
+              <li className="text-xs text-mute font-mono px-4 py-2">
                 Mostrando {TASKS_PAGE_LIMIT} de {total}. Refine por escopo,
                 responsável ou aba pra ver o resto.
               </li>
