@@ -35,7 +35,12 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
   it("create_client_contract exposes status enum and financial fields (regression Assis Sat)", () => {
     const schema = toolSchema("create_client_contract");
     const status = schema.properties?.status;
-    expect(status?.enum).toEqual(["rascunho", "vigente", "encerrada"]);
+    expect(status?.enum).toEqual([
+      "rascunho",
+      "em_teste",
+      "vigente",
+      "encerrada",
+    ]);
     expect(schema.required).toEqual(
       expect.arrayContaining(["client_id", "label", "status"]),
     );
@@ -51,7 +56,12 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
 
   it("update_client_contract exposes the same body fields plus contract_id", () => {
     const schema = toolSchema("update_client_contract");
-    expect(schema.properties?.status?.enum).toEqual(["rascunho", "vigente", "encerrada"]);
+    expect(schema.properties?.status?.enum).toEqual([
+      "rascunho",
+      "em_teste",
+      "vigente",
+      "encerrada",
+    ]);
     expect(schema.required).toEqual(["contract_id"]);
     expect(schema.properties?.operation_id).toBeDefined();
   });

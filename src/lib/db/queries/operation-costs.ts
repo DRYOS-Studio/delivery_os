@@ -5,6 +5,7 @@ import {
 } from "@/lib/utils/operation-cost-category";
 import { resolveOperationCostMonthlyAmount } from "@/lib/utils/operation-cost-amount";
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
+import { sumTaxableRevenueByOperationForMonth } from "@/lib/utils/operation-taxable-revenue";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { ACTIVE_STATUSES } from "@/lib/utils/operation-status";
 import type { Database } from "@/lib/db/types";
@@ -284,6 +285,8 @@ function pickOne<T>(v: T | T[] | null): T | null {
 export type OperationCostBreakdownInput = {
   chargedRevenue?: number | null;
   taxRatePct?: number | null;
+  /** Base mensal de imposto (soma de cobranças). Se omitida, usa chargedRevenue (MRR). */
+  taxBaseRevenue?: number | null;
 };
 
 export function computeBreakdown(
@@ -396,10 +399,11 @@ export function computeBreakdown(
   const allocationsTotal = allocations.reduce((s, x) => s + x.monthlyCost, 0);
 
   const taxRatePct = financeContext.taxRatePct;
-  const taxMonthlyAmount = computeTaxMonthlyAmount(
-    chargedRevenue,
-    taxRatePct,
-  );
+  const taxBase =
+    finance?.taxBaseRevenue === null || finance?.taxBaseRevenue === undefined
+      ? chargedRevenue
+      : Number(finance.taxBaseRevenue);
+  const taxMonthlyAmount = computeTaxMonthlyAmount(taxBase, taxRatePct);
 
   return {
     fixedCost: adHocMonthly,
@@ -431,8 +435,9 @@ export async function getOperationMonthlyCosts(
 ): Promise<OperationMonthlyCostsSnapshot> {
   const supabase = supabaseClient ?? (await createServer());
   const today = todayISO();
+  const refYm = today.slice(0, 7);
 
-  const [opRes, costsRes, upcomingRes, allocRes] = await Promise.all([
+  const [opRes, costsRes, upcomingRes, allocRes, chargesRes] = await Promise.all([
     supabase
       .from("operation_financials")
       .select("monthly_recurring_revenue, tax_rate_pct")
@@ -459,6 +464,11 @@ export async function getOperationMonthlyCosts(
       .eq("frente.operation_id", operationId)
       .is("frente.archived_at", null)
       .or(`end_date.is.null,end_date.gt.${today}`),
+    supabase
+      .from("client_charges")
+      .select("operation_id, status, competence, amount, discount_amount")
+      .eq("operation_id", operationId)
+      .neq("status", "cancelada"),
   ]);
   if (opRes.error)
     throw new Error(
@@ -475,6 +485,10 @@ export async function getOperationMonthlyCosts(
   if (allocRes.error)
     throw new Error(
       `getOperationMonthlyCosts.allocations: ${allocRes.error.message}`,
+    );
+  if (chargesRes.error)
+    throw new Error(
+      `getOperationMonthlyCosts.charges: ${chargesRes.error.message}`,
     );
 
   const chargedRevenue =
@@ -493,8 +507,19 @@ export async function getOperationMonthlyCosts(
     mapCost(r as RawCostRow, { chargedRevenue, taxRatePct }),
   );
   const allocRows = (allocRes.data ?? []) as unknown as AllocJoin[];
+  const taxByOp = sumTaxableRevenueByOperationForMonth(
+  (chargesRes.data ?? []).map((c) => ({
+      operation_id: c.operation_id,
+      status: c.status,
+      competence: c.competence,
+      amount: Number(c.amount),
+      discount_amount: Number(c.discount_amount ?? 0),
+    })),
+    refYm,
+  );
+  const taxBaseRevenue = taxByOp.get(operationId) ?? 0;
 
-  const finance = { chargedRevenue, taxRatePct };
+  const finance = { chargedRevenue, taxRatePct, taxBaseRevenue };
   const breakdown = computeBreakdown(
     operationId,
     adHocItems,
@@ -533,7 +558,9 @@ export async function getOperationsMonthlyCostsBatch(
   const supabase = supabaseClient ?? (await createServer());
   const today = todayISO();
 
-  const [opsRes, costsRes, allocRes] = await Promise.all([
+  const refYm = today.slice(0, 7);
+
+  const [opsRes, costsRes, allocRes, chargesRes] = await Promise.all([
     supabase
       .from("operation_financials")
       .select("operation_id, monthly_recurring_revenue, tax_rate_pct")
@@ -551,6 +578,11 @@ export async function getOperationsMonthlyCostsBatch(
       .is("frente.archived_at", null)
       .in("frente.operation_id", uniqueIds)
       .or(`end_date.is.null,end_date.gt.${today}`),
+    supabase
+      .from("client_charges")
+      .select("operation_id, status, competence, amount, discount_amount")
+      .in("operation_id", uniqueIds)
+      .neq("status", "cancelada"),
   ]);
   if (opsRes.error) {
     throw new Error(
@@ -567,6 +599,22 @@ export async function getOperationsMonthlyCostsBatch(
       `getOperationsMonthlyCostsBatch.allocations: ${allocRes.error.message}`,
     );
   }
+  if (chargesRes.error) {
+    throw new Error(
+      `getOperationsMonthlyCostsBatch.charges: ${chargesRes.error.message}`,
+    );
+  }
+
+  const taxByOp = sumTaxableRevenueByOperationForMonth(
+    (chargesRes.data ?? []).map((c) => ({
+      operation_id: c.operation_id,
+      status: c.status,
+      competence: c.competence,
+      amount: Number(c.amount),
+      discount_amount: Number(c.discount_amount ?? 0),
+    })),
+    refYm,
+  );
 
   const costsByOp = new Map<string, OperationCostRow[]>();
   for (const r of costsRes.data ?? []) {
@@ -619,7 +667,11 @@ export async function getOperationsMonthlyCostsBatch(
         opId,
         costsByOp.get(opId) ?? [],
         allocsByOp.get(opId) ?? [],
-        { chargedRevenue, taxRatePct },
+        {
+          chargedRevenue,
+          taxRatePct,
+          taxBaseRevenue: taxByOp.get(opId) ?? 0,
+        },
       ),
     );
   }

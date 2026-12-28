@@ -238,6 +238,19 @@ export function AdminFinanceReceivablesPanel({
                             placeholder="Forma"
                             className="rounded border border-line px-1 py-0.5 text-xs"
                           />
+                          <input
+                            type="date"
+                            name="settled_at"
+                            title="Data em caixa"
+                            className="rounded border border-line px-1 py-0.5 text-xs"
+                          />
+                          <input
+                            name="gateway_fee"
+                            type="number"
+                            step="0.01"
+                            placeholder="Taxa gateway"
+                            className="rounded border border-line px-1 py-0.5 text-xs"
+                          />
                           <Button
                             type="submit"
                             variant="sage"

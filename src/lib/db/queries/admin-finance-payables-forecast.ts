@@ -8,6 +8,7 @@ import { resolveOperationCostMonthlyAmount } from "@/lib/utils/operation-cost-am
 import { operationCostCategoryLabel } from "@/lib/utils/operation-cost-category";
 import type { OperationCostCategory } from "@/lib/utils/operation-cost-category";
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
+import { sumTaxableRevenueByOperationForMonth } from "@/lib/utils/operation-taxable-revenue";
 import {
   firstDayOfMonth,
   partnerCommissionDueDateOrFallback,
@@ -253,13 +254,22 @@ export function buildFinancePayableForecasts(
     });
   }
 
+  const taxBaseByOp = sumTaxableRevenueByOperationForMonth(
+    input.charges.map((ch) => ({
+      operation_id: ch.operation_id,
+      status: ch.status,
+      competence: ch.competence,
+      amount: ch.amount,
+      discount_amount: ch.discount_amount,
+    })),
+    refYm,
+  );
+
   for (const fin of input.financials) {
     if (!isOperationActiveForFinanceProjection(fin.operation_id, activeOps))
       continue;
-    const tax = computeTaxMonthlyAmount(
-      fin.monthly_recurring_revenue,
-      fin.tax_rate_pct,
-    );
+    const taxable = taxBaseByOp.get(fin.operation_id) ?? 0;
+    const tax = computeTaxMonthlyAmount(taxable, fin.tax_rate_pct);
     if (tax <= 0) continue;
     const dueDate = monthEnd;
     const already = input.confirmedRows.some(

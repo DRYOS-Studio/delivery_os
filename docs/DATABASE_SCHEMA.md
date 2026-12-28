@@ -184,7 +184,8 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 | `reajuste_notes` | text | nullable |
 | `start_date`, `end_date` | date | nullable; CHECK `end >= start` quando ambos |
 | `payment_day_of_month` | int | nullable; 1–30 (meses curtos: vencimento no último dia na geração) |
-| `status` | enum `client_contract_status` | `rascunho` \| `vigente` \| `encerrada` |
+| `status` | enum `client_contract_status` | `rascunho` \| `em_teste` \| `vigente` \| `encerrada` |
+| `implementation_fee_date` | date | nullable; data de referência da cobrança de implantação |
 | `notes` | text | nullable |
 | `storage_path` | text NOT NULL | CHECK prefix `<client_id>/` |
 | `filename`, `mime_type` | text | |
@@ -204,7 +205,7 @@ Registro interno de caixa por cliente/contrato/operação. Sem gateway nesta fas
 |---|---|---|
 | `id` | uuid PK | |
 | `client_id` | uuid → clients | CASCADE |
-| `client_contract_id` | uuid → client_contracts | nullable só em `avulsa` |
+| `client_contract_id` | uuid → client_contracts | nullable; avulsa pode ou não ter contrato |
 | `operation_id` | uuid → operations | SET NULL; inferida na geração |
 | `charge_type` | enum | `mensalidade` \| `implantacao` \| `avulsa` |
 | `competence` | date | 1º dia do mês (mensalidade) ou referência |
@@ -216,6 +217,9 @@ Registro interno de caixa por cliente/contrato/operação. Sem gateway nesta fas
 | `payment_method` | text | nullable |
 | `notes` | text | |
 | `external_provider` / `external_id` | text | futuro emissor/gateway |
+| `gateway_fee` | numeric(14,2) | taxa gateway/cartão (≥0) |
+| `net_received` | numeric(14,2) | líquido em caixa |
+| `settled_at` | date | data efetiva no banco (caixa) |
 
 Índice único parcial `(client_contract_id, charge_type, competence)` para geração idempotente.
 
@@ -234,6 +238,20 @@ Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Cat
 | `referral_partner_id` | uuid → referral_partners | nullable; portal só se preenchido |
 | `paid_at` | date | pagamento ao parceiro |
 | `due_date` | date | vencimento editável (categoria `outros`) |
+
+---
+
+### `financial_settings` — caixa base global (singleton)
+
+Uma única linha (`id` fixo). Saldo inicial de caixa e data de referência para relatórios. Admin-only (RLS). Migration: `20261228160000_financial_clarity_pr1.sql`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `id` | uuid PK | singleton `00000000-0000-0000-0000-000000000001` |
+| `initial_cash_balance` | numeric(14,2) | ≥ 0 |
+| `initial_cash_date` | date | nullable |
+| `notes` | text | |
+| `created_at`, `updated_at` | timestamptz | |
 
 ---
 
@@ -1126,7 +1144,7 @@ cross-tenant.
 | `product_recommendation` | core, spark, studio |
 | `user_role` | admin, member, partner |
 | `task_status` | todo, doing, blocked, done |
-| `client_contract_status` | rascunho, vigente, encerrada |
+| `client_contract_status` | rascunho, em_teste, vigente, encerrada |
 
 > Enum `task_area` **removido** em `20260610150001` — virou a tabela `areas` (FK `area_id`).
 | `cost_recurrence` | mensal, unica |

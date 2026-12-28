@@ -7,6 +7,8 @@ import { listAdminPayables } from "@/lib/db/queries/admin-finance-payables";
 import { listAdminReceivables } from "@/lib/db/queries/admin-finance-receivables";
 import { listClients } from "@/lib/db/queries/clients";
 import { listReferralPartners } from "@/lib/db/queries/referral-partners";
+import { getFinancialSettings } from "@/lib/db/queries/financial-settings";
+import { AdminFinancialSettingsPanel } from "@/components/domain/AdminFinancialSettingsPanel";
 
 type TabKey = "receber" | "pagar";
 
@@ -29,12 +31,14 @@ export default async function AdminFinanceiroPage({
   const { tab: tabRaw } = await searchParams;
   const tab = parseTab(tabRaw);
 
-  const [receivables, payables, clients, partners] = await Promise.all([
-    listAdminReceivables(),
-    listAdminPayables(),
-    listClients({ includeArchived: false }),
-    listReferralPartners(),
-  ]);
+  const [receivables, payables, clients, partners, financialSettings] =
+    await Promise.all([
+      listAdminReceivables(),
+      listAdminPayables(),
+      listClients({ includeArchived: false }),
+      listReferralPartners(),
+      getFinancialSettings(),
+    ]);
 
   const clientOptions = clients.map((c) => ({ id: c.id, name: c.name }));
   const partnerOptions = partners.map((p) => ({ id: p.id, name: p.name }));
@@ -51,6 +55,7 @@ export default async function AdminFinanceiroPage({
         basePath="/admin/financeiro"
         searchParamName="tab"
       />
+      <AdminFinancialSettingsPanel settings={financialSettings} />
       {tab === "receber" ? (
         <AdminFinanceReceivablesPanel
           rows={receivables.rows}

@@ -1,5 +1,10 @@
 import { listAdminPayables } from "@/lib/db/queries/admin-finance-payables";
 import { listAdminReceivables } from "@/lib/db/queries/admin-finance-receivables";
+import {
+  getFinancialSettings,
+  upsertFinancialSettings,
+} from "@/lib/db/queries/financial-settings";
+import { financialSettingsSchema } from "@/lib/validators/financial-settings";
 import { assertCompanyPayableScope } from "@/lib/db/company-payable-scope";
 import {
   CompanyPayableDeleteError,
@@ -39,6 +44,9 @@ function serializeReceivable(r: Awaited<
     open_amount: r.openAmount,
     effective_status: r.effectiveStatus,
     payment_method: r.paymentMethod,
+    gateway_fee: r.gatewayFee,
+    net_received: r.netReceived,
+    settled_at: r.settledAt,
   };
 }
 
@@ -74,6 +82,76 @@ function serializeCompanyPayable(r: CompanyPayableRow) {
     operation_id: r.operationId,
     recurrence_monthly: r.recurrenceMonthly,
   };
+}
+
+export async function mcpGetFinancialSettings(
+  ctx: McpHandlerContext,
+  _args: Record<string, unknown>,
+): Promise<McpToolResult<{ settings: unknown }>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  try {
+    const supabase = ctx.supabase ?? (await createServer());
+    const row = await getFinancialSettings(supabase);
+    return {
+      ok: true,
+      data: {
+        settings: {
+          initial_cash_balance: row.initialCashBalance,
+          initial_cash_date: row.initialCashDate,
+          notes: row.notes,
+          updated_at: row.updatedAt,
+        },
+      },
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      message: e instanceof Error ? e.message : "Falha ao ler configurações.",
+    };
+  }
+}
+
+export async function mcpUpdateFinancialSettings(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<McpToolResult<{ settings: unknown }>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const parsed = financialSettingsSchema.safeParse(args);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos.",
+    };
+  }
+  try {
+    const supabase = ctx.supabase ?? (await createServer());
+    const row = await upsertFinancialSettings(
+      {
+        initialCashBalance: parsed.data.initial_cash_balance,
+        initialCashDate: parsed.data.initial_cash_date,
+        notes: parsed.data.notes,
+      },
+      supabase,
+    );
+    return {
+      ok: true,
+      data: {
+        settings: {
+          initial_cash_balance: row.initialCashBalance,
+          initial_cash_date: row.initialCashDate,
+          notes: row.notes,
+          updated_at: row.updatedAt,
+        },
+      },
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      message: e instanceof Error ? e.message : "Falha ao salvar configurações.",
+    };
+  }
 }
 
 export async function mcpListReceivables(

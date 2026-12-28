@@ -815,6 +815,7 @@ export type Database = {
           first_billing_date: string | null
           id: string
           implementation_fee: number | null
+          implementation_fee_date: string | null
           implementation_fee_paid: boolean
           label: string
           mime_type: string | null
@@ -839,6 +840,7 @@ export type Database = {
           first_billing_date?: string | null
           id?: string
           implementation_fee?: number | null
+          implementation_fee_date?: string | null
           implementation_fee_paid?: boolean
           label: string
           mime_type?: string | null
@@ -863,6 +865,7 @@ export type Database = {
           first_billing_date?: string | null
           id?: string
           implementation_fee?: number | null
+          implementation_fee_date?: string | null
           implementation_fee_paid?: boolean
           label?: string
           mime_type?: string
@@ -916,12 +919,15 @@ export type Database = {
           due_date: string
           external_id: string | null
           external_provider: string | null
+          gateway_fee: number | null
           id: string
+          net_received: number | null
           notes: string | null
           operation_id: string | null
           paid_amount: number | null
           paid_at: string | null
           payment_method: string | null
+          settled_at: string | null
           status: Database["public"]["Enums"]["client_charge_status"]
           updated_at: string
         }
@@ -938,12 +944,15 @@ export type Database = {
           due_date: string
           external_id?: string | null
           external_provider?: string | null
+          gateway_fee?: number | null
           id?: string
+          net_received?: number | null
           notes?: string | null
           operation_id?: string | null
           paid_amount?: number | null
           paid_at?: string | null
           payment_method?: string | null
+          settled_at?: string | null
           status?: Database["public"]["Enums"]["client_charge_status"]
           updated_at?: string
         }
@@ -960,12 +969,15 @@ export type Database = {
           due_date?: string
           external_id?: string | null
           external_provider?: string | null
+          gateway_fee?: number | null
           id?: string
+          net_received?: number | null
           notes?: string | null
           operation_id?: string | null
           paid_amount?: number | null
           paid_at?: string | null
           payment_method?: string | null
+          settled_at?: string | null
           status?: Database["public"]["Enums"]["client_charge_status"]
           updated_at?: string
         }
@@ -1059,6 +1071,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      financial_settings: {
+        Row: {
+          created_at: string
+          id: string
+          initial_cash_balance: number | null
+          initial_cash_date: string | null
+          notes: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          initial_cash_balance?: number | null
+          initial_cash_date?: string | null
+          notes?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          initial_cash_balance?: number | null
+          initial_cash_date?: string | null
+          notes?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       company_payables: {
         Row: {
@@ -4088,7 +4127,7 @@ export type Database = {
         | "review"
         | "done"
       user_role: "admin" | "member" | "partner"
-      client_contract_status: "rascunho" | "vigente" | "encerrada"
+      client_contract_status: "rascunho" | "vigente" | "encerrada" | "em_teste"
       client_registration_invitation_status:
         | "enviado"
         | "preenchido"
@@ -4335,7 +4374,7 @@ export const Constants = {
         "done",
       ],
       user_role: ["admin", "member", "partner"],
-      client_contract_status: ["rascunho", "vigente", "encerrada"],
+      client_contract_status: ["rascunho", "vigente", "encerrada", "em_teste"],
       client_registration_invitation_status: [
         "enviado",
         "preenchido",

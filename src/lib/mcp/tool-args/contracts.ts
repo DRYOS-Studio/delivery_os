@@ -46,6 +46,9 @@ export const clientContractMcpBodySchema = z
     label: z.string().trim().min(2).max(200).describe("Rótulo/nome do contrato comercial"),
     monthly_value: money.describe("Valor mensal recorrente (número ou string)"),
     implementation_fee: money.describe("Taxa de implantação única"),
+    implementation_fee_date: isoDate.describe(
+      "Data da cobrança de implantação (competência/vencimento)",
+    ),
     implementation_fee_paid: z.boolean().optional().describe("Taxa quitada (sem data de pagamento)"),
     currency: z.string().trim().max(8).optional().describe("Moeda ISO, default BRL"),
     reajuste_notes: z.string().max(2000).nullable().optional(),
@@ -60,7 +63,9 @@ export const clientContractMcpBodySchema = z
       .nullable()
       .optional()
       .describe("Dia fixo mensal recorrente (1–30, meses curtos usam o último dia)"),
-    status: clientContractStatusSchema.describe("rascunho | vigente | encerrada"),
+    status: clientContractStatusSchema.describe(
+      "rascunho | em_teste | vigente | encerrada",
+    ),
     notes: z.string().max(4000).nullable().optional(),
     operation_id: z
       .string()
@@ -82,6 +87,7 @@ export const updateClientContractMcpSchema = z
     label: z.string().trim().min(2).max(200).optional(),
     monthly_value: money,
     implementation_fee: money,
+    implementation_fee_date: isoDate,
     implementation_fee_paid: z.boolean().optional(),
     currency: z.string().trim().max(8).optional(),
     reajuste_notes: z.string().max(2000).nullable().optional(),
@@ -134,6 +140,9 @@ export function clientContractFieldsToDbPatch(
   if (d.implementation_fee_paid !== undefined) {
     patch.implementation_fee_paid = d.implementation_fee_paid;
   }
+  if (d.implementation_fee_date !== undefined) {
+    patch.implementation_fee_date = d.implementation_fee_date;
+  }
   if (d.currency !== undefined) {
     patch.currency = (d.currency ?? "BRL").trim() || "BRL";
   }
@@ -168,6 +177,7 @@ export function clientContractMcpToRow(
     label: d.label,
     monthly_value: coerceContractMoney(d.monthly_value),
     implementation_fee: coerceContractMoney(d.implementation_fee),
+    implementation_fee_date: d.implementation_fee_date ?? null,
     implementation_fee_paid: d.implementation_fee_paid ?? false,
     currency: (d.currency ?? "BRL").trim() || "BRL",
     reajuste_notes: d.reajuste_notes ?? null,

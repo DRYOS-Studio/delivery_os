@@ -11,6 +11,7 @@ export type ContractForChargeGeneration = {
   status: ClientContractStatus;
   monthlyValue: number | null;
   implementationFee: number | null;
+  implementationFeeDate: string | null;
   implementationFeePaid: boolean;
   firstBillingDate: string | null;
   startDate: string | null;
@@ -93,17 +94,22 @@ export function buildPlannedChargesFromContract(
 
   const fee = contract.implementationFee ?? 0;
   if (fee > 0) {
-    const competence = anchor;
+    const implantRef =
+      contract.implementationFeeDate ??
+      contract.firstBillingDate ??
+      contract.startDate ??
+      anchor;
     const paid = contract.implementationFeePaid;
-    const { y: cy, m: cm } = monthStartFromAnchor(competence);
+    const { y: cy, m: cm } = monthStartFromAnchor(implantRef);
+    const competence = firstOfMonth(cy, cm);
     rows.push({
       ...base,
       charge_type: "implantacao",
-      competence: firstOfMonth(cy, cm),
-      due_date: contract.firstBillingDate ?? contract.startDate ?? competence,
+      competence,
+      due_date: implantRef,
       amount: fee,
       status: paid ? "paga" : "prevista",
-      paid_at: paid ? (contract.firstBillingDate ?? contract.startDate ?? competence) : null,
+      paid_at: paid ? implantRef : null,
       paid_amount: paid ? fee : null,
     });
   }

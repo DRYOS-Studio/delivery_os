@@ -5,6 +5,7 @@ import { type ActionResult, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction } from "@/lib/auth/server";
 import {
   cancelClientCharge,
+  createClientCharge,
   deleteClientCharge,
   generateClientChargesFromContract,
   markClientChargePaid,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/db/queries/client-charges";
 import type { ClientChargeDiscountKind } from "@/lib/utils/client-charge-amount";
 import {
+  createClientChargeSchema,
   generateClientChargesSchema,
   markClientChargePaidSchema,
   undoClientChargePaymentSchema,
@@ -73,11 +75,17 @@ export async function markClientChargePaidAction(
     return err(parsed.error.issues[0]?.message ?? "Dados inválidos.");
   }
   try {
-    const row = await markClientChargePaid(chargeId, {
+    const payInput: Parameters<typeof markClientChargePaid>[1] = {
       paidAt: parsed.data.paid_at,
       paidAmount: parsed.data.paid_amount,
       paymentMethod: parsed.data.payment_method,
-    });
+      gatewayFee: parsed.data.gateway_fee,
+      settledAt: parsed.data.settled_at,
+    };
+    if (parsed.data.net_received !== undefined) {
+      payInput.netReceived = parsed.data.net_received;
+    }
+    const row = await markClientChargePaid(chargeId, payInput);
     if (row.clientId !== clientId) {
       return err("Cobrança não pertence a este cliente.");
     }
@@ -100,6 +108,7 @@ export async function updateClientChargeAction(
   const parsed = updateClientChargeSchema.safeParse({
     amount: formData.get("amount"),
     due_date: formData.get("due_date"),
+    competence: formData.get("competence") ?? undefined,
     notes: formData.get("notes") ?? undefined,
     discount_kind: formData.get("discount_kind"),
     discount_input: formData.get("discount_input") ?? undefined,
@@ -123,7 +132,13 @@ export async function updateClientChargeAction(
       discountKind: parsed.data.discount_kind as ClientChargeDiscountKind,
       discountInput:
         parsed.data.discount_kind === "none" ? null : parsed.data.discount_input,
+      gatewayFee: parsed.data.gateway_fee,
+      settledAt: parsed.data.settled_at,
+      netReceived: parsed.data.net_received,
     };
+    if (parsed.data.competence !== undefined) {
+      updateInput.competence = parsed.data.competence;
+    }
     if (parsed.data.status !== undefined) {
       updateInput.status = parsed.data.status;
     }
@@ -200,6 +215,58 @@ export async function undoClientChargePaymentAction(
     return ok({ id: row.id });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Falha ao desfazer recebimento.";
+    return err(message);
+  }
+}
+
+export async function createClientChargeAction(
+  clientId: string,
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const admin = await requireAdminAction();
+  if (!admin.ok) return admin;
+  const parsed = createClientChargeSchema.safeParse({
+    client_id: clientId,
+    client_contract_id: (() => {
+      const raw = formData.get("client_contract_id");
+      if (raw === null || String(raw).trim() === "") return null;
+      return String(raw).trim();
+    })(),
+    operation_id: (() => {
+      const raw = formData.get("operation_id");
+      if (raw === null || String(raw).trim() === "") return null;
+      return String(raw).trim();
+    })(),
+    charge_type: formData.get("charge_type"),
+    competence: formData.get("competence"),
+    due_date: formData.get("due_date"),
+    amount: formData.get("amount"),
+    notes: formData.get("notes") ?? undefined,
+    paid_at: formData.get("paid_at") ?? undefined,
+    paid_amount: formData.get("paid_amount") ?? undefined,
+    payment_method: formData.get("payment_method") ?? undefined,
+  });
+  if (!parsed.success) {
+    return err(parsed.error.issues[0]?.message ?? "Dados inválidos.");
+  }
+  try {
+    const row = await createClientCharge({
+      clientId: parsed.data.client_id,
+      clientContractId: parsed.data.client_contract_id ?? null,
+      operationId: parsed.data.operation_id ?? null,
+      chargeType: parsed.data.charge_type,
+      competence: parsed.data.competence,
+      dueDate: parsed.data.due_date,
+      amount: parsed.data.amount,
+      notes: parsed.data.notes ?? null,
+      paidAt: parsed.data.paid_at ?? null,
+      paidAmount: parsed.data.paid_amount ?? null,
+      paymentMethod: parsed.data.payment_method ?? null,
+    });
+    revalidateChargePaths(clientId);
+    return ok({ id: row.id });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Falha ao criar cobrança.";
     return err(message);
   }
 }
