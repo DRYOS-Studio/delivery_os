@@ -413,8 +413,11 @@ export type Database = {
           archived_at: string | null
           created_at: string
           id: string
+          intake_held_at: string | null
+          intake_hold_reason: string | null
           journey_status: Database["public"]["Enums"]["client_journey_status"]
           legal_name: string | null
+          onboarding_d0: string | null
           medical_specialty: string | null
           legal_representative_marital_status: string | null
           legal_representative_name: string | null
@@ -432,6 +435,8 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           id?: string
+          intake_held_at?: string | null
+          intake_hold_reason?: string | null
           journey_status?: Database["public"]["Enums"]["client_journey_status"]
           legal_name?: string | null
           medical_specialty?: string | null
@@ -441,6 +446,7 @@ export type Database = {
           marital_status?: string | null
           name: string
           notes?: string | null
+          onboarding_d0?: string | null
           person_type?: string | null
           profession?: string | null
           slug: string
@@ -451,6 +457,8 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           id?: string
+          intake_held_at?: string | null
+          intake_hold_reason?: string | null
           journey_status?: Database["public"]["Enums"]["client_journey_status"]
           legal_name?: string | null
           medical_specialty?: string | null
@@ -460,6 +468,7 @@ export type Database = {
           marital_status?: string | null
           name?: string
           notes?: string | null
+          onboarding_d0?: string | null
           person_type?: string | null
           profession?: string | null
           slug?: string

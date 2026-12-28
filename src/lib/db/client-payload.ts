@@ -15,7 +15,7 @@ export type ClientDetail = ClientPublicRow &
   >;
 
 export const CLIENT_PUBLIC_COLUMNS =
-  "id, name, slug, notes, legal_name, medical_specialty, trade_name, person_type, profession, marital_status, legal_representative_name, legal_representative_role, legal_representative_marital_status, journey_status, created_at, updated_at, archived_at" as const;
+  "id, name, slug, notes, legal_name, medical_specialty, trade_name, person_type, profession, marital_status, legal_representative_name, legal_representative_role, legal_representative_marital_status, journey_status, onboarding_d0, intake_hold_reason, intake_held_at, created_at, updated_at, archived_at" as const;
 
 const SENSITIVE_KEYS = [
   "cnpj",

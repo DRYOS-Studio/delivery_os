@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { addDaysIso, applyTemplatePlaceholders } from "@/lib/task-templates/placeholders";
+import {
+  applyTemplatePlaceholders,
+  dueDateFromD0,
+} from "@/lib/task-templates/placeholders";
 import type { ApplyTaskTemplateInput } from "@/lib/validators/task-template";
 import { dbErr, err, ok, type ActionResult } from "@/lib/actions/_types";
 import { assertActiveTaskStatusKey } from "@/lib/tasks/assert-active-task-status";
@@ -27,6 +30,16 @@ export type ApplyPreviewRow = {
   isSubtask: boolean;
 };
 
+export function templateParentTitles(
+  items: ItemRow[],
+  clientLabel: string,
+): string[] {
+  return items
+    .filter((i) => !i.parent_item_id)
+    .sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id))
+    .map((i) => applyTemplatePlaceholders(i.title, clientLabel).trim().toLowerCase());
+}
+
 export function buildApplyPreview(
   items: ItemRow[],
   clientLabel: string,
@@ -40,7 +53,7 @@ export function buildApplyPreview(
       : null;
     const dueDate =
       item.due_offset_days != null
-        ? addDaysIso(baseDate, item.due_offset_days)
+        ? dueDateFromD0(baseDate, item.due_offset_days)
         : null;
     return {
       itemId: item.id,

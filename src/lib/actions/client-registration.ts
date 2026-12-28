@@ -44,6 +44,14 @@ import {
 } from "@/lib/db/queries/client-custom-fields";
 import { validateCustomFieldMap } from "@/lib/client-custom-fields/value";
 import { validateRegistrationCustomFields } from "@/lib/registration/validate-registration-custom-fields";
+import {
+  clearInviteNegotiationPause,
+  formatInviteNegotiationPauseNote,
+} from "@/lib/client-intake/invite-pause";
+import {
+  calendarDateInTimeZone,
+  TASKS_TIME_ZONE,
+} from "@/lib/tasks/due-badge";
 
 const INVITE_TTL_DAYS = 14;
 
@@ -414,6 +422,16 @@ export async function approveRegistrationInvitationAction(
     return err("Não foi possível gerar slug único.", "state_conflict");
   }
 
+  const onboardingD0 = calendarDateInTimeZone(new Date(), TASKS_TIME_ZONE);
+  const { error: d0Err } = await supabase
+    .from("clients")
+    .update({ onboarding_d0: onboardingD0 })
+    .eq("id", clientId);
+  if (d0Err) {
+    await supabase.from("clients").delete().eq("id", clientId);
+    return dbErr(d0Err, "approveRegistrationInvitationAction.onboarding_d0");
+  }
+
   try {
     const regDefs = await listRegistrationCustomFieldDefinitionsAdmin();
     if (regDefs.length > 0) {
@@ -475,6 +493,75 @@ export async function approveRegistrationInvitationAction(
   revalidatePath(`/clients/${clientId}`);
   revalidatePath(`/clients/registration-invites/${invitationId}`);
   return ok({ clientId, slug: clientSlug });
+}
+
+export async function pauseRegistrationInvitationAction(
+  invitationId: string,
+  reason: string,
+): Promise<ActionResult<{ id: string }>> {
+  const adminResult = await requireAdminAction();
+  if (!adminResult.ok) return adminResult;
+
+  const text = reason.trim();
+  if (text.length < 3) {
+    return err("Motivo deve ter pelo menos 3 caracteres.", "validation_failed");
+  }
+  if (text.length > 500) {
+    return err("Motivo muito longo (máx. 500).", "validation_failed");
+  }
+
+  const supabase = await createServer();
+  const { data: row, error: fetchErr } = await supabase
+    .from("client_registration_invitations")
+    .select("status, invite_note")
+    .eq("id", invitationId)
+    .maybeSingle();
+
+  if (fetchErr) return dbErr(fetchErr, "pauseRegistrationInvitationAction");
+  if (!row) return err("Convite não encontrado.", "not_found");
+  if (row.status !== "preenchido") {
+    return err("Só é possível pausar cadastro já preenchido.", "state_conflict");
+  }
+
+  const { error } = await supabase
+    .from("client_registration_invitations")
+    .update({ invite_note: formatInviteNegotiationPauseNote(text) })
+    .eq("id", invitationId);
+
+  if (error) return dbErr(error, "pauseRegistrationInvitationAction");
+  revalidatePath("/clients/registration-invites");
+  revalidatePath(`/clients/registration-invites/${invitationId}`);
+  return ok({ id: invitationId });
+}
+
+export async function resumeRegistrationInvitationAction(
+  invitationId: string,
+): Promise<ActionResult<{ id: string }>> {
+  const adminResult = await requireAdminAction();
+  if (!adminResult.ok) return adminResult;
+
+  const supabase = await createServer();
+  const { data: row, error: fetchErr } = await supabase
+    .from("client_registration_invitations")
+    .select("status, invite_note")
+    .eq("id", invitationId)
+    .maybeSingle();
+
+  if (fetchErr) return dbErr(fetchErr, "resumeRegistrationInvitationAction");
+  if (!row) return err("Convite não encontrado.", "not_found");
+  if (row.status !== "preenchido") {
+    return err("Só é possível retomar cadastro preenchido.", "state_conflict");
+  }
+
+  const { error } = await supabase
+    .from("client_registration_invitations")
+    .update({ invite_note: clearInviteNegotiationPause(row.invite_note) })
+    .eq("id", invitationId);
+
+  if (error) return dbErr(error, "resumeRegistrationInvitationAction");
+  revalidatePath("/clients/registration-invites");
+  revalidatePath(`/clients/registration-invites/${invitationId}`);
+  return ok({ id: invitationId });
 }
 
 export async function copyRegistrationInvitationLinkAction(

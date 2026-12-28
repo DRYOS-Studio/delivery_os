@@ -9,7 +9,9 @@ import { assertActiveTaskStatusKey } from "@/lib/tasks/assert-active-task-status
 import {
   applyTaskTemplateToFrente,
   buildApplyPreview,
+  templateParentTitles,
 } from "@/lib/task-templates/apply-template";
+import type { ClientJourneyStatus } from "@/lib/utils/client-journey-status";
 import {
   applyTaskTemplateSchema,
   previewApplyTaskTemplateSchema,
@@ -359,11 +361,74 @@ export async function applyTaskTemplateAction(
     )
     .eq("template_id", parsed.data.template_id);
   if (error) return dbErr(error, "applyTaskTemplateAction.items");
+  if (!items?.length) {
+    return err("O modelo não tem tarefas para aplicar.", "validation_failed");
+  }
 
-  const result = await applyTaskTemplateToFrente(supabase, parsed.data, items ?? []);
+  const clientLabel = parsed.data.client_label ?? "";
+  const parentTitles = templateParentTitles(items, clientLabel);
+  if (parentTitles.length > 0) {
+    const { data: existing, error: existErr } = await supabase
+      .from("tasks")
+      .select("title")
+      .eq("frente_id", parsed.data.frente_id)
+      .is("parent_task_id", null)
+      .is("area_id", null);
+    if (existErr) return dbErr(existErr, "applyTaskTemplateAction.duplicate");
+    const existingTitles = new Set(
+      (existing ?? []).map((t) => t.title.trim().toLowerCase()),
+    );
+  const alreadyApplied = parentTitles.some((p) => existingTitles.has(p));
+    if (alreadyApplied) {
+      return err(
+        "Este modelo já foi aplicado nesta Frente (tarefa-mãe do modelo já existe).",
+        "state_conflict",
+      );
+    }
+  }
+
+  const result = await applyTaskTemplateToFrente(supabase, parsed.data, items);
   if (!result.ok) return result;
 
   const { frente_id, operation_id } = parsed.data;
+
+  if (parsed.data.finalize_intake) {
+    const { data: opRow, error: opErr } = await supabase
+      .from("operations")
+      .select("client_id")
+      .eq("id", operation_id)
+      .maybeSingle();
+    if (opErr) return dbErr(opErr, "applyTaskTemplateAction.client");
+    if (opRow?.client_id) {
+      const { data: clientRow, error: clErr } = await supabase
+        .from("clients")
+        .select("journey_status")
+        .eq("id", opRow.client_id)
+        .maybeSingle();
+      if (clErr) return dbErr(clErr, "applyTaskTemplateAction.clientStatus");
+
+      const journey = clientRow?.journey_status;
+      const nextJourney: ClientJourneyStatus | undefined =
+        journey === "onboarding_pendente" || journey === "onboarding_agendado"
+          ? "em_implantacao"
+          : undefined;
+
+      const { error: updErr } = await supabase
+        .from("clients")
+        .update({
+          onboarding_d0: parsed.data.base_date,
+          intake_hold_reason: null,
+          intake_held_at: null,
+          ...(nextJourney ? { journey_status: nextJourney } : {}),
+        })
+        .eq("id", opRow.client_id);
+      if (updErr) return dbErr(updErr, "applyTaskTemplateAction.intake");
+      revalidatePath(`/clients/${opRow.client_id}`);
+      revalidatePath(`/clients/${opRow.client_id}/entrada`);
+      revalidatePath("/clients/registration-invites");
+    }
+  }
+
   revalidatePath(`/operations/${operation_id}/frentes/${frente_id}`);
   revalidatePath(`/operations/${operation_id}`);
   revalidatePath("/tasks");

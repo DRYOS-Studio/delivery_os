@@ -15,3 +15,19 @@ export function addDaysIso(baseDate: string, offsetDays: number): string {
   d.setUTCDate(d.getUTCDate() + offsetDays);
   return d.toISOString().slice(0, 10);
 }
+
+function isoWeekdayUtc(isoDate: string): number {
+  return new Date(`${isoDate}T12:00:00.000Z`).getUTCDay();
+}
+
+/**
+ * Soma dias corridos a partir de D0 e empurra sábado/domingo para a segunda seguinte.
+ * Feriados não entram no cálculo.
+ */
+export function dueDateFromD0(baseDate: string, offsetDays: number): string {
+  let iso = addDaysIso(baseDate, offsetDays);
+  const weekday = isoWeekdayUtc(iso);
+  if (weekday === 6) iso = addDaysIso(iso, 2);
+  else if (weekday === 0) iso = addDaysIso(iso, 1);
+  return iso;
+}
