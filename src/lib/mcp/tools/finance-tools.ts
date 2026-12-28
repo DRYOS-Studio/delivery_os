@@ -5,27 +5,12 @@ import {
   upsertFinancialSettings,
 } from "@/lib/db/queries/financial-settings";
 import { financialSettingsSchema } from "@/lib/validators/financial-settings";
-import { assertCompanyPayableScope } from "@/lib/db/company-payable-scope";
-import {
-  CompanyPayableDeleteError,
-  type CompanyPayableRow,
-  deleteCompanyPayable,
-  getCompanyPayable,
-  listCompanyPayables,
-} from "@/lib/db/queries/company-payables";
 import { createServer } from "@/lib/db/client";
-import {
-  createCompanyPayableSchema,
-  markCompanyPayablePaidSchema,
-  mcpDeleteCompanyPayableSchema,
-  patchCompanyPayableMcpSchema,
-} from "@/lib/validators/company-payable";
 import {
   mcpRequireAdmin,
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
-import { z } from "zod";
 
 function serializeReceivable(r: Awaited<
   ReturnType<typeof listAdminReceivables>
@@ -65,22 +50,6 @@ function serializePayable(
     status: r.uiStatus,
     paid_at: r.paidAt,
     payment_method: r.paymentMethod,
-  };
-}
-
-function serializeCompanyPayable(r: CompanyPayableRow) {
-  return {
-    id: r.id,
-    description: r.description,
-    category: r.category,
-    amount: r.amount,
-    due_date: r.dueDate,
-    paid_at: r.paidAt,
-    paid_amount: r.paidAmount,
-    payment_method: r.paymentMethod,
-    client_id: r.clientId,
-    operation_id: r.operationId,
-    recurrence_monthly: r.recurrenceMonthly,
   };
 }
 
@@ -205,175 +174,50 @@ export async function mcpListPayables(
   }
 }
 
-const createCompanyArgs = createCompanyPayableSchema;
+const MCP_LEGACY_CREATE_COMPANY_PAYABLE =
+  "company_payables e legado e nao aceita novos lancamentos. Use create_account_payable.";
+
+const MCP_LEGACY_UPDATE_COMPANY_PAYABLE =
+  "company_payables e legado e nao aceita edicao. Localize a copia em accounts_payable com list_accounts_payable e use update_account_payable.";
+
+const MCP_LEGACY_MARK_COMPANY_PAYABLE_PAID =
+  "company_payables e legado. De baixa na copia em accounts_payable com mark_account_payable_paid.";
+
+const MCP_LEGACY_DELETE_COMPANY_PAYABLE =
+  "company_payables e legado e nao aceita exclusao. Use delete_account_payable na copia em accounts_payable.";
 
 export async function mcpCreateCompanyPayable(
   ctx: McpHandlerContext,
-  args: Record<string, unknown>,
+  _args: Record<string, unknown>,
 ): Promise<McpToolResult<{ payable: unknown }>> {
   const denied = await mcpRequireAdmin(ctx);
   if (denied) return denied;
-  const parsed = createCompanyArgs.safeParse(args);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos.",
-    };
-  }
-  const supabase = ctx.supabase ?? (await createServer());
-  const { data, error } = await supabase
-    .from("company_payables")
-    .insert({
-      description: parsed.data.description,
-      category: parsed.data.category,
-      amount: parsed.data.amount,
-      due_date: parsed.data.due_date,
-      notes: parsed.data.notes,
-      client_id: parsed.data.client_id,
-      operation_id: parsed.data.operation_id,
-      recurrence_monthly: parsed.data.recurrence_monthly,
-    })
-    .select(
-      "id, description, category, amount, due_date, paid_at, paid_amount, payment_method, notes, client_id, operation_id, recurrence_monthly, voided_at, created_at, updated_at",
-    )
-    .single();
-  if (error) return { ok: false, message: error.message };
-  const list = await listCompanyPayables(supabase);
-  const row = list.find((p) => p.id === data.id);
-  return {
-    ok: true,
-    data: {
-      payable: row ? serializeCompanyPayable(row) : { id: data.id },
-    },
-  };
+  return { ok: false, message: MCP_LEGACY_CREATE_COMPANY_PAYABLE };
 }
-
-const markPaidArgs = markCompanyPayablePaidSchema.extend({
-  payable_id: z.string().uuid(),
-});
 
 export async function mcpUpdateCompanyPayable(
   ctx: McpHandlerContext,
-  args: Record<string, unknown>,
+  _args: Record<string, unknown>,
 ): Promise<McpToolResult<{ payable: unknown }>> {
   const denied = await mcpRequireAdmin(ctx);
   if (denied) return denied;
-  const parsed = patchCompanyPayableMcpSchema.safeParse(args);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos.",
-    };
-  }
-  const supabase = ctx.supabase ?? (await createServer());
-  const { payable_id, ...fields } = parsed.data;
-
-  const existing = await getCompanyPayable(payable_id, supabase);
-  if (!existing) {
-    return { ok: false, message: "Conta não encontrada.", notFound: true };
-  }
-  if (existing.voidedAt) {
-    return { ok: false, message: "Conta anulada não pode ser editada." };
-  }
-  if (existing.paidAt) {
-    return { ok: false, message: "Conta paga não pode ser editada." };
-  }
-
-  const nextClientId =
-    fields.client_id !== undefined ? fields.client_id : existing.clientId;
-  const nextOperationId =
-    fields.operation_id !== undefined
-      ? fields.operation_id
-      : existing.operationId;
-
-  try {
-    await assertCompanyPayableScope(supabase, nextClientId, nextOperationId);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "Escopo inválido.";
-    return { ok: false, message };
-  }
-
-  const { error } = await supabase
-    .from("company_payables")
-    .update({
-      ...(fields.description !== undefined ? { description: fields.description } : {}),
-      ...(fields.category !== undefined ? { category: fields.category } : {}),
-      ...(fields.amount !== undefined ? { amount: fields.amount } : {}),
-      ...(fields.due_date !== undefined ? { due_date: fields.due_date } : {}),
-      ...(fields.notes !== undefined ? { notes: fields.notes } : {}),
-      ...(fields.client_id !== undefined ? { client_id: fields.client_id } : {}),
-      ...(fields.operation_id !== undefined
-        ? { operation_id: fields.operation_id }
-        : {}),
-      ...(fields.recurrence_monthly !== undefined
-        ? { recurrence_monthly: fields.recurrence_monthly }
-        : {}),
-    })
-    .eq("id", payable_id);
-  if (error) return { ok: false, message: error.message };
-
-  const row = await getCompanyPayable(payable_id, supabase);
-  return {
-    ok: true,
-    data: { payable: row ? serializeCompanyPayable(row) : { id: payable_id } },
-  };
+  return { ok: false, message: MCP_LEGACY_UPDATE_COMPANY_PAYABLE };
 }
 
 export async function mcpDeleteCompanyPayable(
   ctx: McpHandlerContext,
-  args: Record<string, unknown>,
+  _args: Record<string, unknown>,
 ): Promise<McpToolResult<{ id: string }>> {
   const denied = await mcpRequireAdmin(ctx);
   if (denied) return denied;
-  const parsed = mcpDeleteCompanyPayableSchema.safeParse(args);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const message =
-      issue?.code === "unrecognized_keys"
-        ? `Campo desconhecido: ${issue.keys.join(", ")}.`
-        : (issue?.message ?? "Parâmetros inválidos.");
-    return { ok: false, message };
-  }
-  void parsed.data.idempotency_key;
-  const supabase = ctx.supabase ?? (await createServer());
-  try {
-    await deleteCompanyPayable(parsed.data.payable_id, supabase);
-    return { ok: true, data: { id: parsed.data.payable_id } };
-  } catch (e) {
-    if (e instanceof CompanyPayableDeleteError) {
-      return {
-        ok: false,
-        message: e.message,
-        ...(e.code === "not_found" ? { notFound: true as const } : {}),
-      };
-    }
-    const message = e instanceof Error ? e.message : "Falha ao excluir conta.";
-    return { ok: false, message };
-  }
+  return { ok: false, message: MCP_LEGACY_DELETE_COMPANY_PAYABLE };
 }
 
 export async function mcpMarkCompanyPayablePaid(
   ctx: McpHandlerContext,
-  args: Record<string, unknown>,
+  _args: Record<string, unknown>,
 ): Promise<McpToolResult<{ id: string }>> {
   const denied = await mcpRequireAdmin(ctx);
   if (denied) return denied;
-  const parsed = markPaidArgs.safeParse(args);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos.",
-    };
-  }
-  const supabase = ctx.supabase ?? (await createServer());
-  const { error } = await supabase
-    .from("company_payables")
-    .update({
-      paid_at: parsed.data.paid_at,
-      paid_amount: parsed.data.paid_amount,
-      payment_method: parsed.data.payment_method,
-    })
-    .eq("id", parsed.data.payable_id);
-  if (error) return { ok: false, message: error.message };
-  return { ok: true, data: { id: parsed.data.payable_id } };
+  return { ok: false, message: MCP_LEGACY_MARK_COMPANY_PAYABLE_PAID };
 }
