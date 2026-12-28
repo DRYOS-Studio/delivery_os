@@ -66,7 +66,8 @@ BEGIN
       cp.id
     FROM public.company_payables cp
     WHERE cp.voided_at IS NULL
-    ON CONFLICT (legacy_company_payable_id) DO NOTHING;
+    ON CONFLICT (legacy_company_payable_id) WHERE legacy_company_payable_id IS NOT NULL
+    DO NOTHING;
   END IF;
 END $$;
 

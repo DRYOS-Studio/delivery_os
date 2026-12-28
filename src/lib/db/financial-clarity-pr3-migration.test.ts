@@ -19,6 +19,10 @@ describe("migration PR3 financial clarity", () => {
   it("migra company_payables com legacy id", () => {
     expect(sql).toContain("legacy_company_payable_id");
     expect(sql).toContain("company_payables");
+    expect(sql).toContain(
+      "ON CONFLICT (legacy_company_payable_id) WHERE legacy_company_payable_id IS NOT NULL",
+    );
+    expect(sql).toContain("WHERE legacy_company_payable_id IS NOT NULL");
   });
 
   it("cria financial_liabilities e liability_id em accounts_payable", () => {
