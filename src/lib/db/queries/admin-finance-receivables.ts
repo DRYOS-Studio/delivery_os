@@ -108,4 +108,49 @@ export async function listAdminReceivables(
   };
 }
 
+/** Resumo de recebíveis para KPIs (sem lista nem nomes de cliente). */
+export async function loadAdminReceivablesSummary(
+  client?: Db,
+  asOf: string = calendarDateLocalToday(),
+): Promise<AdminReceivablesSummary> {
+  const supabase = client ?? (await createServer());
+  const { start, end } = monthBounds(asOf.slice(0, 7));
+
+  const chargesRes = await supabase
+    .from("client_charges")
+    .select(CHARGE_SELECT)
+    .neq("status", "cancelada");
+
+  if (chargesRes.error) throw new Error(chargesRes.error.message);
+
+  const charges = ((chargesRes.data ?? []) as RawCharge[]).map((r) =>
+    mapCharge(r, asOf),
+  );
+
+  let toReceiveThisMonth = 0;
+  let receivedThisMonth = 0;
+  let overdueTotal = 0;
+
+  for (const c of charges) {
+    if (c.paidAt && c.paidAt >= start && c.paidAt <= end && (c.paidAmount ?? 0) > 0) {
+      receivedThisMonth += c.paidAmount ?? 0;
+    }
+    if (c.dueDate >= start && c.dueDate <= end && c.openAmount > 0) {
+      toReceiveThisMonth += c.openAmount;
+    }
+    if (c.effectiveStatus === "atrasada" && c.openAmount > 0) {
+      overdueTotal += c.openAmount;
+    }
+  }
+
+  return {
+    asOfDate: asOf,
+    monthStart: start,
+    monthEnd: end,
+    toReceiveThisMonth,
+    receivedThisMonth,
+    overdueTotal,
+  };
+}
+
 export { clientChargeStatusLabel };
