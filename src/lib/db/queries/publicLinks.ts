@@ -72,7 +72,11 @@ export async function getPublicLinkByToken(
   const { data, error } = await admin
     .from("public_links")
     .select(
-      "id, operation_id, revoked_at, expires_at, operation:operations!fk_public_links_operation_id(archived_at)",
+      `id, operation_id, revoked_at, expires_at,
+      operation:operations!fk_public_links_operation_id(
+        archived_at, status,
+        client:clients!fk_operations_client_id(archived_at)
+      )`,
     )
     .eq("token", token)
     .maybeSingle();
@@ -85,6 +89,13 @@ export async function getPublicLinkByToken(
     : data.operation;
   // Embed ausente (não deveria ocorrer; FK NOT NULL) também invalida — default seguro.
   if (operation?.archived_at !== null) return null;
+  if (operation?.status === "cancelada") return null;
+  const client = operation?.client
+    ? Array.isArray(operation.client)
+      ? (operation.client[0] ?? null)
+      : operation.client
+    : null;
+  if (!client || client.archived_at !== null) return null;
   return {
     id: data.id,
     operationId: data.operation_id,

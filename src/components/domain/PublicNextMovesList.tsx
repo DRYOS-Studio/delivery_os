@@ -1,9 +1,9 @@
-import type { NextMoveItem } from "@/lib/db/queries/public-report";
+import type { PublicNextStep } from "@/lib/db/queries/public-portal-dto";
 
 export function PublicNextMovesList({
   items,
 }: {
-  items: NextMoveItem[];
+  items: PublicNextStep[];
 }): React.JSX.Element {
   if (items.length === 0) return <></>;
 
@@ -14,7 +14,7 @@ export function PublicNextMovesList({
           className="font-display text-2xl font-semibold text-ink"
           style={{ letterSpacing: "-0.02em" }}
         >
-          Próximos movimentos
+          Próximos passos
         </h2>
         <span className="font-mono text-[11px] text-mute px-3 py-1 rounded-pill bg-surface">
           {items.length} {items.length === 1 ? "passo" : "passos"}

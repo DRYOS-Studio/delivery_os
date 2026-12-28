@@ -21,24 +21,15 @@ export function PublicAttachmentsList({
 }): React.JSX.Element {
   return (
     <section className="mb-9">
-      <div className="flex items-center gap-2 mb-4">
-        <h2 className="font-display text-lg text-ink font-semibold">Anexos</h2>
-        <Pill variant="neutral">{attachments.length}</Pill>
-      </div>
+      <h2 className="font-display text-lg text-ink font-semibold mb-4">
+        Arquivos
+      </h2>
 
-      {attachments.length === 0 ? (
-        <Card>
-          <p className="text-sm text-mute text-center py-2">
-            Nenhum anexo disponível.
-          </p>
-        </Card>
-      ) : (
-        <ul className="space-y-2">
-          {attachments.map((a) => (
-            <Row key={a.id} attachment={a} token={token} />
-          ))}
-        </ul>
-      )}
+      <ul className="space-y-2">
+        {attachments.map((a) => (
+          <Row key={a.id} attachment={a} token={token} />
+        ))}
+      </ul>
     </section>
   );
 }

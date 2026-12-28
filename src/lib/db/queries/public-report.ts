@@ -72,31 +72,34 @@ async function fetchOperationTiming(operationId: string): Promise<{
   return { startDate: data.start_date, createdAt: data.created_at };
 }
 
-async function fetchUpcomingTasks(
+export type PublicWaitingClientTaskRow = {
+  id: string;
+  title: string;
+  due_date: string | null;
+};
+
+/** Tarefas aguardando o cliente — inclui vencidas e sem prazo. */
+export async function listPublicWaitingClientTasks(
   operationId: string,
-): Promise<NextMoveItem[]> {
+): Promise<PublicWaitingClientTaskRow[]> {
   const admin = createAdmin();
-  const today = todayISO();
-  // Filtro por operação SERVER-SIDE, antes do limit — com `!inner`, o filtro no
-  // embed poda as rows pai no PostgREST. Sem isso, o limit(20) era global e
-  // tarefas da operação sumiam silenciosamente do relatório (audit #3).
   const { data, error } = await admin
     .from("tasks")
     .select(
       `
-      id, title, due_date, status,
+      id, title, due_date,
       frente:frentes!fk_tasks_frente_id!inner (operation_id, archived_at)
       `,
     )
-    // Tarefa de área é interna — NUNCA vaza em link público (invariante 15).
     .is("area_id", null)
-    .neq("status", "done")
-    .gte("due_date", today)
+    .eq("status", "waiting_client")
     .eq("frente.operation_id", operationId)
     .is("frente.archived_at", null)
-    .order("due_date", { ascending: true })
-    .limit(20);
-  if (error) throw new Error(`fetchUpcomingTasks: ${error.message}`);
+    .order("due_date", { ascending: true, nullsFirst: false })
+    .limit(50);
+  if (error) {
+    throw new Error(`listPublicWaitingClientTasks: ${error.message}`);
+  }
   type Row = {
     id: string;
     title: string;
@@ -109,24 +112,32 @@ async function fetchUpcomingTasks(
   const rows = (data ?? []) as Row[];
   return rows
     .filter((r) => {
-      // Defesa em profundidade: o `!inner` acima é o isolamento real; este guard
-      // só impede que uma regressão futura de embed vire leak cross-tenant.
       const f = Array.isArray(r.frente) ? r.frente[0] : r.frente;
       return (
         f !== null &&
         f !== undefined &&
         f.operation_id === operationId &&
-        f.archived_at === null &&
-        r.due_date !== null
+        f.archived_at === null
       );
     })
     .map((r) => ({
       id: r.id,
-      kind: "task" as const,
       title: r.title,
-      date: r.due_date as string,
-      etaLabel: formatEtaLabel(r.due_date as string),
+      due_date: r.due_date,
     }));
+}
+
+async function fetchWaitingClientNextTasks(
+  operationId: string,
+): Promise<NextMoveItem[]> {
+  const rows = await listPublicWaitingClientTasks(operationId);
+  return rows.slice(0, 20).map((r) => ({
+    id: r.id,
+    kind: "task" as const,
+    title: r.title,
+    date: r.due_date ?? todayISO(),
+    etaLabel: r.due_date ? formatEtaLabel(r.due_date) : "Sem prazo definido",
+  }));
 }
 
 async function fetchUpcomingMeetings(
@@ -152,12 +163,12 @@ async function fetchUpcomingMeetings(
   }));
 }
 
-export async function listPublicNextMoves(
+export async function listPublicClientNextSteps(
   operationId: string,
   limit = 4,
 ): Promise<NextMoveItem[]> {
   const [tasks, meetings] = await Promise.all([
-    fetchUpcomingTasks(operationId),
+    fetchWaitingClientNextTasks(operationId),
     fetchUpcomingMeetings(operationId),
   ]);
   return [...tasks, ...meetings]
@@ -276,7 +287,7 @@ export async function getReportContext(
     listPublicQuickWinsByPeriod(operationId, period.yyyymm),
     countQuickWinsByPeriod(operationId, period.yyyymm),
     countQuickWinsByPeriod(operationId, period.prevYyyymm),
-    listPublicNextMoves(operationId, 4),
+    listPublicClientNextSteps(operationId, 4),
     listPublicTeam(operationId),
   ]);
   if (!timing) return null;
@@ -295,7 +306,7 @@ export async function getReportContext(
     prevMonthLabel: period.prevMonthLabel,
   };
 
-  const quickWinsHeaderMeta = `${period.monthLabel} · ${qwCountCurrent} quick win${qwCountCurrent === 1 ? "" : "s"}`;
+  const quickWinsHeaderMeta = `${period.monthLabel} · ${qwCountCurrent} entrega${qwCountCurrent === 1 ? "" : "s"}`;
 
   return {
     period,
