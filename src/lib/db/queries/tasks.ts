@@ -1,5 +1,6 @@
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
+import { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
 import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import type { TaskListScope } from "@/lib/tasks/task-list-scope";
 import {
@@ -500,11 +501,8 @@ function mapCrossFrenteRow(row: CrossFrenteJoinedRow): CrossFrenteTaskRow {
  * Lista tasks agregadas de todas as Frentes visíveis (RLS aplica o gating por
  * Operação). `assigneePersonId` undefined = todas; informado = só daquela pessoa.
  */
-/**
- * Teto de linhas do `/tasks`. A página compara `tasks.length` com o total de
- * `countTasks` pra sinalizar truncamento — não há paginação por página ainda.
- */
-export const TASKS_PAGE_LIMIT = 200;
+/** Reexport: definição canônica em `@/lib/tasks/tasks-page-limit` (seguro pra client). */
+export { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
 
 async function assigneeCountByTaskId(
   supabase: Awaited<ReturnType<typeof createServer>>,

@@ -10,11 +10,8 @@ import { TasksToolbar } from "@/components/domain/TasksToolbar";
 import type { TaskScopeFilterOptions } from "@/lib/db/queries/task-scope-filters";
 import type { InternalPersonItem } from "@/lib/db/queries/persons";
 import type { TaskAssigneeOption } from "@/lib/utils/task-assignees";
-import {
-  TASKS_PAGE_LIMIT,
-  type CrossFrenteTaskRow,
-  type TaskListFilter,
-} from "@/lib/db/queries/tasks";
+import type { CrossFrenteTaskRow, TaskListFilter } from "@/lib/db/queries/tasks";
+import { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
 import {
   hasTaskListScope,
   type TaskListScope,
