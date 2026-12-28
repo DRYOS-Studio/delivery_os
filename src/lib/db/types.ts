@@ -1168,6 +1168,78 @@ export type Database = {
           },
         ]
       }
+      accounts_payable: {
+        Row: {
+          amount: number
+          auto_generated: boolean
+          category: Database["public"]["Enums"]["account_payable_category"]
+          competence_month: string
+          created_at: string
+          description: string
+          due_date: string
+          id: string
+          kind: Database["public"]["Enums"]["account_payable_kind"]
+          notes: string | null
+          operation_cost_id: string | null
+          operation_id: string | null
+          paid_amount: number | null
+          paid_at: string | null
+          status: Database["public"]["Enums"]["account_payable_status"]
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          auto_generated?: boolean
+          category: Database["public"]["Enums"]["account_payable_category"]
+          competence_month: string
+          created_at?: string
+          description: string
+          due_date: string
+          id?: string
+          kind: Database["public"]["Enums"]["account_payable_kind"]
+          notes?: string | null
+          operation_cost_id?: string | null
+          operation_id?: string | null
+          paid_amount?: number | null
+          paid_at?: string | null
+          status?: Database["public"]["Enums"]["account_payable_status"]
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          auto_generated?: boolean
+          category?: Database["public"]["Enums"]["account_payable_category"]
+          competence_month?: string
+          created_at?: string
+          description?: string
+          due_date?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["account_payable_kind"]
+          notes?: string | null
+          operation_cost_id?: string | null
+          operation_id?: string | null
+          paid_amount?: number | null
+          paid_at?: string | null
+          status?: Database["public"]["Enums"]["account_payable_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_accounts_payable_operation"
+            columns: ["operation_id"]
+            isOneToOne: false
+            referencedRelation: "operations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_accounts_payable_operation_cost"
+            columns: ["operation_cost_id"]
+            isOneToOne: false
+            referencedRelation: "operation_costs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_acquisition_costs: {
         Row: {
           amount: number
@@ -4052,6 +4124,19 @@ export type Database = {
         | "multi_select"
         | "url"
       client_charge_disbursement_category: "comissao" | "outros"
+      account_payable_category:
+        | "ferramentas"
+        | "servicos"
+        | "time"
+        | "impostos"
+        | "outros"
+      account_payable_kind:
+        | "operation_cost"
+        | "tool_subscription"
+        | "contractor"
+        | "tax_das"
+        | "other"
+      account_payable_status: "prevista" | "paga" | "cancelada"
       company_payable_category:
         | "ferramentas"
         | "servicos"
@@ -4291,6 +4376,21 @@ export const Constants = {
         "client_charge",
       ],
       client_charge_disbursement_category: ["comissao", "outros"],
+      account_payable_category: [
+        "ferramentas",
+        "servicos",
+        "time",
+        "impostos",
+        "outros",
+      ],
+      account_payable_kind: [
+        "operation_cost",
+        "tool_subscription",
+        "contractor",
+        "tax_das",
+        "other",
+      ],
+      account_payable_status: ["prevista", "paga", "cancelada"],
       company_payable_category: [
         "ferramentas",
         "servicos",

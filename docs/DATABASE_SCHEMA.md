@@ -36,8 +36,8 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Comentários** | `task_comments`, `operation_comments` | 2 |
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
-| **Financeiro Dryos** | `company_payables` | 1 |
-| **Total atual** | | **61** |
+| **Financeiro Dryos** | `company_payables`, `accounts_payable`, `financial_settings` | 3 |
+| **Total atual** | | **63** |
 
 ---
 
@@ -248,10 +248,30 @@ Uma única linha (`id` fixo). Saldo inicial de caixa e data de referência para 
 | Coluna | Tipo | Notas |
 |---|---|---|
 | `id` | uuid PK | singleton `00000000-0000-0000-0000-000000000001` |
-| `initial_cash_balance` | numeric(14,2) | ≥ 0 |
+| `initial_cash_balance` | numeric(14,2) | pode ser negativo (ajuste CFO PR2) |
 | `initial_cash_date` | date | nullable |
 | `notes` | text | |
 | `created_at`, `updated_at` | timestamptz | |
+
+---
+
+### `accounts_payable` — contas a pagar reais (saídas de caixa)
+
+Lançamentos reais de saída com competência, vencimento, baixa e vínculo opcional a `operation_costs` (geração mensal idempotente) e guia DAS (`kind = tax_das`, uma por competência). Status: `prevista` \| `paga` \| `cancelada`. RLS admin-only. Migration: `20261228200000_financial_clarity_pr2_accounts_payable.sql`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `description` | text | obrigatório |
+| `category` | enum | ferramentas \| servicos \| time \| impostos \| outros |
+| `kind` | enum | operation_cost \| tool_subscription \| contractor \| tax_das \| other |
+| `competence_month` | date | 1º dia do mês |
+| `due_date` | date | vencimento |
+| `amount` | numeric(14,2) | > 0 |
+| `status` | enum | prevista \| paga \| cancelada |
+| `paid_at` / `paid_amount` | date / numeric | quando paga |
+| `operation_id` | uuid | opcional |
+| `operation_cost_id` | uuid | opcional; UNIQUE com competência (ativo) |
+| `auto_generated` | boolean | rotina mensal |
 
 ---
 

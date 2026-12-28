@@ -90,6 +90,15 @@ import {
   mcpUpdateFinancialSettings,
 } from "@/lib/mcp/tools/finance-tools";
 import {
+  mcpCreateAccountPayable,
+  mcpDeleteAccountPayable,
+  mcpGenerateMonthlyPayables,
+  mcpListAccountsPayable,
+  mcpMarkAccountPayablePaid,
+  mcpUndoAccountPayablePayment,
+  mcpUpdateAccountPayable,
+} from "@/lib/mcp/tools/accounts-payable-tools";
+import {
   mcpCreateClientChargeDisbursement,
   mcpListClientChargeDisbursements,
   mcpMarkClientChargeDisbursementPaid,
@@ -530,6 +539,34 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "delete_company_payable": {
       const r = await mcpDeleteCompanyPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "list_accounts_payable": {
+      const r = await mcpListAccountsPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "generate_monthly_payables": {
+      const r = await mcpGenerateMonthlyPayables(ctx, args);
+      return flattenResult(r);
+    }
+    case "create_account_payable": {
+      const r = await mcpCreateAccountPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_account_payable": {
+      const r = await mcpUpdateAccountPayable(ctx, args);
+      return flattenResult(r);
+    }
+    case "mark_account_payable_paid": {
+      const r = await mcpMarkAccountPayablePaid(ctx, args);
+      return flattenResult(r);
+    }
+    case "undo_account_payable_payment": {
+      const r = await mcpUndoAccountPayablePayment(ctx, args);
+      return flattenResult(r);
+    }
+    case "delete_account_payable": {
+      const r = await mcpDeleteAccountPayable(ctx, args);
       return flattenResult(r);
     }
     case "list_referral_partners": {

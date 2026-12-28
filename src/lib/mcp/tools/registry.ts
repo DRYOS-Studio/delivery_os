@@ -1554,6 +1554,127 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "list_accounts_payable",
+    access: "admin",
+    description:
+      "Lista contas a pagar reais (accounts_payable) com filtros opcionais de competência, status e categoria.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        competence_month: { type: "string" },
+        status: { type: "string" },
+        category: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "generate_monthly_payables",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Gera lançamentos do mês a partir de operation_costs recorrentes e, opcionalmente, guia DAS (competência anterior, vencimento dia 20).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        competence_month: { type: "string" },
+        include_das: { type: "boolean" },
+      },
+      required: ["competence_month"],
+    },
+  },
+  {
+    name: "create_account_payable",
+    access: "admin",
+    idempotent: true,
+    description: "Cria lançamento avulso em accounts_payable.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        description: { type: "string" },
+        category: { type: "string" },
+        kind: { type: "string" },
+        competence_month: { type: "string" },
+        due_date: { type: "string" },
+        amount: { type: "number" },
+        operation_id: { type: "string" },
+        operation_cost_id: { type: "string" },
+        notes: { type: "string" },
+      },
+      required: [
+        "description",
+        "category",
+        "kind",
+        "competence_month",
+        "due_date",
+        "amount",
+      ],
+    },
+  },
+  {
+    name: "update_account_payable",
+    access: "admin",
+    idempotent: true,
+    description: "Atualiza accounts_payable não paga ou cancela.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        description: { type: "string" },
+        category: { type: "string" },
+        kind: { type: "string" },
+        competence_month: { type: "string" },
+        due_date: { type: "string" },
+        amount: { type: "number" },
+        operation_id: { type: ["string", "null"] },
+        notes: { type: ["string", "null"] },
+        status: { type: "string" },
+      },
+      required: ["payable_id"],
+    },
+  },
+  {
+    name: "mark_account_payable_paid",
+    access: "admin",
+    idempotent: true,
+    description: "Baixa accounts_payable (paid_at, paid_amount).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        paid_at: { type: "string" },
+        paid_amount: { type: "number" },
+      },
+      required: ["payable_id", "paid_at", "paid_amount"],
+    },
+  },
+  {
+    name: "undo_account_payable_payment",
+    access: "admin",
+    idempotent: true,
+    description: "Desfaz baixa de accounts_payable paga.",
+    inputSchema: {
+      type: "object",
+      properties: { payable_id: { type: "string" } },
+      required: ["payable_id"],
+    },
+  },
+  {
+    name: "delete_account_payable",
+    access: "admin",
+    idempotent: true,
+    description:
+      "Exclui accounts_payable não paga. Exige confirm: true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payable_id: { type: "string" },
+        confirm: { type: "boolean", const: true },
+        ...idem,
+      },
+      required: ["payable_id", "confirm"],
+    },
+  },
+  {
     name: "list_referral_partners",
     access: "admin",
     description:
