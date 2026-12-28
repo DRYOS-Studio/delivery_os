@@ -132,6 +132,98 @@ describe("DAS no fluxo de caixa D+20", () => {
   });
 });
 
+describe("DAS na geração mensal", () => {
+  it("inclui imposto de operação inativa no mês atual com cobrança na competência anterior", async () => {
+    const insert = vi.fn().mockReturnValue({
+      select: () => ({
+        single: () => Promise.resolve({ data: { id: "das-new" }, error: null }),
+      }),
+    });
+    let apReads = 0;
+    const client = {
+      from: (table: string) => {
+        if (table === "operation_costs") {
+          return { select: () => Promise.resolve({ data: [], error: null }) };
+        }
+        if (table === "operation_financials") {
+          return {
+            select: () =>
+              Promise.resolve({
+                data: [
+                  {
+                    operation_id: "op-encerrada",
+                    monthly_recurring_revenue: 0,
+                    tax_rate_pct: 6,
+                  },
+                ],
+                error: null,
+              }),
+          };
+        }
+        if (table === "client_charges") {
+          return {
+            select: () => ({
+              neq: () =>
+                Promise.resolve({
+                  data: [
+                    {
+                      operation_id: "op-encerrada",
+                      status: "paga",
+                      competence: "2026-12-01",
+                      amount: 10_000,
+                      discount_amount: 0,
+                    },
+                  ],
+                  error: null,
+                }),
+            }),
+          };
+        }
+        if (table === "accounts_payable") {
+          const listResult = { data: [], error: null };
+          const chain = {
+            eq: () => chain,
+            neq: () => {
+              apReads += 1;
+              const payload =
+                apReads === 1
+                  ? listResult
+                  : { data: null, error: null };
+              return {
+                maybeSingle: () => Promise.resolve(payload),
+                then: (
+                  onFulfilled: (v: typeof payload) => unknown,
+                  onRejected?: (e: unknown) => unknown,
+                ) => Promise.resolve(payload).then(onFulfilled, onRejected),
+              };
+            },
+          };
+          return { select: () => chain, insert };
+        }
+        throw new Error(`unexpected table ${table}`);
+      },
+    };
+
+    const result = await generateMonthlyAccountsPayable(
+      "2027-01-01",
+      { includeDas: true },
+      client as never,
+    );
+
+    expect(result.createdIds).toContain("das-new");
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "tax_das",
+        competence_month: "2026-12-01",
+        due_date: "2027-01-20",
+        amount: 600,
+      }),
+    );
+    const dasRow = insert.mock.calls[0]?.[0] as { amount: number };
+    expect(dasRow.amount).toBe(600);
+  });
+});
+
 describe("geração mensal idempotente", () => {
   it("não reinsere custo nem DAS existentes", async () => {
     const insert = vi.fn().mockResolvedValue({ data: { id: "new" }, error: null });
@@ -208,8 +300,13 @@ describe("geração mensal idempotente", () => {
           };
           const chain: {
             eq: () => typeof chain;
-            neq: () => Promise<unknown>;
-            maybeSingle: () => Promise<{ data: { id: string }; error: null }>;
+            neq: () => {
+              maybeSingle: () => Promise<unknown>;
+              then: (
+                onFulfilled: (v: unknown) => unknown,
+                onRejected?: (e: unknown) => unknown,
+              ) => Promise<unknown>;
+            };
           } = {
             eq: () => chain,
             neq: () => {

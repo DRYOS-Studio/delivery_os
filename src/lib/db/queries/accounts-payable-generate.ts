@@ -187,7 +187,6 @@ export async function generateMonthlyAccountsPayable(
       );
       let totalTax = 0;
       for (const fin of finRes.data ?? []) {
-        if (!activeIds.has(fin.operation_id)) continue;
         const base = taxBaseByOp.get(fin.operation_id) ?? 0;
         totalTax += computeTaxMonthlyAmount(base, fin.tax_rate_pct);
       }
