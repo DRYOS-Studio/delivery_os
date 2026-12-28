@@ -86,6 +86,7 @@ export const applyTaskTemplateSchema = z.object({
     (v) => (v === "" || v === null || v === undefined ? null : v),
     z.string().uuid().nullable(),
   ),
+  finalize_intake: z.boolean().optional(),
   items: z
     .array(
       z.object({

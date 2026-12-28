@@ -18,12 +18,14 @@ export type RegistrationInvitationListItem = {
   prefillContactPhone: string;
   expiresAt: string;
   submittedAt: string | null;
+  approvedAt: string | null;
   approvedClientId: string | null;
+  inviteNote: string | null;
   createdAt: string;
 };
 
 const LIST_SELECT =
-  "id, status, prefill_contact_name, prefill_contact_phone, expires_at, submitted_at, approved_client_id, created_at";
+  "id, status, prefill_contact_name, prefill_contact_phone, expires_at, submitted_at, approved_at, approved_client_id, invite_note, created_at";
 
 export async function listRegistrationInvitations(
   supabase: SupabaseClient<Database>,
@@ -42,7 +44,9 @@ export async function listRegistrationInvitations(
     prefillContactPhone: row.prefill_contact_phone,
     expiresAt: row.expires_at,
     submittedAt: row.submitted_at,
+    approvedAt: row.approved_at,
     approvedClientId: row.approved_client_id,
+    inviteNote: row.invite_note,
     createdAt: row.created_at,
   }));
 }

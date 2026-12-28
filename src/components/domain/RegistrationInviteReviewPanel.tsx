@@ -28,7 +28,7 @@ export function RegistrationInviteReviewPanel({
   const [busy, setBusy] = useState(false);
 
   async function approve(): Promise<void> {
-    if (!window.confirm("Aprovar e criar cliente com estes dados?")) return;
+    if (!window.confirm("Aprovar e seguir para configuração da operação?")) return;
     setBusy(true);
     setError(null);
     const result = await approveRegistrationInvitationAction(invitationId);
@@ -37,7 +37,7 @@ export function RegistrationInviteReviewPanel({
       setError(result.error);
       return;
     }
-    router.push(`/clients/${result.data.clientId}`);
+    router.push(`/clients/${result.data.clientId}/entrada`);
     router.refresh();
   }
 
@@ -69,7 +69,7 @@ export function RegistrationInviteReviewPanel({
 
       {status === "preenchido" && (
         <Button type="button" variant="sage" disabled={busy} onClick={() => void approve()}>
-          Aprovar e criar cliente
+          Aprovar e configurar operação
         </Button>
       )}
     </div>

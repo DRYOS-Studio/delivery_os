@@ -57,10 +57,10 @@ export default async function Page({
         actions={
           isAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Link href="/clients/registration-invites?new=1">
+              <Link href="/clients/registration-invites">
                 <Button variant="ghost">
                   <Link2 className="w-4 h-4" strokeWidth={1.75} />
-                  Novo cadastro por link
+                  Entrada de clientes
                 </Button>
               </Link>
               <Link href="/clients/new">

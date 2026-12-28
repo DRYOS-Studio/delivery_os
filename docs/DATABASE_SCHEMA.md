@@ -88,6 +88,9 @@ Origem de Operações, Pessoas externas, Credenciais (v2). **Campos sensíveis**
 | `legal_representative_name`, `legal_representative_role`, `legal_representative_marital_status` | text | rep. legal (sem CPF/e-mail aqui) |
 | `notes` | text | livre |
 | `journey_status` | enum `client_journey_status` | jornada comercial |
+| `onboarding_d0` | date | D0 gravado na aplicação do modelo de entrada |
+| `intake_hold_reason` | text | motivo quando aguarda cronograma ou D0 |
+| `intake_held_at` | timestamptz | instante da pausa de cronograma |
 | `created_at`, `updated_at`, `archived_at` | timestamptz | soft-delete via `archived_at` |
 
 RLS: `clients_scoped_select` — membro vê Clientes das Operações atribuídas; **não** lê `client_sensitive_contacts`.

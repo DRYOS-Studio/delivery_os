@@ -2,7 +2,12 @@
 
 import { Layers, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  calendarDateInTimeZone,
+  TASKS_TIME_ZONE,
+} from "@/lib/tasks/due-badge";
+import { DEFAULT_ASSIGNEE_NAME } from "@/lib/client-intake/constants";
 import { Button } from "@/components/ui/Button";
 import {
   applyTaskTemplateAction,
@@ -23,8 +28,17 @@ type PreviewRow = ApplyPreviewRow & {
   titleEdit: string;
 };
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+function todayIsoSaoPaulo(): string {
+  return calendarDateInTimeZone(new Date(), TASKS_TIME_ZONE);
+}
+
+function pickDefaultAssignee(
+  people: { id: string; name: string }[],
+): string {
+  const matches = people.filter(
+    (p) => p.name.trim().toLowerCase() === DEFAULT_ASSIGNEE_NAME.toLowerCase(),
+  );
+  return matches.length === 1 ? matches[0]!.id : "";
 }
 
 export function ApplyTaskTemplateDialog({
@@ -34,6 +48,12 @@ export function ApplyTaskTemplateDialog({
   initialOperationId,
   initialFrenteId,
   initialAssignees = [],
+  initialBaseDate,
+  initialAssigneeId,
+  openOnMount = false,
+  finalizeIntake = false,
+  hideTrigger = false,
+  onClosed,
 }: {
   templates: { id: string; name: string }[];
   operations: ApplyTemplateOperationPick[];
@@ -41,15 +61,21 @@ export function ApplyTaskTemplateDialog({
   initialOperationId?: string;
   initialFrenteId?: string;
   initialAssignees?: { id: string; name: string }[];
+  initialBaseDate?: string;
+  initialAssigneeId?: string;
+  openOnMount?: boolean;
+  finalizeIntake?: boolean;
+  hideTrigger?: boolean;
+  onClosed?: () => void;
 }): React.JSX.Element {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openOnMount);
   const [templateId, setTemplateId] = useState(initialTemplateId ?? templates[0]?.id ?? "");
   const [operationId, setOperationId] = useState(initialOperationId ?? "");
   const [frenteId, setFrenteId] = useState(initialFrenteId ?? "");
   const [clientLabel, setClientLabel] = useState("");
-  const [baseDate, setBaseDate] = useState(todayIso());
-  const [assigneeId, setAssigneeId] = useState("");
+  const [baseDate, setBaseDate] = useState(initialBaseDate ?? todayIsoSaoPaulo());
+  const [assigneeId, setAssigneeId] = useState(initialAssigneeId ?? "");
   const [assignees, setAssignees] = useState(initialAssignees);
   const [preview, setPreview] = useState<PreviewRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +87,31 @@ export function ApplyTaskTemplateDialog({
   );
 
   const frentes = selectedOp?.frentes ?? [];
+
+  useEffect(() => {
+    if (openOnMount) {
+      setOpen(true);
+      if (initialOperationId) setOperationId(initialOperationId);
+      if (initialFrenteId) setFrenteId(initialFrenteId);
+      if (initialBaseDate) setBaseDate(initialBaseDate);
+      if (initialAssigneeId) setAssigneeId(initialAssigneeId);
+      if (initialAssignees.length) setAssignees(initialAssignees);
+    }
+  }, [
+    openOnMount,
+    initialOperationId,
+    initialFrenteId,
+    initialBaseDate,
+    initialAssigneeId,
+    initialAssignees,
+  ]);
+
+  useEffect(() => {
+    if (!assigneeId && assignees.length > 0) {
+      const def = initialAssigneeId || pickDefaultAssignee(assignees);
+      if (def) setAssigneeId(def);
+    }
+  }, [assignees, assigneeId, initialAssigneeId]);
 
   const openDialog = () => {
     setOpen(true);
@@ -125,6 +176,7 @@ export function ApplyTaskTemplateDialog({
       client_label: clientLabel,
       base_date: baseDate,
       default_assignee_person_id: assigneeId || null,
+      finalize_intake: finalizeIntake,
       items: preview.map((row) => ({
         item_id: row.itemId,
         title: row.titleEdit,
@@ -139,10 +191,16 @@ export function ApplyTaskTemplateDialog({
       return;
     }
     setOpen(false);
+    onClosed?.();
     router.refresh();
     router.push(
       `/operations/${res.data.operationId}/frentes/${res.data.frenteId}`,
     );
+  };
+
+  const closeDialog = () => {
+    setOpen(false);
+    onClosed?.();
   };
 
   const canConfigure =
@@ -150,10 +208,12 @@ export function ApplyTaskTemplateDialog({
 
   return (
     <>
-      <Button type="button" variant="ghost" size="sm" onClick={openDialog}>
-        <Layers className="w-3.5 h-3.5" strokeWidth={1.75} />
-        Aplicar modelo
-      </Button>
+      {!hideTrigger && (
+        <Button type="button" variant="ghost" size="sm" onClick={openDialog}>
+          <Layers className="w-3.5 h-3.5" strokeWidth={1.75} />
+          Aplicar modelo
+        </Button>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -161,7 +221,7 @@ export function ApplyTaskTemplateDialog({
             type="button"
             className="absolute inset-0 bg-ink/40"
             aria-label="Fechar"
-            onClick={() => setOpen(false)}
+            onClick={closeDialog}
           />
           <div
             className="relative bg-card border border-line rounded-lg shadow-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-4"
@@ -179,7 +239,7 @@ export function ApplyTaskTemplateDialog({
               <button
                 type="button"
                 className="ml-auto p-1 text-mute hover:text-ink"
-                onClick={() => setOpen(false)}
+                onClick={closeDialog}
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -285,7 +345,7 @@ export function ApplyTaskTemplateDialog({
                   >
                     {busy ? "Gerando…" : "Pré-visualizar"}
                   </Button>
-                  <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+                  <Button type="button" variant="ghost" onClick={closeDialog}>
                     Cancelar
                   </Button>
                 </div>
