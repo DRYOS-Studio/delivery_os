@@ -1570,14 +1570,15 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "list_payables",
     access: "admin",
     description:
-      "Contas a pagar: despesas de recebimento (comissão/outros) + company_payables.",
+      "Leitura historica agregada (disbursements + company_payables legado). Fonte operacional do Caixa Real e da DRE: list_accounts_payable.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "create_company_payable",
     access: "admin",
     idempotent: true,
-    description: "Lança conta a pagar interna Dryos (company_payables).",
+    description:
+      "LEGADO BLOQUEADO: company_payables nao aceita novos lancamentos. Use create_account_payable.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1600,7 +1601,8 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     name: "mark_company_payable_paid",
     access: "admin",
     idempotent: true,
-    description: "Marca company_payable como paga.",
+    description:
+      "LEGADO BLOQUEADO: company_payables nao aceita baixa. Use mark_account_payable_paid na copia em accounts_payable.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1617,7 +1619,7 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     access: "admin",
     idempotent: true,
     description:
-      "Edita company_payable não paga: due_date, amount, description, category, notes, recurrence_monthly, client_id/operation_id (mesmo cliente).",
+      "LEGADO BLOQUEADO: company_payables nao aceita edicao. Use list_accounts_payable + update_account_payable.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1642,7 +1644,7 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     access: "admin",
     idempotent: true,
     description:
-      "Exclui permanentemente company_payable não pago (hard delete). Recusa se paid_at preenchido. Exige confirm: true e admin.",
+      "LEGADO BLOQUEADO: company_payables nao aceita exclusao. Use delete_account_payable na copia em accounts_payable.",
     inputSchema: {
       type: "object",
       properties: {
