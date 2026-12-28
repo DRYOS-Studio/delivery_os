@@ -174,6 +174,16 @@ export function ClientContractForm(props: Props): React.JSX.Element {
             />
           </Field>
         </div>
+        <Field label="Data da implantação (cobrança)" htmlFor="implementation_fee_date">
+          <input
+            id="implementation_fee_date"
+            name="implementation_fee_date"
+            type="date"
+            defaultValue={c?.implementationFeeDate ?? ""}
+            className={inputCn}
+            disabled={busy}
+          />
+        </Field>
         <Field label="Fim / vencimento" htmlFor="end_date">
           <input
             id="end_date"
@@ -212,6 +222,7 @@ export function ClientContractForm(props: Props): React.JSX.Element {
             disabled={busy}
           >
             <option value="rascunho">Rascunho</option>
+            <option value="em_teste">Em teste</option>
             <option value="vigente">Vigente</option>
             <option value="encerrada">Encerrada</option>
           </select>

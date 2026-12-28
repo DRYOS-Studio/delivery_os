@@ -11,6 +11,7 @@ export type ClientContractRow = {
   label: string;
   monthlyValue: number | null;
   implementationFee: number | null;
+  implementationFeeDate: string | null;
   implementationFeePaid: boolean;
   firstBillingDate: string | null;
   currency: string;
@@ -31,7 +32,7 @@ export type ClientContractRow = {
 export type ClientContractDetail = ClientContractRow;
 
 const CONTRACT_SELECT =
-  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
+  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
 
 type Raw = {
   id: string;
@@ -40,6 +41,7 @@ type Raw = {
   label: string;
   monthly_value: number | null;
   implementation_fee: number | null;
+  implementation_fee_date: string | null;
   implementation_fee_paid: boolean;
   first_billing_date: string | null;
   currency: string;
@@ -65,6 +67,7 @@ function mapRow(r: Raw): ClientContractRow {
     label: r.label,
     monthlyValue: r.monthly_value,
     implementationFee: r.implementation_fee,
+    implementationFeeDate: r.implementation_fee_date,
     implementationFeePaid: r.implementation_fee_paid,
     firstBillingDate: r.first_billing_date,
     currency: r.currency,

@@ -163,6 +163,17 @@ export function ClientChargeForm({
             </select>
           </Field>
         )}
+        <Field label="Competência" htmlFor="competence" required>
+          <input
+            id="competence"
+            name="competence"
+            type="date"
+            required
+            defaultValue={charge.competence}
+            className={inputCn}
+            disabled={busy}
+          />
+        </Field>
         <Field label="Vencimento" htmlFor="due_date" required>
           <input
             id="due_date"
@@ -174,6 +185,42 @@ export function ClientChargeForm({
             disabled={busy}
           />
         </Field>
+        {(charge.paidAmount ?? 0) > 0 && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Taxa gateway (R$)" htmlFor="gateway_fee">
+              <input
+                id="gateway_fee"
+                name="gateway_fee"
+                type="number"
+                step="0.01"
+                defaultValue={charge.gatewayFee ?? ""}
+                className={inputCn}
+                disabled={busy}
+              />
+            </Field>
+            <Field label="Líquido em caixa (R$)" htmlFor="net_received">
+              <input
+                id="net_received"
+                name="net_received"
+                type="number"
+                step="0.01"
+                defaultValue={charge.netReceived ?? ""}
+                className={inputCn}
+                disabled={busy}
+              />
+            </Field>
+            <Field label="Data em caixa" htmlFor="settled_at">
+              <input
+                id="settled_at"
+                name="settled_at"
+                type="date"
+                defaultValue={charge.settledAt ?? charge.paidAt ?? ""}
+                className={inputCn}
+                disabled={busy}
+              />
+            </Field>
+          </div>
+        )}
         <Field label="Descrição / observações" htmlFor="notes">
           <textarea
             id="notes"

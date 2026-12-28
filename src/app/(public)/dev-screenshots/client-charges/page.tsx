@@ -14,6 +14,7 @@ const contractsFixture: ClientContractRow[] = [
     label: "Contrato Core 2026",
     monthlyValue: 3000,
     implementationFee: null,
+    implementationFeeDate: null,
     implementationFeePaid: false,
     firstBillingDate: "2026-01-01",
     currency: "BRL",

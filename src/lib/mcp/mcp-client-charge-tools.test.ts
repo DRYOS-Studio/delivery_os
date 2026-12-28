@@ -25,6 +25,9 @@ const baseCharge: ClientChargeRow = {
   paidAt: null,
   paidAmount: null,
   paymentMethod: null,
+  gatewayFee: null,
+  netReceived: null,
+  settledAt: null,
   notes: null,
   externalProvider: null,
   externalId: null,
@@ -36,6 +39,7 @@ describe("MCP client charge tools", () => {
   it("registers lifecycle tools", () => {
     const names = MCP_TOOL_DEFINITIONS.map((t) => t.name);
     for (const name of [
+      "create_client_charge",
       "update_client_charge",
       "delete_client_charge",
       "cancel_client_charge",

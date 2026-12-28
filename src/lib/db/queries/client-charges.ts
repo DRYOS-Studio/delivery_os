@@ -31,6 +31,7 @@ import {
   type PlannedClientChargeInsert,
 } from "@/lib/utils/generate-client-charges";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
+import { resolveNetReceived } from "@/lib/utils/client-charge-settlement";
 import {
   storedStatusAfterChargeEdit,
   type ChargeBillingStatus,
@@ -58,6 +59,9 @@ export type ClientChargeRow = {
   paidAt: string | null;
   paidAmount: number | null;
   paymentMethod: string | null;
+  gatewayFee: number | null;
+  netReceived: number | null;
+  settledAt: string | null;
   notes: string | null;
   externalProvider: string | null;
   externalId: string | null;
@@ -81,6 +85,9 @@ export type RawCharge = {
   paid_at: string | null;
   paid_amount: number | string | null;
   payment_method: string | null;
+  gateway_fee?: number | string | null;
+  net_received?: number | string | null;
+  settled_at?: string | null;
   notes: string | null;
   external_provider: string | null;
   external_id: string | null;
@@ -132,6 +139,15 @@ export function mapCharge(r: RawCharge, asOf?: string): ClientChargeRow {
     paidAt: r.paid_at,
     paidAmount,
     paymentMethod: r.payment_method,
+    gatewayFee:
+      r.gateway_fee === null || r.gateway_fee === undefined
+        ? null
+        : Number(r.gateway_fee),
+    netReceived:
+      r.net_received === null || r.net_received === undefined
+        ? null
+        : Number(r.net_received),
+    settledAt: r.settled_at ?? null,
     notes: r.notes,
     externalProvider: r.external_provider,
     externalId: r.external_id,
@@ -141,7 +157,7 @@ export function mapCharge(r: RawCharge, asOf?: string): ClientChargeRow {
 }
 
 export const CHARGE_SELECT =
-  "id, client_id, client_contract_id, operation_id, charge_type, competence, due_date, amount, discount_kind, discount_input, discount_amount, status, paid_at, paid_amount, payment_method, notes, external_provider, external_id, created_at, updated_at";
+  "id, client_id, client_contract_id, operation_id, charge_type, competence, due_date, amount, discount_kind, discount_input, discount_amount, status, paid_at, paid_amount, payment_method, gateway_fee, net_received, settled_at, notes, external_provider, external_id, created_at, updated_at";
 
 export async function getClientCharge(
   id: string,
@@ -347,7 +363,7 @@ export async function getClientContractForCharges(
   const { data, error } = await db
     .from("client_contracts")
     .select(
-      "id, client_id, operation_id, status, monthly_value, implementation_fee, implementation_fee_paid, first_billing_date, start_date, end_date, payment_day_of_month",
+      "id, client_id, operation_id, status, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, start_date, end_date, payment_day_of_month",
     )
     .eq("id", contractId)
     .maybeSingle();
@@ -362,6 +378,7 @@ export async function getClientContractForCharges(
       data.monthly_value === null ? null : Number(data.monthly_value),
     implementationFee:
       data.implementation_fee === null ? null : Number(data.implementation_fee),
+    implementationFeeDate: data.implementation_fee_date,
     implementationFeePaid: data.implementation_fee_paid,
     firstBillingDate: data.first_billing_date,
     startDate: data.start_date,
@@ -530,6 +547,9 @@ export async function markClientChargePaid(
     paidAt: string;
     paidAmount: number;
     paymentMethod: string | null;
+    gatewayFee?: number | null;
+    settledAt?: string | null;
+    netReceived?: number | null;
   },
   supabase?: SupabaseClient<Database>,
 ): Promise<ClientChargeRow> {
@@ -544,6 +564,12 @@ export async function markClientChargePaid(
 
   const row = mapCharge(existing as RawCharge);
   const status = statusAfterPartialPayment(input.paidAmount, row.netDue);
+  const gatewayFee = input.gatewayFee ?? null;
+  const netReceived = resolveNetReceived(
+    input.paidAmount,
+    gatewayFee,
+    input.netReceived,
+  );
 
   const { data, error } = await db
     .from("client_charges")
@@ -551,6 +577,9 @@ export async function markClientChargePaid(
       paid_at: input.paidAt,
       paid_amount: input.paidAmount,
       payment_method: input.paymentMethod,
+      gateway_fee: gatewayFee,
+      net_received: netReceived,
+      settled_at: input.settledAt ?? input.paidAt,
       status,
     })
     .eq("id", chargeId)
@@ -564,13 +593,17 @@ export async function markClientChargePaid(
 }
 
 export type UpdateClientChargeInput = {
-  amount: number;
-  dueDate: string;
-  notes: string | null;
-  discountKind: ClientChargeDiscountKind;
-  discountInput: number | null;
+  amount?: number;
+  dueDate?: string;
+  competence?: string;
+  notes?: string | null;
+  discountKind?: ClientChargeDiscountKind;
+  discountInput?: number | null;
   status?: ChargeBillingStatus;
   operationId?: string | null;
+  gatewayFee?: number | null;
+  settledAt?: string | null;
+  netReceived?: number | null;
 };
 
 export async function updateClientCharge(
@@ -578,11 +611,6 @@ export async function updateClientCharge(
   input: UpdateClientChargeInput,
   supabase?: SupabaseClient<Database>,
 ): Promise<ClientChargeRow> {
-  const discountAmount = computeDiscountAmount(
-    input.amount,
-    input.discountKind,
-    input.discountInput,
-  );
   const db = await resolveSupabase(supabase);
   const { data: existing, error: getErr } = await db
     .from("client_charges")
@@ -593,7 +621,24 @@ export async function updateClientCharge(
   if (!existing) throw new Error("Cobrança não encontrada.");
 
   const mapped = mapCharge(existing as RawCharge);
-  const netDue = clientChargeNetDue(input.amount, discountAmount);
+  const amount = input.amount ?? mapped.amount;
+  const discountKind = input.discountKind ?? mapped.discountKind;
+  const discountInput =
+    input.discountInput !== undefined
+      ? input.discountInput
+      : mapped.discountInput;
+  const discountAmount = computeDiscountAmount(
+    amount,
+    discountKind,
+    discountInput,
+  );
+  const dueDate = input.dueDate ?? mapped.dueDate;
+  const competence = input.competence ?? mapped.competence;
+  if (dueDate < competence) {
+    throw new Error("Vencimento deve ser ≥ competência.");
+  }
+
+  const netDue = clientChargeNetDue(amount, discountAmount);
   const paid = mapped.paidAmount ?? 0;
   if (
     input.status !== undefined &&
@@ -615,16 +660,36 @@ export async function updateClientCharge(
   }
 
   const patch: Database["public"]["Tables"]["client_charges"]["Update"] = {
-    amount: input.amount,
-    due_date: input.dueDate,
-    notes: input.notes,
-    discount_kind: input.discountKind,
-    discount_input: input.discountKind === "none" ? null : input.discountInput,
+    amount,
+    due_date: dueDate,
+    competence,
+    notes: input.notes !== undefined ? input.notes : mapped.notes,
+    discount_kind: discountKind,
+    discount_input: discountKind === "none" ? null : discountInput,
     discount_amount: discountAmount,
     status,
   };
   if (input.operationId !== undefined) {
     patch.operation_id = input.operationId;
+  }
+  if (input.gatewayFee !== undefined) {
+    patch.gateway_fee = input.gatewayFee;
+  }
+  if (input.settledAt !== undefined) {
+    patch.settled_at = input.settledAt;
+  }
+  if (
+    input.netReceived !== undefined ||
+    input.gatewayFee !== undefined ||
+    input.amount !== undefined
+  ) {
+    const gatewayFee =
+      input.gatewayFee !== undefined ? input.gatewayFee : mapped.gatewayFee;
+    patch.net_received = resolveNetReceived(
+      paid > 0 ? paid : mapped.paidAmount,
+      gatewayFee,
+      input.netReceived !== undefined ? input.netReceived : mapped.netReceived,
+    );
   }
 
   const { data, error } = await db
@@ -635,6 +700,99 @@ export async function updateClientCharge(
     .single();
   if (error) throw new Error(`updateClientCharge.update: ${error.message}`);
   return mapCharge(data as RawCharge);
+}
+
+export async function createClientCharge(
+  input: {
+    clientId: string;
+    clientContractId?: string | null;
+    operationId?: string | null;
+    chargeType: ClientChargeType;
+    competence: string;
+    dueDate: string;
+    amount: number;
+    notes?: string | null;
+    discountKind?: ClientChargeDiscountKind;
+    discountInput?: number | null;
+    paidAt?: string | null;
+    paidAmount?: number | null;
+    paymentMethod?: string | null;
+    gatewayFee?: number | null;
+    settledAt?: string | null;
+    netReceived?: number | null;
+  },
+  supabase?: SupabaseClient<Database>,
+): Promise<ClientChargeRow> {
+  const db = await resolveSupabase(supabase);
+  const discountKind = input.discountKind ?? "none";
+  const discountInput =
+    discountKind === "none" ? null : (input.discountInput ?? null);
+  const discountAmount = computeDiscountAmount(
+    input.amount,
+    discountKind,
+    discountInput,
+  );
+  const netDue = clientChargeNetDue(input.amount, discountAmount);
+
+  let operationId = input.operationId ?? null;
+  if (operationId === null) {
+    operationId = await pickOperationForClient(input.clientId, db);
+  } else {
+    await assertOperationBelongsToClient(db, operationId, input.clientId);
+  }
+
+  const hasPayment =
+    input.paidAt != null &&
+    input.paidAmount != null &&
+    input.paidAmount > 0;
+  const gatewayFee = hasPayment ? (input.gatewayFee ?? null) : null;
+  const netReceived = hasPayment
+    ? resolveNetReceived(
+        input.paidAmount,
+        gatewayFee,
+        input.netReceived ?? null,
+      )
+    : null;
+
+  const status = hasPayment
+    ? statusAfterPartialPayment(input.paidAmount!, netDue)
+    : ("prevista" as ClientChargeStatus);
+
+  const insert: Database["public"]["Tables"]["client_charges"]["Insert"] = {
+    client_id: input.clientId,
+    client_contract_id: input.clientContractId ?? null,
+    operation_id: operationId,
+    charge_type: input.chargeType,
+    competence: input.competence,
+    due_date: input.dueDate,
+    amount: input.amount,
+    discount_kind: discountKind,
+    discount_input: discountInput,
+    discount_amount: discountAmount,
+    notes: input.notes ?? null,
+    status,
+    paid_at: hasPayment ? input.paidAt! : null,
+    paid_amount: hasPayment ? input.paidAmount! : null,
+    payment_method: hasPayment ? (input.paymentMethod ?? null) : null,
+    gateway_fee: gatewayFee,
+    net_received: netReceived,
+    settled_at: hasPayment
+      ? (input.settledAt ?? input.paidAt!)
+      : null,
+  };
+
+  const { data, error } = await db
+    .from("client_charges")
+    .insert(insert)
+    .select(CHARGE_SELECT)
+    .single();
+  if (error) throw new Error(`createClientCharge: ${error.message}`);
+
+  const row = mapCharge(data as RawCharge);
+  if (hasPayment) {
+    await syncCommissionDisbursementsForCharge(row.id, db);
+  }
+  return row;
 }
 
 export async function deleteClientCharge(
@@ -711,6 +869,9 @@ export async function undoClientChargePayment(
         paid_amount: null,
         paid_at: null,
         payment_method: null,
+        gateway_fee: null,
+        net_received: null,
+        settled_at: null,
         status: statusAfterUndoFullPayment(mapped.status),
       }
     : {

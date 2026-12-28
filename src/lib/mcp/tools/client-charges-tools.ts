@@ -1,5 +1,6 @@
 import {
   cancelClientCharge,
+  createClientCharge,
   deleteClientCharge,
   generateClientChargesFromContract,
   listClientCharges,
@@ -10,10 +11,11 @@ import {
 } from "@/lib/db/queries/client-charges";
 import type { ClientChargeDiscountKind } from "@/lib/utils/client-charge-amount";
 import {
+  createClientChargeSchema,
   generateClientChargesSchema,
   markClientChargePaidSchema,
   undoClientChargePaymentSchema,
-  updateClientChargeSchema,
+  updateClientChargePatchSchema,
 } from "@/lib/validators/client-charge";
 import {
   mcpRequireAdmin,
@@ -42,6 +44,9 @@ function serializeCharge(c: ClientChargeRow) {
     paid_at: c.paidAt,
     paid_amount: c.paidAmount,
     payment_method: c.paymentMethod,
+    gateway_fee: c.gatewayFee,
+    net_received: c.netReceived,
+    settled_at: c.settledAt,
     notes: c.notes,
     external_provider: c.externalProvider,
     external_id: c.externalId,
@@ -139,13 +144,19 @@ export async function mcpMarkClientChargePaid(
     };
   }
   try {
+    const payInput: Parameters<typeof markClientChargePaid>[1] = {
+      paidAt: parsed.data.paid_at,
+      paidAmount: parsed.data.paid_amount,
+      paymentMethod: parsed.data.payment_method,
+      gatewayFee: parsed.data.gateway_fee,
+      settledAt: parsed.data.settled_at,
+    };
+    if (parsed.data.net_received !== undefined) {
+      payInput.netReceived = parsed.data.net_received;
+    }
     const row = await markClientChargePaid(
       parsed.data.charge_id,
-      {
-        paidAt: parsed.data.paid_at,
-        paidAmount: parsed.data.paid_amount,
-        paymentMethod: parsed.data.payment_method,
-      },
+      payInput,
       ctx.supabase,
     );
     return { ok: true, data: { charge: serializeCharge(row) } };
@@ -156,7 +167,7 @@ export async function mcpMarkClientChargePaid(
   }
 }
 
-const updateArgs = updateClientChargeSchema.extend({
+const updateArgs = updateClientChargePatchSchema.extend({
   charge_id: z.string().uuid(),
 });
 
@@ -174,14 +185,27 @@ export async function mcpUpdateClientCharge(
     };
   }
   try {
-    const updateInput: Parameters<typeof updateClientCharge>[1] = {
-      amount: parsed.data.amount,
-      dueDate: parsed.data.due_date,
-      notes: parsed.data.notes,
-      discountKind: parsed.data.discount_kind as ClientChargeDiscountKind,
-      discountInput:
-        parsed.data.discount_kind === "none" ? null : parsed.data.discount_input,
-    };
+    const updateInput: Parameters<typeof updateClientCharge>[1] = {};
+    if (parsed.data.amount !== undefined) updateInput.amount = parsed.data.amount;
+    if (parsed.data.due_date !== undefined) updateInput.dueDate = parsed.data.due_date;
+    if (parsed.data.competence !== undefined) {
+      updateInput.competence = parsed.data.competence;
+    }
+    if (parsed.data.notes !== undefined) updateInput.notes = parsed.data.notes;
+    if (parsed.data.discount_kind !== undefined) {
+      updateInput.discountKind = parsed.data.discount_kind as ClientChargeDiscountKind;
+      updateInput.discountInput =
+        parsed.data.discount_kind === "none" ? null : parsed.data.discount_input ?? null;
+    }
+    if (parsed.data.gateway_fee !== undefined) {
+      updateInput.gatewayFee = parsed.data.gateway_fee;
+    }
+    if (parsed.data.settled_at !== undefined) {
+      updateInput.settledAt = parsed.data.settled_at;
+    }
+    if (parsed.data.net_received !== undefined) {
+      updateInput.netReceived = parsed.data.net_received;
+    }
     if (parsed.data.status !== undefined) {
       updateInput.status = parsed.data.status;
     }
@@ -202,6 +226,49 @@ export async function mcpUpdateClientCharge(
 }
 
 const chargeIdOnly = z.object({ charge_id: z.string().uuid() });
+
+export async function mcpCreateClientCharge(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<McpToolResult<{ charge: unknown }>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const parsed = createClientChargeSchema.safeParse(args);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos.",
+    };
+  }
+  try {
+    const row = await createClientCharge(
+      {
+        clientId: parsed.data.client_id,
+        clientContractId: parsed.data.client_contract_id ?? null,
+        operationId: parsed.data.operation_id ?? null,
+        chargeType: parsed.data.charge_type,
+        competence: parsed.data.competence,
+        dueDate: parsed.data.due_date,
+        amount: parsed.data.amount,
+        notes: parsed.data.notes ?? null,
+        discountKind: parsed.data.discount_kind,
+        discountInput: parsed.data.discount_input ?? null,
+        paidAt: parsed.data.paid_at ?? null,
+        paidAmount: parsed.data.paid_amount ?? null,
+        paymentMethod: parsed.data.payment_method ?? null,
+        gatewayFee: parsed.data.gateway_fee ?? null,
+        settledAt: parsed.data.settled_at ?? null,
+        netReceived: parsed.data.net_received ?? null,
+      },
+      ctx.supabase,
+    );
+    return { ok: true, data: { charge: serializeCharge(row) } };
+  } catch (e) {
+    const message =
+      e instanceof Error ? e.message : "Falha ao criar cobrança.";
+    return { ok: false, message };
+  }
+}
 
 export async function mcpDeleteClientCharge(
   ctx: McpHandlerContext,

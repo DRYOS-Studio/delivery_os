@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const clientContractStatusSchema = z.enum([
   "rascunho",
+  "em_teste",
   "vigente",
   "encerrada",
 ]);
@@ -48,6 +49,11 @@ export const clientContractFormSchema = z
     .transform(emptyToNull)
     .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()),
   first_billing_date: z
+    .string()
+    .optional()
+    .transform(emptyToNull)
+    .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()),
+  implementation_fee_date: z
     .string()
     .optional()
     .transform(emptyToNull)

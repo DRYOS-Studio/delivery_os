@@ -1,0 +1,75 @@
+import { createServer } from "@/lib/db/client";
+import type { Database } from "@/lib/db/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export const FINANCIAL_SETTINGS_SINGLETON_ID =
+  "00000000-0000-0000-0000-000000000001";
+
+export type FinancialSettingsRow = {
+  id: string;
+  initialCashBalance: number | null;
+  initialCashDate: string | null;
+  notes: string | null;
+  updatedAt: string;
+};
+
+function mapRow(r: Database["public"]["Tables"]["financial_settings"]["Row"]): FinancialSettingsRow {
+  return {
+    id: r.id,
+    initialCashBalance:
+      r.initial_cash_balance === null || r.initial_cash_balance === undefined
+        ? null
+        : Number(r.initial_cash_balance),
+    initialCashDate: r.initial_cash_date,
+    notes: r.notes,
+    updatedAt: r.updated_at,
+  };
+}
+
+export async function getFinancialSettings(
+  supabase?: SupabaseClient<Database>,
+): Promise<FinancialSettingsRow> {
+  const db = supabase ?? (await createServer());
+  const { data, error } = await db
+    .from("financial_settings")
+    .select("id, initial_cash_balance, initial_cash_date, notes, created_at, updated_at")
+    .eq("id", FINANCIAL_SETTINGS_SINGLETON_ID)
+    .maybeSingle();
+  if (error) throw new Error(`getFinancialSettings: ${error.message}`);
+  if (!data) {
+    return {
+      id: FINANCIAL_SETTINGS_SINGLETON_ID,
+      initialCashBalance: null,
+      initialCashDate: null,
+      notes: null,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  return mapRow(data);
+}
+
+export async function upsertFinancialSettings(
+  input: {
+    initialCashBalance: number | null;
+    initialCashDate: string | null;
+    notes: string | null;
+  },
+  supabase?: SupabaseClient<Database>,
+): Promise<FinancialSettingsRow> {
+  const db = supabase ?? (await createServer());
+  const { data, error } = await db
+    .from("financial_settings")
+    .upsert(
+      {
+        id: FINANCIAL_SETTINGS_SINGLETON_ID,
+        initial_cash_balance: input.initialCashBalance,
+        initial_cash_date: input.initialCashDate,
+        notes: input.notes,
+      },
+      { onConflict: "id" },
+    )
+    .select("id, initial_cash_balance, initial_cash_date, notes, created_at, updated_at")
+    .single();
+  if (error) throw new Error(`upsertFinancialSettings: ${error.message}`);
+  return mapRow(data);
+}

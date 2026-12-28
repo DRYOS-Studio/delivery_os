@@ -13,6 +13,7 @@ const contractBase = {
   status: "vigente" as const,
   monthlyValue: 3000,
   implementationFee: 1000,
+  implementationFeeDate: null as string | null,
   implementationFeePaid: false,
   firstBillingDate: "2026-01-15",
   startDate: "2026-01-01",

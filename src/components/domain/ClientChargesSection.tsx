@@ -10,6 +10,7 @@ import type { ReferralPartnerRow } from "@/lib/db/queries/referral-partners";
 import {
   cancelClientChargeAction,
   deleteClientChargeAction,
+  createClientChargeAction,
   generateClientChargesAction,
   markClientChargePaidAction,
   undoClientChargePaymentAction,
@@ -72,6 +73,7 @@ export function ClientChargesSection({
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
   const summary = summarizeClientCash(charges);
   const vigenteContracts = contracts.filter((c) => c.status === "vigente");
   const contractsMrr = vigenteContracts.reduce(
@@ -174,6 +176,67 @@ export function ClientChargesSection({
         Contratos vigentes (mensal):{" "}
         <span className="font-mono text-ink">{formatMoneyBR(contractsMrr)}</span>
       </p>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button
+          variant="ghost"
+          type="button"
+          disabled={busy !== null}
+          onClick={() => setShowCreate((v) => !v)}
+        >
+          {showCreate ? "Fechar lançamento avulso" : "Lançar cobrança avulsa"}
+        </Button>
+      </div>
+      {showCreate && (
+        <form
+          className="mb-6 grid gap-2 max-w-lg border border-line rounded p-4 bg-cream-paper"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError(null);
+            setBusy("create");
+            const res = await createClientChargeAction(
+              clientId,
+              new FormData(e.currentTarget),
+            );
+            setBusy(null);
+            if (!res.ok) setError(res.error);
+            else {
+              setShowCreate(false);
+              router.refresh();
+            }
+          }}
+        >
+          <select
+            name="charge_type"
+            required
+            className="rounded border border-line px-2 py-1 text-sm"
+            defaultValue="avulsa"
+          >
+            <option value="avulsa">Avulsa</option>
+            <option value="mensalidade">Mensalidade</option>
+            <option value="implantacao">Implantação</option>
+          </select>
+          <input name="competence" type="date" required className="rounded border border-line px-2 py-1 text-sm" />
+          <input name="due_date" type="date" required className="rounded border border-line px-2 py-1 text-sm" />
+          <input
+            name="amount"
+            type="number"
+            step="0.01"
+            required
+            placeholder="Valor (R$)"
+            className="rounded border border-line px-2 py-1 text-sm"
+          />
+          <textarea
+            name="notes"
+            rows={2}
+            placeholder="Observações"
+            className="rounded border border-line px-2 py-1 text-sm"
+          />
+          <Button type="submit" disabled={busy === "create"}>
+            {busy === "create" ? "Salvando…" : "Criar cobrança"}
+          </Button>
+        </form>
+      )}
 
       {vigenteContracts.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-4">

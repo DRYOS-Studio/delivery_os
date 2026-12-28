@@ -22,6 +22,9 @@ function parseContractForm(formData: FormData) {
       (formData.get("implementation_fee") as string | null) ?? ""
     ).trim(),
     implementation_fee_paid: formData.get("implementation_fee_paid"),
+    implementation_fee_date: (
+      (formData.get("implementation_fee_date") as string | null) ?? ""
+    ).trim(),
     first_billing_date: (
       (formData.get("first_billing_date") as string | null) ?? ""
     ).trim(),
@@ -98,6 +101,7 @@ export async function createClientContractAction(
       label: d.label,
       monthly_value: d.monthly_value,
       implementation_fee: d.implementation_fee,
+      implementation_fee_date: d.implementation_fee_date,
       implementation_fee_paid: d.implementation_fee_paid,
       first_billing_date: d.first_billing_date,
       currency: d.currency ?? "BRL",
@@ -173,6 +177,7 @@ export async function updateClientContractAction(
     label: d.label,
     monthly_value: d.monthly_value,
     implementation_fee: d.implementation_fee,
+    implementation_fee_date: d.implementation_fee_date,
     implementation_fee_paid: d.implementation_fee_paid,
     first_billing_date: d.first_billing_date,
     currency: d.currency ?? "BRL",

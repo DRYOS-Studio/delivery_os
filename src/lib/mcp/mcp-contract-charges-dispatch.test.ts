@@ -250,6 +250,7 @@ describe("MCP contratos e cobranças", () => {
         status: "vigente",
         monthlyValue: 1000,
         implementationFee: 0,
+        implementationFeeDate: null,
         implementationFeePaid: false,
         firstBillingDate: "2026-10-26",
         startDate: "2026-10-25",

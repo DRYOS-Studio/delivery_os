@@ -71,6 +71,7 @@ import {
 } from "@/lib/mcp/tools/contracts-tools";
 import {
   mcpCancelClientCharge,
+  mcpCreateClientCharge,
   mcpDeleteClientCharge,
   mcpGenerateClientCharges,
   mcpListClientCharges,
@@ -80,11 +81,13 @@ import {
 } from "@/lib/mcp/tools/client-charges-tools";
 import {
   mcpCreateCompanyPayable,
+  mcpGetFinancialSettings,
   mcpListPayables,
   mcpListReceivables,
   mcpDeleteCompanyPayable,
   mcpMarkCompanyPayablePaid,
   mcpUpdateCompanyPayable,
+  mcpUpdateFinancialSettings,
 } from "@/lib/mcp/tools/finance-tools";
 import {
   mcpCreateClientChargeDisbursement,
@@ -489,12 +492,24 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
       const r = await mcpGenerateClientCharges(ctx, args);
       return flattenResult(r);
     }
+    case "create_client_charge": {
+      const r = await mcpCreateClientCharge(ctx, args);
+      return flattenResult(r);
+    }
     case "mark_client_charge_paid": {
       const r = await mcpMarkClientChargePaid(ctx, args);
       return flattenResult(r);
     }
     case "list_receivables": {
       const r = await mcpListReceivables(ctx, args);
+      return flattenResult(r);
+    }
+    case "get_financial_settings": {
+      const r = await mcpGetFinancialSettings(ctx, args);
+      return flattenResult(r);
+    }
+    case "update_financial_settings": {
+      const r = await mcpUpdateFinancialSettings(ctx, args);
       return flattenResult(r);
     }
     case "list_payables": {
