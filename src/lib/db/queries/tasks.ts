@@ -3,6 +3,11 @@ import type { Database } from "@/lib/db/types";
 import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import type { TaskListScope } from "@/lib/tasks/task-list-scope";
 import {
+  buildParentAssigneeCountMap,
+  rowMatchesPendencyFilters,
+  type TaskPendencyFilter,
+} from "@/lib/tasks/task-pendency";
+import {
   doneStatusKeys,
   isDoneStatus,
   isOpenStatus as isOpenStatusWithCatalog,
@@ -501,15 +506,92 @@ function mapCrossFrenteRow(row: CrossFrenteJoinedRow): CrossFrenteTaskRow {
  */
 export const TASKS_PAGE_LIMIT = 200;
 
+async function assigneeCountByTaskId(
+  supabase: Awaited<ReturnType<typeof createServer>>,
+  taskIds: string[],
+): Promise<Map<string, number>> {
+  if (taskIds.length === 0) return new Map();
+  const { data, error } = await supabase
+    .from("task_assignees")
+    .select("task_id")
+    .in("task_id", taskIds);
+  if (error) throw new Error(`assigneeCountByTaskId: ${error.message}`);
+  const map = new Map<string, number>();
+  for (const row of data ?? []) {
+    map.set(row.task_id, (map.get(row.task_id) ?? 0) + 1);
+  }
+  return map;
+}
+
+async function filterRowsByPendency<
+  T extends {
+    id: string;
+    parent_task_id: string | null;
+    due_date: string | null;
+    assigneeLinks: AssigneeLink[] | null | undefined;
+  },
+>(
+  supabase: Awaited<ReturnType<typeof createServer>>,
+  rows: T[],
+  pendency: TaskPendencyFilter[],
+): Promise<T[]> {
+  if (pendency.length === 0) return rows;
+  const needsSemResp = pendency.includes("sem_responsavel");
+  if (!needsSemResp) return rows;
+  const parentIds = [
+    ...new Set(
+      rows
+        .map((r) => r.parent_task_id)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  const countIds = [...new Set([...rows.map((r) => r.id), ...parentIds])];
+  const counts = await assigneeCountByTaskId(supabase, countIds);
+  const parentCounts = buildParentAssigneeCountMap(rows, counts);
+  return rows.filter((r) =>
+    rowMatchesPendencyFilters(
+      {
+        id: r.id,
+        parent_task_id: r.parent_task_id,
+        due_date: r.due_date,
+        assigneeLinks: r.assigneeLinks,
+      },
+      pendency,
+      parentCounts,
+    ),
+  );
+}
+
+function applyPendencyDbFilters<Q extends {
+  in: (column: string, values: string[]) => Q;
+  is: (column: string, value: null) => Q;
+}>(
+  query: Q,
+  pendency: TaskPendencyFilter[],
+  openKeys: string[],
+): Q {
+  if (pendency.length === 0) return query;
+  query = query.in("status", openKeys);
+  if (pendency.includes("sem_prazo")) {
+    query = query.is("due_date", null);
+  }
+  return query;
+}
+
 export async function listTasks(
   filter: TaskListFilter,
   assigneePersonId?: string,
   scope?: TaskListScope,
+  pendency: TaskPendencyFilter[] = [],
 ): Promise<CrossFrenteTaskRow[]> {
+  if (pendency.length > 0 && filter === "done") return [];
+
   const supabase = await createServer();
+  const needsAssigneeLinks =
+    Boolean(assigneePersonId) || pendency.includes("sem_responsavel");
   let query = supabase
     .from("tasks")
-    .select(crossFrenteSelect(Boolean(assigneePersonId)));
+    .select(crossFrenteSelect(needsAssigneeLinks));
 
   // Tarefa de Operação arquivada some. Join via OPERAÇÃO, não via Frente:
   // `tasks.operation_id` é NOT NULL (20260610140001:16) e cobre os dois tipos de
@@ -533,7 +615,15 @@ export async function listTasks(
   }
 
   const { open: openKeys, done: doneKeys } = await statusKeysForQueries();
-  if (filter === "open") query = query.in("status", openKeys);
+  if (pendency.length > 0) {
+    query = applyPendencyDbFilters(query, pendency, openKeys);
+    if (filter === "done") return [];
+    if (filter === "open") {
+      /* status already restricted to open */
+    } else if (filter === "all") {
+      /* pendência só se aplica a abertas; status já cortado */
+    }
+  } else if (filter === "open") query = query.in("status", openKeys);
   else if (filter === "done") {
     query = doneKeys.length === 1
       ? query.eq("status", doneKeys[0]!)
@@ -566,8 +656,51 @@ export async function listTasks(
   if (!data) return [];
 
   const rows = data as unknown as CrossFrenteJoinedRow[];
-  const filtered = assignedIds ? filterInheritedRows(rows, assignedIds) : rows;
+  let filtered = assignedIds ? filterInheritedRows(rows, assignedIds) : rows;
+  filtered = await filterRowsByPendency(supabase, filtered, pendency);
   return filtered.map(mapCrossFrenteRow);
+}
+
+/** Total elegível na lista com filtros de pendência (truncamento e mensagens vazias). */
+export async function countListTasks(
+  filter: TaskListFilter,
+  assigneePersonId?: string,
+  scope?: TaskListScope,
+  pendency: TaskPendencyFilter[] = [],
+): Promise<number> {
+  if (pendency.length === 0) {
+    const all = await countTasks(assigneePersonId, scope);
+    return all[filter];
+  }
+  if (filter === "done") return 0;
+  const supabase = await createServer();
+  const { open: openKeys } = await statusKeysForQueries();
+
+  let assignedIds: Set<string> | null = null;
+  let orFilter = "";
+  if (assigneePersonId) {
+    const inh = await resolveInheritanceFilter(supabase, assigneePersonId);
+    if (inh.ids.length === 0) return 0;
+    assignedIds = new Set(inh.ids);
+    orFilter = inh.orFilter;
+  }
+
+  let countQuery = supabase
+    .from("tasks")
+    .select(COUNT_SELECT)
+    .is("operation.archived_at", null);
+  countQuery = applyTaskListScope(countQuery, scope);
+  if (orFilter) countQuery = countQuery.or(orFilter);
+  countQuery = applyPendencyDbFilters(countQuery, pendency, openKeys);
+
+  const { data, error } = await countQuery;
+  if (error) throw new Error(`countListTasks: ${error.message}`);
+  if (!data) return 0;
+  let filtered = assignedIds
+    ? filterInheritedRows(data as unknown as CountJoinedRow[], assignedIds)
+    : (data as unknown as CountJoinedRow[]);
+  filtered = await filterRowsByPendency(supabase, filtered, pendency);
+  return filtered.length;
 }
 
 export type KanbanTasks = {
@@ -589,6 +722,7 @@ export async function listKanbanTasks(
   assigneePersonId: string | undefined,
   scope: TaskListScope | undefined,
   doneSinceIso: string,
+  pendency: TaskPendencyFilter[] = [],
 ): Promise<KanbanTasks> {
   const supabase = await createServer();
 
@@ -603,10 +737,12 @@ export async function listKanbanTasks(
     orFilter = inh.orFilter;
   }
 
+  const needsAssigneeLinks =
+    Boolean(assigneePersonId) || pendency.includes("sem_responsavel");
   const base = () => {
     let q = supabase
       .from("tasks")
-      .select(crossFrenteSelect(Boolean(assigneePersonId)))
+      .select(crossFrenteSelect(needsAssigneeLinks))
       .is("operation.archived_at", null);
     q = applyTaskListScope(q, scope);
     if (orFilter) q = q.or(orFilter);
@@ -614,6 +750,13 @@ export async function listKanbanTasks(
   };
 
   const { open: openKeys, done: doneKeys } = await statusKeysForQueries();
+  const openBase = () => {
+    let q = base().in("status", openKeys);
+    if (pendency.length > 0) {
+      q = applyPendencyDbFilters(q, pendency, openKeys);
+    }
+    return q;
+  };
   const doneQuery = () => {
     let q = base().gte("completed_at", doneSinceIso);
     return doneKeys.length === 1
@@ -622,8 +765,7 @@ export async function listKanbanTasks(
   };
 
   const [openRes, doneRes] = await Promise.all([
-    base()
-      .in("status", openKeys)
+    openBase()
       .order("due_date", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: false })
       .limit(TASKS_PAGE_LIMIT + 1),
@@ -638,20 +780,29 @@ export async function listKanbanTasks(
   const doneRows = (doneRes.data ?? []) as unknown as CrossFrenteJoinedRow[];
   const openTruncated = openRows.length > TASKS_PAGE_LIMIT;
   const doneTruncated = doneRows.length > TASKS_PAGE_LIMIT;
-  const rows = [
-    ...openRows.slice(0, TASKS_PAGE_LIMIT),
-    ...doneRows.slice(0, TASKS_PAGE_LIMIT),
-  ];
-  const filtered = assignedIds ? filterInheritedRows(rows, assignedIds) : rows;
+  const openSlice = openRows.slice(0, TASKS_PAGE_LIMIT);
+  const doneSlice = doneRows.slice(0, TASKS_PAGE_LIMIT);
+  const openFiltered = assignedIds
+    ? filterInheritedRows(openSlice, assignedIds)
+    : openSlice;
+  const openPendency = await filterRowsByPendency(
+    supabase,
+    openFiltered,
+    pendency,
+  );
+  const doneFiltered = assignedIds
+    ? filterInheritedRows(doneSlice, assignedIds)
+    : doneSlice;
+  const merged = [...openPendency, ...doneFiltered];
   return {
-    tasks: filtered.map(mapCrossFrenteRow),
+    tasks: merged.map(mapCrossFrenteRow),
     openTruncated,
     doneTruncated,
   };
 }
 
 const COUNT_SELECT = `
-  id, parent_task_id, status, operation_id, frente_id,
+  id, parent_task_id, status, due_date, operation_id, frente_id,
   assigneeLinks:task_assignees ( person_id ),
   operation:operations!fk_tasks_operation_id!inner ( archived_at, client_id )
 `;
@@ -660,6 +811,7 @@ type CountJoinedRow = {
   id: string;
   parent_task_id: string | null;
   status: TaskStatus;
+  due_date: string | null;
   assigneeLinks: AssigneeLink[] | null;
 };
 

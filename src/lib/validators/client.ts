@@ -77,6 +77,16 @@ export const clientSchema = z.object({
   address_city: optionalText(100),
   address_state: optionalState,
   address_zip: optionalDigits(8, "CEP deve ter 8 dígitos."),
+  cpf: optionalDigits(11, "CPF deve ter 11 dígitos."),
+  formal_email: optionalEmail,
+  focal_point_name: optionalText(120),
+  focal_point_email: optionalEmail,
+  focal_point_phone: optionalText(30),
+  financial_contact_name: optionalText(120),
+  financial_contact_email: optionalEmail,
+  financial_contact_phone: optionalText(30),
+  legal_representative_cpf: optionalDigits(11, "CPF da representante deve ter 11 dígitos."),
+  legal_representative_email: optionalEmail,
 });
 
 export type ClientInput = z.input<typeof clientSchema>;

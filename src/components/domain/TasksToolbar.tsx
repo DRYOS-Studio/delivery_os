@@ -6,6 +6,10 @@ import type { TaskScopeFilterOptions } from "@/lib/db/queries/task-scope-filters
 import type { InternalPersonItem } from "@/lib/db/queries/persons";
 import type { TaskListFilter } from "@/lib/db/queries/tasks";
 import {
+  TASK_PENDENCY_VALUES,
+  type TaskPendencyFilter,
+} from "@/lib/tasks/task-pendency";
+import {
   hasTaskListScope,
   type TaskListScope,
 } from "@/lib/tasks/task-list-scope";
@@ -30,6 +34,7 @@ type Props = {
   myPersonId: string | null;
   scope: TaskListScope;
   scopeOptions: TaskScopeFilterOptions;
+  activePendency: TaskPendencyFilter[];
   /** Abas Abertas/Concluídas/Todas — escondidas no Kanban (colunas já são o status). */
   showStatusTabs?: boolean;
 };
@@ -44,6 +49,7 @@ export function TasksToolbar({
   myPersonId,
   scope,
   scopeOptions,
+  activePendency,
   showStatusTabs = true,
 }: Props): React.JSX.Element {
   const router = useRouter();
@@ -157,6 +163,26 @@ export function TasksToolbar({
     });
   }
 
+  const PENDENCY_LABELS: Record<TaskPendencyFilter, string> = {
+    sem_prazo: "Sem prazo",
+    sem_responsavel: "Sem responsável",
+  };
+
+  function togglePendency(key: TaskPendencyFilter) {
+    pushWith((params) => {
+      const current = params.getAll("pendencia");
+      params.delete("pendencia");
+      const next = current.includes(key)
+        ? current.filter((v) => v !== key)
+        : [...current, key];
+      for (const v of next) {
+        if ((TASK_PENDENCY_VALUES as readonly string[]).includes(v)) {
+          params.append("pendencia", v);
+        }
+      }
+    });
+  }
+
   const selectClass =
     "bg-card border border-line rounded px-2 py-1.5 text-sm font-body normal-case tracking-normal text-ink-soft focus:outline-none focus:border-line-strong max-w-[14rem] truncate";
 
@@ -264,6 +290,30 @@ export function TasksToolbar({
             Limpar filtros
           </button>
         ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-mono uppercase tracking-wide text-mute">
+          Pendência
+        </span>
+        {TASK_PENDENCY_VALUES.map((key) => {
+          const active = activePendency.includes(key);
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => togglePendency(key)}
+              className={cn(
+                "px-2.5 py-1 rounded-pill text-xs font-mono uppercase tracking-wide transition-colors",
+                active
+                  ? "bg-ink text-bg"
+                  : "bg-surface text-mute hover:text-ink border border-line",
+              )}
+            >
+              {PENDENCY_LABELS[key]}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

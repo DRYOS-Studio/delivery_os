@@ -15,8 +15,10 @@ import type { ClientDetail } from "@/lib/db/queries/clients";
 import {
   applyCepMask,
   applyCnpjMask,
+  applyCpfMask,
   formatCep,
   formatCnpj,
+  formatCpf,
   stripDigits,
 } from "@/lib/utils/mask";
 import { slugify } from "@/lib/utils/slug";
@@ -71,6 +73,16 @@ const ERROR_TO_FIELD: Record<string, keyof ClientInput> = {
   validation_address_city: "address_city",
   validation_address_state: "address_state",
   validation_address_zip: "address_zip",
+  validation_cpf: "cpf",
+  validation_formal_email: "formal_email",
+  validation_focal_point_name: "focal_point_name",
+  validation_focal_point_email: "focal_point_email",
+  validation_focal_point_phone: "focal_point_phone",
+  validation_financial_contact_name: "financial_contact_name",
+  validation_financial_contact_email: "financial_contact_email",
+  validation_financial_contact_phone: "financial_contact_phone",
+  validation_legal_representative_cpf: "legal_representative_cpf",
+  validation_legal_representative_email: "legal_representative_email",
 };
 
 export function ClientForm(props: Props): React.JSX.Element {
@@ -109,6 +121,21 @@ export function ClientForm(props: Props): React.JSX.Element {
         address_city: props.initialData.address_city ?? undefined,
         address_state: props.initialData.address_state ?? undefined,
         address_zip: formatCep(props.initialData.address_zip) ?? undefined,
+        cpf: formatCpf(props.initialData.cpf) ?? undefined,
+        formal_email: props.initialData.formal_email ?? undefined,
+        focal_point_name: props.initialData.focal_point_name ?? undefined,
+        focal_point_email: props.initialData.focal_point_email ?? undefined,
+        focal_point_phone: props.initialData.focal_point_phone ?? undefined,
+        financial_contact_name:
+          props.initialData.financial_contact_name ?? undefined,
+        financial_contact_email:
+          props.initialData.financial_contact_email ?? undefined,
+        financial_contact_phone:
+          props.initialData.financial_contact_phone ?? undefined,
+        legal_representative_cpf:
+          formatCpf(props.initialData.legal_representative_cpf) ?? undefined,
+        legal_representative_email:
+          props.initialData.legal_representative_email ?? undefined,
       }
     : {
         name: "",
@@ -142,6 +169,10 @@ export function ClientForm(props: Props): React.JSX.Element {
       clientSchema.transform((data) => ({
         ...data,
         cnpj: data.cnpj ? stripDigits(data.cnpj) : data.cnpj,
+        cpf: data.cpf ? stripDigits(data.cpf) : data.cpf,
+        legal_representative_cpf: data.legal_representative_cpf
+          ? stripDigits(data.legal_representative_cpf)
+          : data.legal_representative_cpf,
         address_zip: data.address_zip
           ? stripDigits(data.address_zip)
           : data.address_zip,
@@ -192,6 +223,18 @@ export function ClientForm(props: Props): React.JSX.Element {
     fd.set("address_city", data.address_city ?? "");
     fd.set("address_state", data.address_state ?? "");
     fd.set("address_zip", data.address_zip ?? "");
+    if (isAdmin) {
+      fd.set("cpf", data.cpf ?? "");
+      fd.set("formal_email", data.formal_email ?? "");
+      fd.set("focal_point_name", data.focal_point_name ?? "");
+      fd.set("focal_point_email", data.focal_point_email ?? "");
+      fd.set("focal_point_phone", data.focal_point_phone ?? "");
+      fd.set("financial_contact_name", data.financial_contact_name ?? "");
+      fd.set("financial_contact_email", data.financial_contact_email ?? "");
+      fd.set("financial_contact_phone", data.financial_contact_phone ?? "");
+      fd.set("legal_representative_cpf", data.legal_representative_cpf ?? "");
+      fd.set("legal_representative_email", data.legal_representative_email ?? "");
+    }
 
     const result = isEdit
       ? await updateClientAction(props.initialData.id, fd)
@@ -414,6 +457,182 @@ export function ClientForm(props: Props): React.JSX.Element {
           </Field>
         </div>
       </Section>
+
+      {isAdmin ? (
+        <>
+          <Section title="E-mail formal e documentos">
+            <p className="text-xs text-mute font-body -mt-2">
+              Dados do autocadastro ou contrato — visível só para admin.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Field
+                label="E-mail formal"
+                htmlFor="formal_email"
+                error={errors.formal_email?.message}
+              >
+                <input
+                  id="formal_email"
+                  type="email"
+                  {...register("formal_email")}
+                  maxLength={150}
+                  disabled={busy}
+                  className={inputCn}
+                />
+              </Field>
+              <Field label="CPF" htmlFor="cpf" error={errors.cpf?.message} hint="11 dígitos">
+                <input
+                  id="cpf"
+                  type="text"
+                  {...register("cpf", {
+                    onChange: (e) => {
+                      e.target.value = applyCpfMask(e.target.value);
+                    },
+                  })}
+                  placeholder="000.000.000-00"
+                  maxLength={14}
+                  disabled={busy}
+                  className={inputCn}
+                  inputMode="numeric"
+                />
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Ponto focal">
+            <Field
+              label="Nome"
+              htmlFor="focal_point_name"
+              error={errors.focal_point_name?.message}
+            >
+              <input
+                id="focal_point_name"
+                type="text"
+                {...register("focal_point_name")}
+                maxLength={120}
+                disabled={busy}
+                className={inputCn}
+              />
+            </Field>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Field
+                label="E-mail"
+                htmlFor="focal_point_email"
+                error={errors.focal_point_email?.message}
+              >
+                <input
+                  id="focal_point_email"
+                  type="email"
+                  {...register("focal_point_email")}
+                  maxLength={150}
+                  disabled={busy}
+                  className={inputCn}
+                />
+              </Field>
+              <Field
+                label="Telefone"
+                htmlFor="focal_point_phone"
+                error={errors.focal_point_phone?.message}
+              >
+                <input
+                  id="focal_point_phone"
+                  type="tel"
+                  {...register("focal_point_phone")}
+                  maxLength={30}
+                  disabled={busy}
+                  className={inputCn}
+                />
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Contato financeiro">
+            <Field
+              label="Nome"
+              htmlFor="financial_contact_name"
+              error={errors.financial_contact_name?.message}
+            >
+              <input
+                id="financial_contact_name"
+                type="text"
+                {...register("financial_contact_name")}
+                maxLength={120}
+                disabled={busy}
+                className={inputCn}
+              />
+            </Field>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Field
+                label="E-mail"
+                htmlFor="financial_contact_email"
+                error={errors.financial_contact_email?.message}
+              >
+                <input
+                  id="financial_contact_email"
+                  type="email"
+                  {...register("financial_contact_email")}
+                  maxLength={150}
+                  disabled={busy}
+                  className={inputCn}
+                />
+              </Field>
+              <Field
+                label="Telefone"
+                htmlFor="financial_contact_phone"
+                error={errors.financial_contact_phone?.message}
+              >
+                <input
+                  id="financial_contact_phone"
+                  type="tel"
+                  {...register("financial_contact_phone")}
+                  maxLength={30}
+                  disabled={busy}
+                  className={inputCn}
+                />
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Representante legal">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Field
+                label="CPF"
+                htmlFor="legal_representative_cpf"
+                error={errors.legal_representative_cpf?.message}
+                hint="11 dígitos"
+              >
+                <input
+                  id="legal_representative_cpf"
+                  type="text"
+                  {...register("legal_representative_cpf", {
+                    onChange: (e) => {
+                      e.target.value = applyCpfMask(e.target.value);
+                    },
+                  })}
+                  placeholder="000.000.000-00"
+                  maxLength={14}
+                  disabled={busy}
+                  className={inputCn}
+                  inputMode="numeric"
+                />
+              </Field>
+              <Field
+                label="E-mail"
+                htmlFor="legal_representative_email"
+                error={errors.legal_representative_email?.message}
+              >
+                <input
+                  id="legal_representative_email"
+                  type="email"
+                  {...register("legal_representative_email")}
+                  maxLength={150}
+                  disabled={busy}
+                  className={inputCn}
+                />
+              </Field>
+            </div>
+          </Section>
+        </>
+      ) : null}
 
       <Section title="Endereço">
         <div className="grid grid-cols-1 md:grid-cols-[3fr_1fr] gap-4">

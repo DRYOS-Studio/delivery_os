@@ -13,12 +13,14 @@ import { listInternalPersons } from "@/lib/db/queries/persons";
 import { listTaskScopeFilterOptions } from "@/lib/db/queries/task-scope-filters";
 import {
   TASKS_PAGE_LIMIT,
+  countListTasks,
   countTasks,
   getTask,
   listKanbanTasks,
   listTasks,
   type TaskListFilter,
 } from "@/lib/db/queries/tasks";
+import { parseTaskPendencyParams } from "@/lib/tasks/task-pendency";
 import {
   TASKS_TIME_ZONE,
   calendarDateInTimeZone,
@@ -44,6 +46,7 @@ type SearchParams = Promise<{
   frente_id?: string;
   view?: string;
   task?: string;
+  pendencia?: string | string[];
 }>;
 
 function parseFilter(raw: string | undefined): TaskListFilter {
@@ -79,6 +82,7 @@ export default async function Page({
   // "Hoje" em São Paulo, no servidor: o Vercel roda em UTC e o cliente
   // hidrata com o mesmo valor (prop), sem divergência SSR/cliente.
   const today = calendarDateInTimeZone(new Date(), TASKS_TIME_ZONE);
+  const pendency = parseTaskPendencyParams(raw.pendencia);
 
   // Painel da bancada sobre a mesma lista/kanban: dados buscados no servidor,
   // filtros preservados na URL (`?task=`); `/tasks/<id>` é o acesso direto.
@@ -86,12 +90,20 @@ export default async function Page({
   const currentQuery = new URLSearchParams(
     Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string"),
   ).toString();
-  const [tasks, kanban, counts, persons, panelTask] = await Promise.all([
-    view === "lista" ? listTasks(filter, effectiveAssignee, scope) : [],
+  const [tasks, kanban, counts, listTotal, persons, panelTask] = await Promise.all([
+    view === "lista"
+      ? listTasks(filter, effectiveAssignee, scope, pendency)
+      : [],
     view === "kanban"
-      ? listKanbanTasks(effectiveAssignee, scope, kanbanDoneSinceIso(today))
+      ? listKanbanTasks(
+          effectiveAssignee,
+          scope,
+          kanbanDoneSinceIso(today),
+          pendency,
+        )
       : null,
     countTasks(effectiveAssignee, scope),
+    countListTasks(filter, effectiveAssignee, scope, pendency),
     listInternalPersons(),
     panelId ? getTask(panelId) : Promise.resolve(null),
   ]);
@@ -103,7 +115,7 @@ export default async function Page({
   return (
     <>
       <PageHeader
-        title="Tasks"
+        title="Tarefas"
         subtitle={subtitle}
         actions={
           <Link href="/tasks/new">
@@ -125,6 +137,8 @@ export default async function Page({
           myPersonId={profile.personId}
           scope={scope}
           scopeOptions={scopeOptions}
+          activePendency={pendency}
+          listTotal={listTotal}
           currentQuery={currentQuery}
         />
       ) : null}
@@ -138,6 +152,7 @@ export default async function Page({
             myPersonId={profile.personId}
             scope={scope}
             scopeOptions={scopeOptions}
+            activePendency={pendency}
             showStatusTabs={false}
           />
           <TasksKanban
@@ -148,14 +163,6 @@ export default async function Page({
             doneTruncated={kanban.doneTruncated}
           />
         </section>
-      ) : null}
-      {view === "calendario" ? (
-        <div className="bg-card border border-line rounded p-7 text-center">
-          <p className="font-display text-lg text-ink">Calendário</p>
-          <p className="font-body text-sm text-mute mt-1">
-            Em breve. Enquanto isso, use a Lista ou o Kanban.
-          </p>
-        </div>
       ) : null}
       {panelId ? (
         <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label="Bancada de design">
