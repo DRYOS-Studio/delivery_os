@@ -5,8 +5,7 @@ import {
   formatDasDescription,
 } from "@/lib/db/queries/accounts-payable";
 import { loadActiveOperationIdsForFinance } from "@/lib/db/queries/active-operation-ids-for-finance";
-import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
-import { sumTaxableRevenueByOperationForMonth } from "@/lib/utils/operation-taxable-revenue";
+import { computeDasAmountForCompetenceYm } from "@/lib/utils/das-competence-amount";
 import { resolveOperationCostMonthlyAmount } from "@/lib/utils/operation-cost-amount";
 import type { OperationCostCategory } from "@/lib/utils/operation-cost-category";
 import {
@@ -61,7 +60,8 @@ export async function generateMonthlyAccountsPayable(
         .from("operation_costs")
         .select(
           "id, operation_id, label, amount, commission_percent, category, recurrence, started_at, ended_at",
-        ),
+        )
+        .is("voided_at", null),
       client
         .from("operation_financials")
         .select("operation_id, monthly_recurring_revenue, tax_rate_pct"),
@@ -175,7 +175,7 @@ export async function generateMonthlyAccountsPayable(
     if (existingDas) {
       skipped.push({ reason: "das_exists", key: dasCompYm });
     } else {
-      const taxBaseByOp = sumTaxableRevenueByOperationForMonth(
+      const totalTax = computeDasAmountForCompetenceYm(
         (chargesRes.data ?? []).map((ch) => ({
           operation_id: ch.operation_id,
           status: ch.status,
@@ -183,14 +183,13 @@ export async function generateMonthlyAccountsPayable(
           amount: Number(ch.amount),
           discount_amount: Number(ch.discount_amount ?? 0),
         })),
+        (finRes.data ?? []).map((f) => ({
+          operation_id: f.operation_id,
+          tax_rate_pct:
+            f.tax_rate_pct === null ? null : Number(f.tax_rate_pct),
+        })),
         dasCompYm,
       );
-      let totalTax = 0;
-      for (const fin of finRes.data ?? []) {
-        const base = taxBaseByOp.get(fin.operation_id) ?? 0;
-        totalTax += computeTaxMonthlyAmount(base, fin.tax_rate_pct);
-      }
-      totalTax = Math.round(totalTax * 100) / 100;
       if (totalTax > 0) {
         const { data, error } = await client
           .from("accounts_payable")

@@ -16,7 +16,7 @@ export default async function Page() {
   await requireAdmin();
 
   const [summary, topClients, topVillains, cashSummary] = await Promise.all([
-    getDashboardSummary(),
+    getDashboardSummary({ isAdmin: true }),
     getTopClientsByMRR(5),
     getTopVillainsByFrequency(5),
     getGlobalClientCashSummary(),

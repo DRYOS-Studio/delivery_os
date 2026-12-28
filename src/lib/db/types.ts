@@ -2583,6 +2583,7 @@ export type Database = {
           diagnostic_id: string | null
           end_date: string | null
           id: string
+          is_delivery: boolean
           name: string
           catalog_group:
             | Database["public"]["Enums"]["catalog_offer_group"]
@@ -2601,6 +2602,7 @@ export type Database = {
           diagnostic_id?: string | null
           end_date?: string | null
           id?: string
+          is_delivery?: boolean
           name: string
           catalog_group?:
             | Database["public"]["Enums"]["catalog_offer_group"]
@@ -2619,6 +2621,7 @@ export type Database = {
           diagnostic_id?: string | null
           end_date?: string | null
           id?: string
+          is_delivery?: boolean
           name?: string
           catalog_group?:
             | Database["public"]["Enums"]["catalog_offer_group"]

@@ -95,6 +95,7 @@ export const acmeCoreCostsBreakdown: OperationMonthlyCostsSnapshot = {
 export const acmeCoreOperationEditFixture: OperationDetail = {
   id: ACME_CORE_OPERATION_ID,
   name: "Acme Core",
+  isDelivery: true,
   catalogGroup: "dryos_os",
   legacyProductLine: "core",
   catalogLineLabel: "DRYOS OS",

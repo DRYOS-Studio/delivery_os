@@ -99,6 +99,7 @@ const operationMcpBody = z
     resolution_hours: z.number().int().min(0).max(720).optional(),
     diagnostic_id: uuid.optional(),
     notification_webhook_url: z.string().max(500).optional(),
+    is_delivery: z.boolean().optional(),
   })
   .superRefine((d, ctx) => {
     if (d.start_date && d.end_date && d.end_date < d.start_date) {
