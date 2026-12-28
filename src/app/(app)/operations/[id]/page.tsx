@@ -17,7 +17,9 @@ import { OperationVillainsSection } from "@/components/domain/OperationVillainsS
 import { PublicLinksSection } from "@/components/domain/PublicLinksSection";
 import { QuickWinsSection } from "@/components/domain/QuickWinsSection";
 import { SLASection } from "@/components/domain/SLASection";
-import { TabsNav, type TabDef } from "@/components/ui/TabsNav";
+import { OperationHubNav } from "@/components/domain/OperationHubNav";
+import { fetchOperationHubPresence } from "@/lib/db/queries/operation-hub-presence";
+import type { OperationTabKey } from "@/lib/utils/operation-hub-nav";
 import { getProfile } from "@/lib/auth/server";
 import { RestoreButton } from "@/components/domain/RestoreButton";
 import { getOperationMonthlyCosts } from "@/lib/db/queries/operation-costs";
@@ -71,17 +73,6 @@ import { getCurrentPeriod } from "@/lib/utils/period";
 import { getBaseUrl } from "@/lib/utils/url";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-type OperationTabKey =
-  | "visao"
-  | "frentes"
-  | "briefing"
-  | "eventos"
-  | "anexos"
-  | "sla"
-  | "interno"
-  | "custos"
-  | "publico";
 
 // "interno" NÃO entra aqui — é condicional a ter acesso de área (showAreaTab).
 const PUBLIC_TABS: ReadonlyArray<OperationTabKey> = [
@@ -267,6 +258,7 @@ export default async function Page({
     decisionsCount,
     attachmentsCount,
     openIncidentsCount,
+    hubPresence,
     { tab: tabRaw },
   ] = await Promise.all([
     getProfile(),
@@ -279,6 +271,7 @@ export default async function Page({
     countDecisionsByOperation(id),
     countOperationAttachments(id),
     countOpenIncidents(id),
+    fetchOperationHubPresence(id),
     searchParams,
   ]);
   if (!op) notFound();
@@ -333,36 +326,9 @@ export default async function Page({
       ? computeMargin(op.monthlyRecurringRevenue, costsBreakdown.totalMonthly)
       : null;
 
-  const baseTabs: TabDef<OperationTabKey>[] = [
-    { key: "visao", label: "Visão geral" },
-    { key: "frentes", label: "Frentes", count: op.frentes.length },
-    { key: "briefing", label: "Briefing" },
-    {
-      key: "eventos",
-      label: "Reuniões & Decisões",
-      // Counts head:true uncapped — a lista tem limit 20; badge passa a
-      // mostrar o total real (antes era capped em 40).
-      count: meetingsCount + decisionsCount,
-    },
-    { key: "anexos", label: "Anexos", count: attachmentsCount },
-    { key: "sla", label: "SLA", count: openIncidentsCount },
-  ];
-  if (showAreaTab) {
-    baseTabs.push({
-      key: "interno",
-      label: "Área / Interno",
-      count: areaTasksCount,
-    });
-  }
-  if (isAdmin && costsBreakdown) {
-    baseTabs.push({
-      key: "custos",
-      label: "Custos",
-      count: costsBreakdown.adHocItems.length + costsBreakdown.upcomingCosts.length,
-    });
-  }
-  baseTabs.push({ key: "publico", label: "Acesso público" });
-  const tabs: ReadonlyArray<TabDef<OperationTabKey>> = baseTabs;
+  const briefingMeta = briefingFreshness.hasBriefing
+    ? `Atualizado ${relativeFromNow(briefingFreshness.updatedAt)}`
+    : undefined;
 
   return (
     <>
@@ -374,10 +340,27 @@ export default async function Page({
         repositoryLinks={repositoryLinks}
       />
 
-      <TabsNav<OperationTabKey>
-        tabs={tabs}
+      <OperationHubNav
+        operationId={op.id}
         activeTab={tab}
-        basePath={`/operations/${op.id}`}
+        isAdmin={isAdmin}
+        showAreaTab={showAreaTab}
+        showCosts={Boolean(isAdmin && costsBreakdown)}
+        frentesCount={op.frentes.length}
+        eventosCount={meetingsCount + decisionsCount}
+        {...(costsBreakdown
+          ? {
+              costsCount:
+                costsBreakdown.adHocItems.length +
+                costsBreakdown.upcomingCosts.length,
+            }
+          : {})}
+        presence={hubPresence}
+        attachmentsCount={attachmentsCount}
+        openIncidentsCount={openIncidentsCount}
+        areaTasksCount={areaTasksCount}
+        briefingHas={briefingFreshness.hasBriefing}
+        {...(briefingMeta !== undefined ? { briefingMeta } : {})}
       />
 
       {tab === "visao" && (

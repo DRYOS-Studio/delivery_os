@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { getProfile } from "@/lib/auth/server";
 import { getClient } from "@/lib/db/queries/clients";
 import { createServer } from "@/lib/db/client";
+import { fetchClientHubPresence } from "@/lib/db/queries/client-hub-presence";
 import { checkClientVaultAccess } from "@/lib/vault/client-vault-access";
 import { formatDateBR } from "@/lib/utils/date";
 
@@ -26,9 +27,12 @@ export default async function ClientHubLayout({
   const profile = await getProfile();
   const isAdmin = profile?.role === "admin";
   const supabase = await createServer();
-  const vaultAccess = isAdmin
-    ? { kind: "allowed" as const }
-    : await checkClientVaultAccess(supabase, id);
+  const [vaultAccess, presence] = await Promise.all([
+    isAdmin
+      ? Promise.resolve({ kind: "allowed" as const })
+      : checkClientVaultAccess(supabase, id),
+    fetchClientHubPresence(id, { includeCac: isAdmin }, supabase),
+  ]);
   const canAccessVault = vaultAccess.kind === "allowed";
 
   return (
@@ -57,6 +61,7 @@ export default async function ClientHubLayout({
         clientId={id}
         isAdmin={isAdmin}
         canAccessVault={canAccessVault}
+        presence={presence}
       />
       {children}
     </>
