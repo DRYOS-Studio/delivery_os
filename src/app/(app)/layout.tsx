@@ -1,23 +1,48 @@
-import { TaskStatusCatalogProvider } from "@/components/domain/TaskStatusCatalogContext";
+import { Suspense } from "react";
+import { CommandPaletteBoot } from "@/components/layout/CommandPaletteBoot";
 import { MobileShell } from "@/components/layout/MobileShell";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
+import { SidebarFallback } from "@/components/layout/SidebarFallback";
+import { TaskStatusCatalogBoot } from "@/components/layout/TaskStatusCatalogBoot";
+import { TaskStatusCatalogProvider } from "@/components/domain/TaskStatusCatalogContext";
+import { CommandPaletteProvider } from "@/components/command/CommandPalette";
 
-export default async function AppLayout({
+function AppChromeFallback({ children }: { children: React.ReactNode }) {
+  return (
+    <TaskStatusCatalogProvider catalog={[]}>
+      <CommandPaletteProvider enabled={false} isAdmin={false}>
+        <MobileShell sidebar={<SidebarFallback />}>{children}</MobileShell>
+      </CommandPaletteProvider>
+    </TaskStatusCatalogProvider>
+  );
+}
+
+async function AppChrome({ children }: { children: React.ReactNode }) {
+  return (
+    <TaskStatusCatalogBoot>
+      <CommandPaletteBoot>
+        <MobileShell
+          sidebar={
+            <Suspense fallback={<SidebarFallback />}>
+              <Sidebar />
+            </Suspense>
+          }
+        >
+          {children}
+        </MobileShell>
+      </CommandPaletteBoot>
+    </TaskStatusCatalogBoot>
+  );
+}
+
+export default function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  let catalog: Awaited<ReturnType<typeof getTaskStatusCatalog>> = [];
-  try {
-    catalog = await getTaskStatusCatalog();
-  } catch {
-    /* migration não aplicada em dev */
-  }
-
   return (
-    <TaskStatusCatalogProvider catalog={catalog}>
-      <MobileShell sidebar={<Sidebar />}>{children}</MobileShell>
-    </TaskStatusCatalogProvider>
+    <Suspense fallback={<AppChromeFallback>{children}</AppChromeFallback>}>
+      <AppChrome>{children}</AppChrome>
+    </Suspense>
   );
 }

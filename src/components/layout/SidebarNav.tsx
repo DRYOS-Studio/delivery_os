@@ -20,7 +20,7 @@ import {
   UserCircle,
   Users,
 } from "lucide-react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType, type SVGProps } from "react";
 import { Pill } from "@/components/ui/Pill";
@@ -50,6 +50,17 @@ type NavGroup = {
 
 function isParent(item: NavItem): item is NavParent {
   return "children" in item;
+}
+
+function NavLinkPendingDot() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span
+      aria-hidden
+      className="absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-oak animate-pulse"
+    />
+  );
 }
 
 function isLeafActive(item: NavLeaf, pathname: string): boolean {
@@ -185,8 +196,9 @@ function LeafLink({
   return (
     <Link
       href={item.href}
+      prefetch={false}
       className={cn(
-        "flex items-center gap-2 px-3 py-1.5 rounded-sm text-sm font-medium transition-colors",
+        "relative flex items-center gap-2 px-3 py-1.5 rounded-sm text-sm font-medium transition-colors",
         indent && "pl-9",
         isActive
           ? "bg-oak-50 text-oak"
@@ -205,6 +217,7 @@ function LeafLink({
           {item.count}
         </Pill>
       )}
+      <NavLinkPendingDot />
     </Link>
   );
 }
