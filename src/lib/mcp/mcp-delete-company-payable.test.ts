@@ -6,34 +6,7 @@ import { describe, expect, it } from "vitest";
 const ADMIN_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PAYABLE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-type PayableFixture = {
-  exists: boolean;
-  paidAt?: string | null;
-  voidedAt?: string | null;
-  deleteError?: string;
-};
-
-function adminSupabase(fixture: PayableFixture) {
-  const row = fixture.exists
-    ? {
-        id: PAYABLE_ID,
-        description: "Test",
-        category: "outros" as const,
-        amount: 100,
-        due_date: "2026-01-01",
-        paid_at: fixture.paidAt ?? null,
-        paid_amount: null,
-        payment_method: null,
-        notes: null,
-        client_id: null,
-        operation_id: null,
-        recurrence_monthly: false,
-        voided_at: fixture.voidedAt ?? null,
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-01T00:00:00Z",
-      }
-    : null;
-
+function adminSupabase() {
   return {
     from(table: string) {
       if (table === "profiles") {
@@ -47,18 +20,15 @@ function adminSupabase(fixture: PayableFixture) {
       }
       if (table === "company_payables") {
         return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({ data: row, error: null }),
-            }),
-          }),
-          delete: () => ({
-            eq: async () => ({
-              error: fixture.deleteError
-                ? { message: fixture.deleteError, code: "XX" }
-                : null,
-            }),
-          }),
+          delete: () => {
+            throw new Error("company_payables delete should not be called");
+          },
+          insert: () => {
+            throw new Error("company_payables insert should not be called");
+          },
+          update: () => {
+            throw new Error("company_payables update should not be called");
+          },
         };
       }
       return {
@@ -71,48 +41,15 @@ function adminSupabase(fixture: PayableFixture) {
 }
 
 describe("mcpDeleteCompanyPayable", () => {
-  it("exige confirm: true", async () => {
+  it("bloqueia escrita em company_payables (legado)", async () => {
     const r = await mcpDeleteCompanyPayable(
-      { supabase: adminSupabase({ exists: true }), callerUserId: ADMIN_ID },
-      { payable_id: PAYABLE_ID },
-    );
-    expect(r).toMatchObject({ ok: false });
-  });
-
-  it("hard delete quando não pago", async () => {
-    const r = await mcpDeleteCompanyPayable(
-      { supabase: adminSupabase({ exists: true }), callerUserId: ADMIN_ID },
+      { supabase: adminSupabase(), callerUserId: ADMIN_ID },
       { payable_id: PAYABLE_ID, confirm: true },
     );
-    expect(r).toEqual({ ok: true, data: { id: PAYABLE_ID } });
-  });
-
-  it("recusa conta paga", async () => {
-    const r = await mcpDeleteCompanyPayable(
-      {
-        supabase: adminSupabase({
-          exists: true,
-          paidAt: "2026-01-02",
-        }),
-        callerUserId: ADMIN_ID,
-      },
-      { payable_id: PAYABLE_ID, confirm: true },
-    );
-    expect(r).toMatchObject({
+    expect(r).toEqual({
       ok: false,
-      message: expect.stringContaining("paga"),
-    });
-  });
-
-  it("not_found quando ausente", async () => {
-    const r = await mcpDeleteCompanyPayable(
-      { supabase: adminSupabase({ exists: false }), callerUserId: ADMIN_ID },
-      { payable_id: PAYABLE_ID, confirm: true },
-    );
-    expect(r).toMatchObject({
-      ok: false,
-      notFound: true,
-      message: expect.stringContaining("não encontrada"),
+      message:
+        "company_payables e legado e nao aceita exclusao. Use delete_account_payable na copia em accounts_payable.",
     });
   });
 });

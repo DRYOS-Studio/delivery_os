@@ -6,8 +6,8 @@ describe("migration operations is_delivery", () => {
   it("adiciona coluna e backfill parcerias-saas", () => {
     const sql = readFileSync(
       join(
-        import.meta.dirname,
-        "../../../supabase/migrations/20261229120000_operations_is_delivery.sql",
+        process.cwd(),
+        "supabase/migrations/20261229120000_operations_is_delivery.sql",
       ),
       "utf8",
     );
