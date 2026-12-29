@@ -1,5 +1,9 @@
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
+import { ACTIVE_STATUSES } from "@/lib/utils/operation-status";
+
+/** Régua da Home e do selo de frentes críticas (dias sem mudar status acionável). */
+export const HOME_FRENTE_STALENESS_DAYS = 14;
 
 export type FrenteRow = Database["public"]["Tables"]["frentes"]["Row"];
 
@@ -27,25 +31,53 @@ export type FrenteAttentionItem = {
   responsible: { id: string; name: string } | null;
 };
 
+function staleSinceIso(staleDays: number): string {
+  return new Date(Date.now() - staleDays * 86_400_000).toISOString();
+}
+
+export async function countHomeStaleFrentes(
+  staleDays: number = HOME_FRENTE_STALENESS_DAYS,
+): Promise<number> {
+  const supabase = await createServer();
+  const cutoff = staleSinceIso(staleDays);
+  const { count, error } = await supabase
+    .from("frentes")
+    .select("id, operation:operations!fk_frentes_operation_id!inner()", {
+      count: "exact",
+      head: true,
+    })
+    .is("archived_at", null)
+    .lt("actionable_status_since", cutoff)
+    .is("operation.archived_at", null)
+    .in("operation.status", ACTIVE_STATUSES)
+    .eq("operation.is_delivery", true);
+  if (error) throw new Error(`countHomeStaleFrentes: ${error.message}`);
+  return count ?? 0;
+}
+
 export async function listFrentesNeedingAttention(
-  limit = 8,
+  limit = 5,
+  staleDays: number = HOME_FRENTE_STALENESS_DAYS,
 ): Promise<FrenteAttentionItem[]> {
   const supabase = await createServer();
-  const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const cutoff = staleSinceIso(staleDays);
   const { data, error } = await supabase
     .from("frentes")
     .select(
       `
       id, name, cycle_type, actionable_status, actionable_status_since,
-      operation:operations!fk_frentes_operation_id (
-        id, name,
+      operation:operations!fk_frentes_operation_id!inner (
+        id, name, archived_at, status, is_delivery,
         client:clients!fk_operations_client_id (name)
       ),
       responsible:persons!fk_frentes_responsible_person_id (id, name)
       `,
     )
     .is("archived_at", null)
-    .lt("actionable_status_since", sevenDaysAgo)
+    .lt("actionable_status_since", cutoff)
+    .is("operation.archived_at", null)
+    .in("operation.status", ACTIVE_STATUSES)
+    .eq("operation.is_delivery", true)
     .order("actionable_status_since", { ascending: true })
     .limit(limit);
   if (error) throw new Error(`listFrentesNeedingAttention: ${error.message}`);

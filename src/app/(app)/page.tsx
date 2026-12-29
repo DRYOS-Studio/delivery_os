@@ -1,29 +1,28 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { FrentesAttentionSection } from "@/components/domain/FrentesAttentionSection";
-import { HomeKpiStrip } from "@/components/domain/HomeKpiStrip";
-import { HomeSidebar } from "@/components/domain/HomeSidebar";
-import { HomeStatusTabs } from "@/components/domain/HomeStatusTabs";
-import { OperationsGrid } from "@/components/domain/OperationsGrid";
+import { HomeCriticalOperations } from "@/components/domain/HomeCriticalOperations";
+import {
+  HomeFinanceKpis,
+  HomeFinanceKpisSkeleton,
+} from "@/components/domain/HomeFinanceKpis";
+import { HomeMyQueue } from "@/components/domain/HomeMyQueue";
+import { HomeWaitingClient } from "@/components/domain/HomeWaitingClient";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { getProfile } from "@/lib/auth/server";
+import { loadHomeTodayTasks } from "@/lib/db/queries/home-today";
 import {
-  getDashboardSummary,
-  getTopVillainsByFrequency,
-} from "@/lib/db/queries/dashboard";
-import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
-import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
-import {
-  countHotCriticalFrentes,
+  countHomeStaleFrentes,
   listFrentesNeedingAttention,
 } from "@/lib/db/queries/frentes";
+import { getActiveOperations } from "@/lib/db/queries/operations";
 import {
-  getActiveOperations,
-  type OperationCardData,
-} from "@/lib/db/queries/operations";
-import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
-import { normalizeStatusFilter } from "@/lib/utils/status-filter";
+  homeGreetingLine,
+  homeTodayYmd,
+} from "@/lib/home/home-greeting";
+import { homeActionSubtitle } from "@/lib/home/home-queue";
 
 const NAME_OVERRIDES: Record<string, string> = {
   "rafaelemeth@gmail.com": "Rafael",
@@ -37,78 +36,31 @@ function nameFromEmail(email: string | null | undefined): string {
   return prefix.charAt(0).toUpperCase() + prefix.slice(1);
 }
 
-function greeting(hour: number, name: string): string {
-  const period = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
-  return name ? `${period}, ${name}.` : `${period}.`;
-}
-
-function countByStatus(ops: OperationCardData[]) {
-  return {
-    em_construcao: ops.filter((o) => o.status === "em_construcao").length,
-    em_operacao: ops.filter((o) => o.status === "em_operacao").length,
-    janela_critica: ops.filter((o) => o.status === "janela_critica").length,
-    todas: ops.length,
-  };
-}
-
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ status?: string }>;
-}) {
-  const { status: statusRaw } = await searchParams;
-  const status = normalizeStatusFilter(statusRaw);
-
+export default async function Page() {
   const profile = await getProfile();
   const isAdmin = profile?.role === "admin";
-  const asOf = calendarDateLocalToday();
+  const asOf = homeTodayYmd();
   const competenceYm = asOf.slice(0, 7);
 
-  const [
-    summary,
-    operations,
-    attentionFrentes,
-    hotCriticalCount,
-    topVillains,
-    cashFlow,
-    dre,
-  ] = await Promise.all([
-    getDashboardSummary({
-      isAdmin,
-      deliveryOperationsOnly: true,
-    }),
-    getActiveOperations({ deliveryOnly: true }),
-    listFrentesNeedingAttention(),
-    countHotCriticalFrentes(),
-    getTopVillainsByFrequency(5),
-    isAdmin ? loadRealCashFlowSummary(asOf) : Promise.resolve(null),
-    isAdmin ? loadDreCompetenceSummary(competenceYm) : Promise.resolve(null),
-  ]);
+  const [taskData, operations, attentionFrentes, staleFrenteCount] =
+    await Promise.all([
+      loadHomeTodayTasks({
+        isAdmin,
+        personId: profile?.personId ?? null,
+      }),
+      getActiveOperations({ deliveryOnly: true }),
+      listFrentesNeedingAttention(),
+      countHomeStaleFrentes(),
+    ]);
 
   const name = nameFromEmail(profile?.user.email);
-  const hour = new Date().getHours();
-  const counts = countByStatus(operations);
-  const activeWord = counts.todas === 1 ? "Operação ativa" : "Operações ativas";
-  const criticaSuffix =
-    counts.janela_critica > 0
-      ? ` e ${counts.janela_critica} em janela crítica`
-      : "";
-  const subtitle = `${greeting(hour, name)} Você tem ${counts.todas} ${activeWord}${criticaSuffix} essa semana.`;
-
-  const filteredOps =
-    status === "todas"
-      ? operations
-      : operations.filter((o) => o.status === status);
-
-  const finance =
-    cashFlow && dre
-      ? { cashBalance: cashFlow.balance, dreNetProfit: dre.netProfit }
-      : null;
+  const greeting = homeGreetingLine(name);
+  const subtitle = homeActionSubtitle(taskData.queueCounts, greeting);
 
   return (
     <>
       <PageHeader
-        title="Painel"
+        title="Hoje"
         subtitle={subtitle}
         actions={
           isAdmin ? (
@@ -122,28 +74,39 @@ export default async function Page({
         }
       />
 
-      <HomeKpiStrip summary={summary} isAdmin={isAdmin} finance={finance} />
+      {isAdmin ? (
+        <Suspense fallback={<HomeFinanceKpisSkeleton />}>
+          <HomeFinanceKpis
+            asOf={asOf}
+            competenceYm={competenceYm}
+            overdueCount={taskData.queueCounts.overdue}
+          />
+        </Suspense>
+      ) : null}
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mt-8">
-        <div className="xl:col-span-2 flex flex-col gap-7">
-          <HomeStatusTabs counts={counts} active={status} />
-          <FrentesAttentionSection
-            frentes={attentionFrentes}
-            hotCriticalCount={hotCriticalCount}
-          />
-          <OperationsGrid
-            operations={filteredOps}
-            isAdmin={isAdmin}
-            hasFilter={status !== "todas"}
-          />
-        </div>
-        <aside className="xl:col-span-1">
-          <HomeSidebar
-            isAdmin={isAdmin}
-            topVillains={topVillains}
-            quickWinsLast30d={summary.quickWinsLast30d}
-          />
-        </aside>
+      <div className="mt-8 max-w-3xl flex flex-col">
+        <HomeMyQueue
+          queue={taskData.queue}
+          missingPersonLink={taskData.missingPersonLink}
+        />
+        <HomeWaitingClient
+          tasks={taskData.waitingClient}
+          totalCount={taskData.queueCounts.waitingClient}
+          stalledLabelByTaskId={taskData.stalledLabelByTaskId}
+        />
+        <HomeCriticalOperations operations={operations} />
+        <FrentesAttentionSection
+          frentes={attentionFrentes}
+          totalStaleCount={staleFrenteCount}
+        />
+        <p className="mt-2">
+          <Link
+            href="/operations"
+            className="font-mono text-xs text-oak hover:underline"
+          >
+            {isAdmin ? "Ver todas as operações" : "Ver minhas operações"}
+          </Link>
+        </p>
       </div>
     </>
   );
