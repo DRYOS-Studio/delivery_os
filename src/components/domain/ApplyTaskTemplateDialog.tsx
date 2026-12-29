@@ -8,6 +8,7 @@ import {
   TASKS_TIME_ZONE,
 } from "@/lib/tasks/due-badge";
 import { DEFAULT_ASSIGNEE_NAME } from "@/lib/client-intake/constants";
+import { IntakeActionDialog } from "@/components/domain/IntakeActionDialog";
 import { Button } from "@/components/ui/Button";
 import {
   applyTaskTemplateAction,
@@ -78,6 +79,8 @@ export function ApplyTaskTemplateDialog({
   const [assigneeId, setAssigneeId] = useState(initialAssigneeId ?? "");
   const [assignees, setAssignees] = useState(initialAssignees);
   const [preview, setPreview] = useState<PreviewRow[] | null>(null);
+  const [existingRootTasks, setExistingRootTasks] = useState(0);
+  const [duplicateConfirmOpen, setDuplicateConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -156,6 +159,7 @@ export function ApplyTaskTemplateDialog({
       setError(res.error);
       return;
     }
+    setExistingRootTasks(res.data.existingRootTasks);
     setPreview(
       res.data.preview.map((row) => ({
         ...row,
@@ -164,6 +168,15 @@ export function ApplyTaskTemplateDialog({
       })),
     );
   };
+
+  function requestConfirmApply(): void {
+    if (!preview?.length) return;
+    if (existingRootTasks > 0) {
+      setDuplicateConfirmOpen(true);
+      return;
+    }
+    void confirmApply();
+  }
 
   const confirmApply = async () => {
     if (!preview?.length) return;
@@ -396,7 +409,7 @@ export function ApplyTaskTemplateDialog({
                     type="button"
                     variant="primary"
                     disabled={busy}
-                    onClick={() => void confirmApply()}
+                    onClick={() => requestConfirmApply()}
                   >
                     {busy ? "Criando…" : "Criar tarefas"}
                   </Button>
@@ -409,6 +422,20 @@ export function ApplyTaskTemplateDialog({
           </div>
         </div>
       )}
+
+      <IntakeActionDialog
+        mode="confirm"
+        open={duplicateConfirmOpen}
+        title="Aplicar modelo nesta Frente"
+        description="Esta Frente já tem tarefas. Aplicar o modelo pode duplicar tarefas-mãe ou o cronograma. Confirme só se isso for intencional."
+        confirmLabel="Aplicar mesmo assim"
+        busy={busy}
+        onClose={() => setDuplicateConfirmOpen(false)}
+        onConfirm={() => {
+          setDuplicateConfirmOpen(false);
+          void confirmApply();
+        }}
+      />
     </>
   );
 }

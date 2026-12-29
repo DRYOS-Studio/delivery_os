@@ -20,12 +20,14 @@ type Props = {
   client: ClientDetail;
   operations: OperationCardData[];
   isAdmin: boolean;
+  contractGateCta?: { href: string; label: string } | null;
 };
 
 export function ClientJourneyPanel({
   client,
   operations,
   isAdmin,
+  contractGateCta = null,
 }: Props): React.JSX.Element {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -99,6 +101,16 @@ export function ClientJourneyPanel({
                 )}
               >
                 Agendar onboarding
+              </Link>
+            ) : contractGateCta ? (
+              <Link
+                href={contractGateCta.href}
+                className={cn(
+                  buttonClassName("sage", "md"),
+                  "w-full min-h-[44px] justify-center",
+                )}
+              >
+                {contractGateCta.label}
               </Link>
             ) : (
               <Link

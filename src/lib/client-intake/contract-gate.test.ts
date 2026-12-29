@@ -3,6 +3,7 @@ import {
   approvedSetupAlertAnchorIso,
   buildContractGateAlerts,
   clientCanCreateOperationFromGate,
+  clientJourneyContractGateCta,
   intakeContractPipelineStage,
 } from "@/lib/client-intake/contract-gate";
 
@@ -120,6 +121,31 @@ describe("contract-gate", () => {
     });
     expect(alerts).toHaveLength(1);
     expect(alerts[0]?.message).toContain("assinatura");
+  });
+
+  it("CTA da jornada com trava de contrato", () => {
+    expect(
+      clientJourneyContractGateCta("cid", {
+        ...baseSnap,
+        contracts: [
+          {
+            id: "1",
+            status: "aguardando_assinatura",
+            statusChangedAt: null,
+            startDate: null,
+          },
+        ],
+      }),
+    ).toEqual({
+      href: "/clients/cid/entrada",
+      label: "Contrato aguardando assinatura",
+    });
+    expect(
+      clientJourneyContractGateCta("cid", {
+        ...baseSnap,
+        overrideAt: "2026-01-01T00:00:00Z",
+      }),
+    ).toBeNull();
   });
 
   it("âncora de alerta aprovado usa liberação ou assinatura", () => {

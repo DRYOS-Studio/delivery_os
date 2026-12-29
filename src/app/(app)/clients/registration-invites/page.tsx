@@ -7,10 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { DEFAULT_ASSIGNEE_NAME } from "@/lib/client-intake/constants";
 import { buildClientIntakePipeline } from "@/lib/client-intake/pipeline";
-import {
-  listActiveIntakeTemplateOptions,
-  resolveIntakeTemplateId,
-} from "@/lib/client-intake/templates";
+import { listActiveIntakeTemplateOptions } from "@/lib/client-intake/templates";
 import { requireAdmin } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { listRegistrationInvitations } from "@/lib/db/queries/client-registration-invitations";
@@ -27,19 +24,18 @@ export default async function RegistrationInvitesPage({
   await requireAdmin("/clients");
   const { new: showNew } = await searchParams;
   const supabase = await createServer();
-  const [items, templates, defaultTemplateId, operations, internalPersons] =
-    await Promise.all([
-      listRegistrationInvitations(supabase),
-      listActiveIntakeTemplateOptions(supabase),
-      resolveIntakeTemplateId(supabase, "default"),
-      listOperationsWithFrentes(),
-      listInternalPersons(),
-    ]);
+  const [items, templates, operations, internalPersons] = await Promise.all([
+    listRegistrationInvitations(supabase),
+    listActiveIntakeTemplateOptions(supabase),
+    listOperationsWithFrentes(),
+    listInternalPersons(),
+  ]);
 
+  const intakeTemplateIds = templates.map((t) => t.id);
   const { rows, alerts } = await buildClientIntakePipeline(
     supabase,
     items,
-    defaultTemplateId,
+    intakeTemplateIds,
   );
 
   const rafaelMatches = internalPersons.filter(
@@ -60,7 +56,7 @@ export default async function RegistrationInvitesPage({
     <>
       <PageHeader
         title="Entrada de clientes"
-        subtitle="Convite, aprovação, operação e implantação em um só lugar"
+        subtitle="Convite, aprovação, contrato, operação e implantação em um só lugar"
         actions={
           showNew === "1" ? (
             <Link href="/clients/registration-invites">
@@ -83,8 +79,8 @@ export default async function RegistrationInvitesPage({
           <ClientIntakeAlerts alerts={alerts} />
           <p className="text-sm text-mute mb-4 flex items-center gap-2">
             <Link2 className="w-4 h-4 text-oak" strokeWidth={1.75} />
-            O cliente preenche em /cadastro/&lt;token&gt;. Nada entra na base até você
-            aprovar e configurar a Operação.
+            O cliente preenche pelo link do convite. O cadastro só vira cliente depois que
+            você aprovar.
           </p>
           <ClientIntakePipelineTable
             rows={rows}

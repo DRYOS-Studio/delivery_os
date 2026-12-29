@@ -5,8 +5,16 @@ import { ClientJourneyPanel } from "@/components/domain/ClientJourneyPanel";
 import { ClientOperationsListSection } from "@/components/domain/ClientOperationsListSection";
 import { getProfile } from "@/lib/auth/server";
 import { getClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
+<<<<<<< HEAD
 import { getClient } from "@/lib/db/queries/clients";
+=======
+import { clientJourneyContractGateCta } from "@/lib/client-intake/contract-gate";
+import { getClient, getClientSummary } from "@/lib/db/queries/clients";
+import { loadClientIntakeGateView } from "@/lib/db/queries/client-intake-gate";
+>>>>>>> a239550 (feat(intake): alertas de contrato, modelos e textos da fila)
 import { getActiveOperations } from "@/lib/db/queries/operations";
+import { pickOnboardingScheduleHref } from "@/lib/utils/client-onboarding-schedule";
+import { createServer } from "@/lib/db/client";
 import { logRouteError } from "@/lib/utils/log-route-error";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,12 +64,24 @@ export default async function ClientVisaoPage({
     throw error;
   }
 
+  let contractGateCta: { href: string; label: string } | null = null;
+  if (
+    isAdmin &&
+    client.journey_status === "onboarding_pendente" &&
+    !pickOnboardingScheduleHref(id, operations)
+  ) {
+    const supabase = await createServer();
+    const gateView = await loadClientIntakeGateView(supabase, id);
+    contractGateCta = clientJourneyContractGateCta(id, gateView);
+  }
+
   return (
     <div className="space-y-7">
       <ClientJourneyPanel
         client={client}
         operations={operations}
         isAdmin={isAdmin}
+        contractGateCta={contractGateCta}
       />
       {isAdmin && financial && (
         <ClientFinancialOverview clientId={id} financial={financial} />
