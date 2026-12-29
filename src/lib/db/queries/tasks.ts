@@ -599,11 +599,17 @@ function applyPendencyDbFilters<Q extends {
   return query;
 }
 
+export type TaskListQueryOptions = {
+  /** Exclui tarefas de área (`area_id IS NOT NULL`) — mesma visibilidade da aba Frentes/entrega. */
+  deliveryOnly?: boolean;
+};
+
 export async function listTasks(
   filter: TaskListFilter,
   assigneePersonId?: string,
   scope?: TaskListScope,
   pendency: TaskPendencyFilter[] = [],
+  options?: TaskListQueryOptions,
 ): Promise<CrossFrenteTaskRow[]> {
   if (pendency.length > 0 && filter === "done") return [];
 
@@ -621,6 +627,7 @@ export async function listTasks(
   // O `!inner` no embed é obrigatório: sem ele o supabase-js descarta este filtro.
   query = query.is("operation.archived_at", null);
   query = applyTaskListScope(query, scope);
+  if (options?.deliveryOnly) query = query.is("area_id", null);
 
   // Herança de visibilidade: subtarefa sem responsável próprio aparece
   // quando a tarefa-pai bate o filtro de P, mesmo sem responsável dela
@@ -683,9 +690,10 @@ export async function countListTasks(
   assigneePersonId?: string,
   scope?: TaskListScope,
   pendency: TaskPendencyFilter[] = [],
+  options?: TaskListQueryOptions,
 ): Promise<number> {
   if (pendency.length === 0) {
-    const all = await countTasks(assigneePersonId, scope);
+    const all = await countTasks(assigneePersonId, scope, options);
     return all[filter];
   }
   if (filter === "done") return 0;
@@ -706,6 +714,7 @@ export async function countListTasks(
     .select(COUNT_SELECT)
     .is("operation.archived_at", null);
   countQuery = applyTaskListScope(countQuery, scope);
+  if (options?.deliveryOnly) countQuery = countQuery.is("area_id", null);
   if (orFilter) countQuery = countQuery.or(orFilter);
   countQuery = applyPendencyDbFilters(countQuery, pendency, openKeys);
 
@@ -848,14 +857,15 @@ type CountJoinedRow = {
 export async function countTasks(
   assigneePersonId?: string,
   scope?: TaskListScope,
+  options?: TaskListQueryOptions,
 ): Promise<{ open: number; done: number; all: number }> {
   const supabase = await createServer();
 
   const { open: openKeys, done: doneKeys, catalog } = await statusKeysForQueries();
 
   if (!assigneePersonId) {
-    const base = () =>
-      applyTaskListScope(
+    const base = () => {
+      let q = applyTaskListScope(
         supabase
           .from("tasks")
           .select(
@@ -865,6 +875,9 @@ export async function countTasks(
           .is("operation.archived_at", null),
         scope,
       );
+      if (options?.deliveryOnly) q = q.is("area_id", null);
+      return q;
+    };
     const doneCountQuery = () =>
       doneKeys.length === 1
         ? base().eq("status", doneKeys[0]!)
@@ -893,6 +906,7 @@ export async function countTasks(
     .is("operation.archived_at", null)
     .or(orFilter);
   countQuery = applyTaskListScope(countQuery, scope);
+  if (options?.deliveryOnly) countQuery = countQuery.is("area_id", null);
   const { data, error } = await countQuery;
   if (error) throw new Error(`countTasks: ${error.message}`);
   if (!data) return { open: 0, done: 0, all: 0 };

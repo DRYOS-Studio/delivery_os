@@ -18,6 +18,8 @@ type Props = {
   showAssignee?: boolean;
   /** Query atual do /tasks: abre painel mantendo filtros. */
   currentQuery?: string;
+  /** Quando definido, substitui `taskOpenHref` (ex.: painel na página da Operação). */
+  resolveOpenHref?: (task: { id: string }) => string;
   /** AAAA-MM-DD (São Paulo) calculado no servidor — mesmo critério do Kanban. */
   today: string;
   isSubtask?: boolean;
@@ -43,6 +45,7 @@ function TaskListItemBody({
   task,
   showAssignee,
   currentQuery,
+  resolveOpenHref,
   today,
   isSubtask,
   subtasks,
@@ -62,7 +65,9 @@ function TaskListItemBody({
   const startLabel = task.startDate
     ? `início ${formatShortDate(task.startDate)}`
     : null;
-  const openHref = taskOpenHref(task, currentQuery ?? "");
+  const openHref = resolveOpenHref
+    ? resolveOpenHref(task)
+    : taskOpenHref(task, currentQuery ?? "");
   const contextLabel = task.area?.name ?? task.frenteName ?? "—";
 
   return (
@@ -120,6 +125,7 @@ export function MyTaskListItem({
   task,
   showAssignee = false,
   currentQuery = "",
+  resolveOpenHref,
   today,
   isSubtask = false,
   subtasks,
@@ -135,6 +141,7 @@ export function MyTaskListItem({
       task={task}
       showAssignee={showAssignee}
       currentQuery={currentQuery}
+      {...(resolveOpenHref ? { resolveOpenHref } : {})}
       today={today}
       isSubtask={isSubtask}
       {...(subtasks ? { subtasks } : {})}
