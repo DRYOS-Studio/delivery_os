@@ -28,9 +28,7 @@ export default async function ClientHubLayout({
   const isAdmin = profile?.role === "admin";
   const supabase = await createServer();
   const [vaultAccess, presence] = await Promise.all([
-    isAdmin
-      ? Promise.resolve({ kind: "allowed" as const })
-      : checkClientVaultAccess(supabase, id),
+    checkClientVaultAccess(supabase, id),
     fetchClientHubPresence(id, { includeCac: isAdmin }, supabase),
   ]);
   const canAccessVault = vaultAccess.kind === "allowed";

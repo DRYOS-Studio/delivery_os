@@ -17,9 +17,23 @@ import { OperationVillainsSection } from "@/components/domain/OperationVillainsS
 import { PublicLinksSection } from "@/components/domain/PublicLinksSection";
 import { QuickWinsSection } from "@/components/domain/QuickWinsSection";
 import { SLASection } from "@/components/domain/SLASection";
+import { ClientVaultAccessGate } from "@/components/domain/ClientVaultAccessGate";
+import { ClientVaultSection } from "@/components/domain/ClientVaultSection";
 import { OperationHubNav } from "@/components/domain/OperationHubNav";
+import { createServer } from "@/lib/db/client";
 import { fetchOperationHubPresence } from "@/lib/db/queries/operation-hub-presence";
-import type { OperationTabKey } from "@/lib/utils/operation-hub-nav";
+import {
+  normalizeOperationTab,
+  type OperationTabKey,
+} from "@/lib/utils/operation-hub-nav";
+import {
+  checkClientVaultAccess,
+  type ClientVaultAccessResult,
+} from "@/lib/vault/client-vault-access";
+import {
+  loadOperationVaultTabPage,
+  type ClientVaultPageLoad,
+} from "@/lib/vault/load-client-vault-page";
 import { getProfile } from "@/lib/auth/server";
 import { RestoreButton } from "@/components/domain/RestoreButton";
 import { getOperationMonthlyCosts } from "@/lib/db/queries/operation-costs";
@@ -74,32 +88,6 @@ import { getBaseUrl } from "@/lib/utils/url";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// "interno" NÃO entra aqui — é condicional a ter acesso de área (showAreaTab).
-const PUBLIC_TABS: ReadonlyArray<OperationTabKey> = [
-  "visao",
-  "frentes",
-  "briefing",
-  "eventos",
-  "anexos",
-  "sla",
-  "publico",
-];
-
-function normalizeTab(
-  raw: string | undefined,
-  isAdmin: boolean,
-  showAreaTab: boolean,
-): OperationTabKey {
-  const allowed: ReadonlyArray<OperationTabKey> = [
-    ...PUBLIC_TABS,
-    ...(showAreaTab ? (["interno"] as const) : []),
-    ...(isAdmin ? (["custos"] as const) : []),
-  ];
-  return allowed.includes(raw as OperationTabKey)
-    ? (raw as OperationTabKey)
-    : "visao";
-}
-
 // Conteúdo pesado por tab — só a tab ativa busca (audit #14). Badges NUNCA
 // derivam destas listas (vêm dos counts head:true do shell — listas de
 // meetings/decisions têm limit 20 e fariam o badge flip-flopar entre tabs).
@@ -120,6 +108,7 @@ type TabContent = {
   activityEvents: Awaited<ReturnType<typeof listActivityForOperation>>;
   operationComments: Awaited<ReturnType<typeof listOperationComments>>;
   riskBlockers: Awaited<ReturnType<typeof listOperationRiskBlockers>>;
+  vaultPage: ClientVaultPageLoad | null;
 };
 
 function emptyTabContent(): TabContent {
@@ -140,6 +129,7 @@ function emptyTabContent(): TabContent {
     activityEvents: [],
     operationComments: [],
     riskBlockers: [],
+    vaultPage: null,
   };
 }
 
@@ -147,6 +137,8 @@ async function loadTabContent(
   tab: OperationTabKey,
   id: string,
   yyyymm: string,
+  clientId: string,
+  canAccessVault: boolean,
 ): Promise<TabContent> {
   const base = emptyTabContent();
   switch (tab) {
@@ -218,6 +210,12 @@ async function loadTabContent(
       ]);
       return { ...base, publicLinks, baseUrl };
     }
+    case "cofre": {
+      if (!canAccessVault) return base;
+      const supabase = await createServer();
+      const vaultPage = await loadOperationVaultTabPage(supabase, clientId);
+      return { ...base, vaultPage };
+    }
     // Tabs sem query própria: frentes (op.frentes), briefing e custos (shell).
     case "frentes":
     case "briefing":
@@ -247,9 +245,19 @@ export default async function Page({
   // Onda 1 — gates (isAdmin, showAreaTab, notFound cedo) + TUDO que depende só
   // de `id` (counts de badge, gates de escrita): não há razão pra serializar
   // atrás do profile. getProfile já era uma onda serial antes (audit #14).
+  const opPromise = getOperation(id);
+  const vaultAccessPromise: Promise<ClientVaultAccessResult> = opPromise.then(
+    async (operation) => {
+      if (!operation) return { kind: "forbidden" };
+      const supabase = await createServer();
+      return checkClientVaultAccess(supabase, operation.client.id);
+    },
+  );
+
   const [
     profile,
     op,
+    vaultAccess,
     canCreateAreaTask,
     areaTasksCount,
     briefingFreshness,
@@ -262,7 +270,8 @@ export default async function Page({
     { tab: tabRaw },
   ] = await Promise.all([
     getProfile(),
-    getOperation(id),
+    opPromise,
+    vaultAccessPromise,
     canCreateAreaTaskInOperation(id),
     countAreaTasksByOperation(id),
     getBriefingFreshness(id),
@@ -291,7 +300,13 @@ export default async function Page({
   // pode criar (admin / membro de área com concessão). Some pro resto.
   const showAreaTab = areaTasksCount > 0 || canCreateAreaTask;
 
-  const tab = normalizeTab(tabRaw, isAdmin, showAreaTab);
+  const canAccessVault = vaultAccess.kind === "allowed";
+
+  const tab = normalizeOperationTab({
+    raw: tabRaw,
+    isAdmin: Boolean(isAdmin),
+    showAreaTab,
+  });
 
   // Onda 2 — só o que depende dos gates: custos (precisa de isAdmin; NUNCA
   // roda pra member — antes rodava e o resultado era descartado; pra admin
@@ -299,7 +314,13 @@ export default async function Page({
   // conteúdo da tab ativa (precisa do tab normalizado).
   const [costsBreakdown, tabContent] = await Promise.all([
     isAdmin ? getOperationMonthlyCosts(id) : null,
-    loadTabContent(tab, id, currentPeriod.yyyymm),
+    loadTabContent(
+      tab,
+      id,
+      currentPeriod.yyyymm,
+      op.client.id,
+      canAccessVault,
+    ),
   ]);
 
   const {
@@ -319,6 +340,7 @@ export default async function Page({
     activityEvents,
     operationComments,
     riskBlockers,
+    vaultPage,
   } = tabContent;
 
   const margin: MarginResult | null =
@@ -346,6 +368,7 @@ export default async function Page({
         isAdmin={isAdmin}
         showAreaTab={showAreaTab}
         showCosts={Boolean(isAdmin && costsBreakdown)}
+        canAccessVault={canAccessVault}
         frentesCount={op.frentes.length}
         eventosCount={meetingsCount + decisionsCount}
         {...(costsBreakdown
@@ -548,6 +571,31 @@ export default async function Page({
           baseUrl={baseUrl}
           isAdmin={isAdmin}
         />
+      )}
+
+      {tab === "cofre" && !canAccessVault && (
+        <ClientVaultAccessGate clientId={op.client.id} access={vaultAccess} />
+      )}
+
+      {tab === "cofre" && canAccessVault && vaultPage && (
+        <>
+          {vaultPage.kind === "blocked" ? (
+            <ClientVaultAccessGate
+              clientId={op.client.id}
+              access={vaultPage.access}
+              {...(vaultPage.loadError
+                ? { loadError: vaultPage.loadError }
+                : {})}
+            />
+          ) : (
+            <ClientVaultSection
+              clientId={op.client.id}
+              credentials={vaultPage.credentials}
+              auditLogs={vaultPage.auditLogs}
+              vaultContextOperationId={op.id}
+            />
+          )}
+        </>
       )}
     </>
   );

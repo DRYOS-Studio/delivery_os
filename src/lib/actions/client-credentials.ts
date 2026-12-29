@@ -17,8 +17,23 @@ import {
   updateClientCredentialSchema,
 } from "@/lib/validators/client-credential";
 
-function revalidateVaultPaths(clientId: string) {
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function vaultContextOperationId(formData: FormData): string | null {
+  const raw = formData.get("vault_context_operation_id");
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  return raw.trim();
+}
+
+function revalidateVaultPaths(
+  clientId: string,
+  contextOperationId?: string | null,
+) {
   revalidatePath(`/clients/${clientId}/cofre`);
+  if (contextOperationId && UUID_RE.test(contextOperationId)) {
+    revalidatePath(`/operations/${contextOperationId}`);
+  }
 }
 
 function vaultConfigMessage(e: unknown): string {
@@ -62,7 +77,7 @@ export async function createClientCredentialAction(
       },
       user.data.id,
     );
-    revalidateVaultPaths(clientId);
+    revalidateVaultPaths(clientId, vaultContextOperationId(formData));
     return ok({ id: row.id });
   } catch (e) {
     if (e instanceof VaultEncryptionConfigError) return err(vaultConfigMessage(e));
@@ -119,7 +134,7 @@ export async function updateClientCredentialAction(
       user.data.id,
     );
     if (row.clientId !== clientId) return err("Credencial não pertence a este cliente.");
-    revalidateVaultPaths(clientId);
+    revalidateVaultPaths(clientId, vaultContextOperationId(formData));
     return ok({ id: row.id });
   } catch (e) {
     if (e instanceof VaultEncryptionConfigError) return err(vaultConfigMessage(e));
@@ -132,6 +147,7 @@ export async function revealClientCredentialAction(
   clientId: string,
   credentialId: string,
   action: "reveal" | "copy",
+  contextOperationId?: string | null,
 ): Promise<ActionResult<{ password: string }>> {
   const user = await requireUserAction();
   if (!user.ok) return user;
@@ -144,7 +160,7 @@ export async function revealClientCredentialAction(
     if (secrets.clientId !== clientId) {
       return err("Credencial não pertence a este cliente.");
     }
-    revalidateVaultPaths(clientId);
+    revalidateVaultPaths(clientId, contextOperationId);
     return ok({ password: secrets.password });
   } catch (e) {
     if (e instanceof VaultEncryptionConfigError) return err(vaultConfigMessage(e));
@@ -156,12 +172,13 @@ export async function revealClientCredentialAction(
 export async function archiveClientCredentialAction(
   clientId: string,
   credentialId: string,
+  contextOperationId?: string | null,
 ): Promise<ActionResult<{ id: string }>> {
   const user = await requireUserAction();
   if (!user.ok) return user;
   try {
     await archiveClientCredential(credentialId, user.data.id);
-    revalidateVaultPaths(clientId);
+    revalidateVaultPaths(clientId, contextOperationId);
     return ok({ id: credentialId });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Falha ao arquivar.";
@@ -172,12 +189,13 @@ export async function archiveClientCredentialAction(
 export async function deleteClientCredentialAction(
   clientId: string,
   credentialId: string,
+  contextOperationId?: string | null,
 ): Promise<ActionResult<{ id: string }>> {
   const user = await requireUserAction();
   if (!user.ok) return user;
   try {
     await deleteClientCredential(credentialId, user.data.id);
-    revalidateVaultPaths(clientId);
+    revalidateVaultPaths(clientId, contextOperationId);
     return ok({ id: credentialId });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Falha ao excluir.";

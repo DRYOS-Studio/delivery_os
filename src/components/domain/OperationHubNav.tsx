@@ -29,6 +29,7 @@ type Props = {
   isAdmin: boolean;
   showAreaTab: boolean;
   showCosts: boolean;
+  canAccessVault: boolean;
   frentesCount: number;
   eventosCount: number;
   costsCount?: number;
@@ -46,6 +47,7 @@ export function OperationHubNav({
   isAdmin,
   showAreaTab,
   showCosts,
+  canAccessVault,
   frentesCount,
   eventosCount,
   costsCount,
@@ -60,6 +62,7 @@ export function OperationHubNav({
   const primaryTabs = buildOperationPrimaryTabs({
     isAdmin,
     showCosts,
+    canAccessVault,
     frentesCount,
     eventosCount,
     ...(costsCount !== undefined ? { costsCount } : {}),
