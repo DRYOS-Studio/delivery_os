@@ -4,11 +4,14 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
+import type { StatusFilter } from "@/lib/utils/status-filter";
 
 export function OperationsSearch({
   initialQuery,
+  statusFilter = "todas",
 }: {
   initialQuery: string;
+  statusFilter?: StatusFilter;
 }): React.JSX.Element {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
@@ -21,11 +24,12 @@ export function OperationsSearch({
       return;
     }
     const trimmed = debounced.trim();
-    const target = trimmed
-      ? `/operations?q=${encodeURIComponent(trimmed)}`
-      : "/operations";
-    router.replace(target);
-  }, [debounced, router]);
+    const params = new URLSearchParams();
+    if (trimmed) params.set("q", trimmed);
+    if (statusFilter !== "todas") params.set("status", statusFilter);
+    const qs = params.toString();
+    router.replace(qs ? `/operations?${qs}` : "/operations");
+  }, [debounced, router, statusFilter]);
 
   return (
     <div className="relative w-full max-w-md mb-5">

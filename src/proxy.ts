@@ -1,13 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { isPublicPath } from "@/lib/auth/public-paths";
+import {
+  clearLocalSessionIfAuthRejected,
+  fetchProfileRole,
+  profileUnavailableResponse,
+  resolveProxyIdentity,
+} from "@/lib/auth/proxy-helpers";
 
 function requiredEnv(key: string): string {
   const value = process.env[key];
   if (!value) throw new Error(`Missing required env var: ${key}`);
   return value;
 }
-
-import { isPublicPath } from "@/lib/auth/public-paths";
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const response = NextResponse.next({ request });
@@ -32,28 +37,32 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { userId } = await resolveProxyIdentity(supabase);
 
   const { pathname, search } = request.nextUrl;
   const publicPath = isPublicPath(pathname);
 
-  if (!user && !publicPath) {
+  if (!userId && !publicPath) {
     const redirectTo = encodeURIComponent(`${pathname}${search}`);
     return NextResponse.redirect(
       new URL(`/login?redirectTo=${redirectTo}`, request.url),
     );
   }
 
+  if (userId && pathname === "/login") {
+    const sessionValid = await clearLocalSessionIfAuthRejected(supabase);
+    if (!sessionValid) {
+      return response;
+    }
+  }
+
   let role: string | null = null;
-  if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-    role = profile?.role ?? null;
+  if (userId) {
+    const profileResult = await fetchProfileRole(supabase, userId);
+    if (!profileResult.ok) {
+      return profileUnavailableResponse(request, response);
+    }
+    role = profileResult.role;
 
     if (role === "partner") {
       if (pathname.startsWith("/api/mcp")) {
@@ -74,7 +83,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  if (user && pathname === "/login") {
+  if (userId && pathname === "/login") {
     const dest = role === "partner" ? "/parceiro" : "/";
     return NextResponse.redirect(new URL(dest, request.url));
   }
