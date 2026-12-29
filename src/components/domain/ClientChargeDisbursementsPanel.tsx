@@ -43,6 +43,7 @@ export function ClientChargeDisbursementsPanel({
     () => disbursements.filter((d) => d.clientChargeId === chargeId),
     [disbursements, chargeId],
   );
+  const [panelOpen, setPanelOpen] = useState(() => rows.length > 0);
   const summarySuffix =
     rows.length > 0 ? ` (${rows.length})` : chargeHasPayment ? "" : " — após pagamento";
 
@@ -80,9 +81,12 @@ export function ClientChargeDisbursementsPanel({
   return (
     <details
       className="rounded border border-line bg-cream-paper/40 text-sm"
-      {...(rows.length > 0 ? { open: true } : {})}
+      open={panelOpen}
+      onToggle={(e) => {
+        setPanelOpen(e.currentTarget.open);
+      }}
     >
-      <summary className="cursor-pointer px-3 py-2 font-mono text-[10px] uppercase text-mute tracking-wide select-none list-none [&::-webkit-details-marker]:hidden">
+      <summary className="cursor-pointer px-3 py-2 font-mono text-[10px] uppercase text-mute tracking-wide select-none">
         <span className="inline-flex items-center gap-1">
           Despesas do recebimento
           <span className="font-normal normal-case tracking-normal text-mute">

@@ -388,7 +388,7 @@ function ChargesCollapsible({
       className="border border-line rounded bg-card overflow-hidden"
       data-testid={testId}
     >
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink bg-cream-paper/50 select-none list-none [&::-webkit-details-marker]:hidden">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink bg-cream-paper/50 select-none">
         {title}
       </summary>
       <div className="border-t border-line">{children}</div>
