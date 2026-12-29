@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MetricCard } from "@/components/ui/MetricCard";
+import { MetricCard, metricStatusPillLabel } from "@/components/ui/MetricCard";
 import { Pill } from "@/components/ui/Pill";
 import type { ClientChargeHighlight } from "@/lib/client-financial/charge-highlight";
 import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
@@ -232,7 +232,7 @@ function RecurringMarginCard({
   const projectedLabel = formatRecurringMarginProjectedOverviewLabel(margin);
   if (margin.projected) {
     hintParts.push(
-      `${formatMoneyBR(margin.projected.value)} a partir de ${formatDateBR(margin.projected.effectiveFrom)}`,
+      `Projetada ${formatMoneyBR(margin.projected.value)} a partir de ${formatDateBR(margin.projected.effectiveFrom)}`,
     );
   }
 
@@ -245,7 +245,9 @@ function RecurringMarginCard({
           Margem recorrente
         </p>
         <div className="flex flex-wrap items-center gap-1">
-          {variant ? <Pill variant={variant}>atual</Pill> : null}
+          {variant ? (
+            <Pill variant={variant}>{metricStatusPillLabel(variant)}</Pill>
+          ) : null}
           {projectedLabel ? (
             <Pill variant={projectedVariant}>{projectedLabel}</Pill>
           ) : null}
@@ -331,14 +333,21 @@ function MarginBreakdownSection({
 
 export function RecurringMarginListIndicators({
   margin,
+  withMarginLabelPrefix = false,
 }: {
   margin: RecurringMarginResult;
+  /** Só no compacto mobile; a coluna da tabela já tem o título. */
+  withMarginLabelPrefix?: boolean;
 }): React.JSX.Element {
   const projectedHint = formatRecurringMarginProjectedListHint(margin);
+  const marginLabel = formatRecurringMarginListLabel(margin);
+  const pillText = withMarginLabelPrefix
+    ? `Margem recorrente ${marginLabel}`
+    : marginLabel;
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <Pill variant={recurringMarginPillVariant(margin)}>
-        Margem recorrente {formatRecurringMarginListLabel(margin)}
+        {pillText}
       </Pill>
       {projectedHint ? (
         <span title="Margem projetada abaixo de 55%">
@@ -364,7 +373,7 @@ export function ClientFinancialCompact({
       {margin.kind === "internal" ? (
         <span>Custo interno {formatMoneyBR(financial.internalMonthlyCost ?? 0)}</span>
       ) : (
-        <RecurringMarginListIndicators margin={margin} />
+        <RecurringMarginListIndicators margin={margin} withMarginLabelPrefix />
       )}
       {financial.contractMrrMismatch && (
         <span title="Contrato vigente ≠ soma MRR">
