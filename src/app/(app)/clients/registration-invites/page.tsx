@@ -7,7 +7,11 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { DEFAULT_ASSIGNEE_NAME } from "@/lib/client-intake/constants";
 import { buildClientIntakePipeline } from "@/lib/client-intake/pipeline";
-import { listActiveIntakeTemplateOptions } from "@/lib/client-intake/templates";
+import {
+  listActiveIntakeTemplateOptions,
+  listIntakeTemplateIdsForDetection,
+  resolveIntakeTemplateId,
+} from "@/lib/client-intake/templates";
 import { requireAdmin } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { listRegistrationInvitations } from "@/lib/db/queries/client-registration-invitations";
@@ -24,18 +28,21 @@ export default async function RegistrationInvitesPage({
   await requireAdmin("/clients");
   const { new: showNew } = await searchParams;
   const supabase = await createServer();
-  const [items, templates, operations, internalPersons] = await Promise.all([
-    listRegistrationInvitations(supabase),
-    listActiveIntakeTemplateOptions(supabase),
-    listOperationsWithFrentes(),
-    listInternalPersons(),
-  ]);
+  const [items, templates, defaultTemplateId, detectionTemplateIds, operations, internalPersons] =
+    await Promise.all([
+      listRegistrationInvitations(supabase),
+      listActiveIntakeTemplateOptions(supabase),
+      resolveIntakeTemplateId(supabase, "default"),
+      listIntakeTemplateIdsForDetection(supabase),
+      listOperationsWithFrentes(),
+      listInternalPersons(),
+    ]);
 
-  const intakeTemplateIds = templates.map((t) => t.id);
   const { rows, alerts } = await buildClientIntakePipeline(
     supabase,
     items,
-    intakeTemplateIds,
+    defaultTemplateId,
+    detectionTemplateIds,
   );
 
   const rafaelMatches = internalPersons.filter(

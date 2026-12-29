@@ -72,6 +72,7 @@ export const previewApplyTaskTemplateSchema = z.object({
   base_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Data base inválida (YYYY-MM-DD)."),
+  check_existing_root_tasks: z.boolean().optional(),
 });
 
 export const applyTaskTemplateSchema = z.object({

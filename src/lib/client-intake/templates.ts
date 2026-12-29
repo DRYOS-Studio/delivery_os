@@ -32,6 +32,26 @@ export async function resolveIntakeTemplateId(
   return data?.[0]?.id ?? null;
 }
 
+function isIntakeTemplateName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    lower.includes("entrada") ||
+    lower.includes(INTAKE_TASK_TEMPLATE_DEFAULT_NAME.toLowerCase())
+  );
+}
+
+/** Inclui modelos arquivados para reconhecer aplicações antigas na fila. */
+export async function listIntakeTemplateIdsForDetection(
+  supabase: SupabaseClient<Database>,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("task_templates")
+    .select("id, name")
+    .order("name", { ascending: true });
+  if (error) throw new Error(`listIntakeTemplateIdsForDetection: ${error.message}`);
+  return (data ?? []).filter((t) => isIntakeTemplateName(t.name)).map((t) => t.id);
+}
+
 export async function listActiveIntakeTemplateOptions(
   supabase: SupabaseClient<Database>,
 ): Promise<{ id: string; name: string }[]> {
@@ -41,8 +61,7 @@ export async function listActiveIntakeTemplateOptions(
     .is("archived_at", null)
     .order("name", { ascending: true });
   if (error) throw new Error(`listActiveIntakeTemplateOptions: ${error.message}`);
-  const needles = ["entrada", INTAKE_TASK_TEMPLATE_DEFAULT_NAME.toLowerCase()];
   return (data ?? [])
-    .filter((t) => needles.some((n) => t.name.toLowerCase().includes(n)))
+    .filter((t) => isIntakeTemplateName(t.name))
     .map((t) => ({ id: t.id, name: t.name }));
 }

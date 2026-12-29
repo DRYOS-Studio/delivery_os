@@ -5,13 +5,9 @@ import { ClientJourneyPanel } from "@/components/domain/ClientJourneyPanel";
 import { ClientOperationsListSection } from "@/components/domain/ClientOperationsListSection";
 import { getProfile } from "@/lib/auth/server";
 import { getClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
-<<<<<<< HEAD
-import { getClient } from "@/lib/db/queries/clients";
-=======
 import { clientJourneyContractGateCta } from "@/lib/client-intake/contract-gate";
-import { getClient, getClientSummary } from "@/lib/db/queries/clients";
+import { getClient } from "@/lib/db/queries/clients";
 import { loadClientIntakeGateView } from "@/lib/db/queries/client-intake-gate";
->>>>>>> a239550 (feat(intake): alertas de contrato, modelos e textos da fila)
 import { getActiveOperations } from "@/lib/db/queries/operations";
 import { pickOnboardingScheduleHref } from "@/lib/utils/client-onboarding-schedule";
 import { createServer } from "@/lib/db/client";

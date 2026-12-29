@@ -19,6 +19,7 @@ import {
 } from "@/lib/client-intake/constants";
 import { isInviteNegotiationPaused } from "@/lib/client-intake/invite-pause";
 import {
+  computeIntakeSetupPhase,
   resolveAppliedIntakeTemplateId,
   type IntakePipelineTaskRow,
 } from "@/lib/client-intake/intake-template-detection";
@@ -36,17 +37,9 @@ import {
   defaultTaskStatusCatalog,
   isDoneStatus,
 } from "@/lib/tasks/task-status-catalog";
+import type { IntakePipelineStage } from "@/lib/client-intake/pipeline-types";
 
-export type IntakePipelineStage =
-  | "convite_enviado"
-  | "cadastro_preenchido"
-  | "pausa_negociacao"
-  | "contrato_pendente"
-  | "aguardando_assinatura"
-  | "aprovado_setup"
-  | "aguardando_cronograma"
-  | "setup_pendente"
-  | "em_implantacao";
+export type { IntakePipelineStage } from "@/lib/client-intake/pipeline-types";
 
 export type IntakePipelineRow = {
   rowKey: string;
@@ -158,7 +151,8 @@ const EMPTY_ID = "00000000-0000-4000-8000-000000000000";
 export async function buildClientIntakePipeline(
   supabase: SupabaseClient<Database>,
   invites: RegistrationInvitationListItem[],
-  intakeTemplateIds: string[],
+  defaultTemplateId: string | null,
+  intakeTemplateIdsForDetection: string[],
 ): Promise<{ rows: IntakePipelineRow[]; alerts: IntakeActionableAlert[] }> {
   const todayYmd = calendarDateInTimeZone(new Date(), TASKS_TIME_ZONE);
   const now = new Date();
@@ -256,15 +250,15 @@ export async function buildClientIntakePipeline(
   if (taskErr) throw new Error(`buildClientIntakePipeline.tasks: ${taskErr.message}`);
 
   const templateParentsCache = new Map<string, string[]>();
-  const intakeTemplatesResolved: { id: string; parentTitlesLower: string[] }[] = [];
-  for (const templateId of intakeTemplateIds) {
+  const intakeTemplatesResolved: { id: string; parentTitles: string[] }[] = [];
+  for (const templateId of intakeTemplateIdsForDetection) {
     const cacheKey = `meta:${templateId}`;
     let parents = templateParentsCache.get(cacheKey);
     if (!parents) {
       parents = await loadTemplateParents(supabase, templateId, "");
       templateParentsCache.set(cacheKey, parents);
     }
-    intakeTemplatesResolved.push({ id: templateId, parentTitlesLower: parents });
+    intakeTemplatesResolved.push({ id: templateId, parentTitles: parents });
   }
 
   const rows: IntakePipelineRow[] = [];
@@ -326,9 +320,6 @@ export async function buildClientIntakePipeline(
         } else {
           stage = "aprovado_setup";
         }
-      } else if (client.journey_status === "em_implantacao") {
-        modelApplied = true;
-        stage = "em_implantacao";
       } else {
         const taskRows = (tasks ?? []) as TaskRow[];
         const templatesForClient = await Promise.all(
@@ -339,22 +330,23 @@ export async function buildClientIntakePipeline(
               parents = await loadTemplateParents(supabase, meta.id, clientLabel);
               templateParentsCache.set(cacheKey, parents);
             }
-            return { id: meta.id, parentTitlesLower: parents };
+            return { id: meta.id, parentTitles: parents };
           }),
         );
-        appliedTemplateId = resolveAppliedIntakeTemplateId(
+        const detectedTemplateId = resolveAppliedIntakeTemplateId(
           taskRows,
           frenteId,
           templatesForClient,
         );
-        modelApplied = appliedTemplateId !== null;
-        if (modelApplied) {
-          stage = "em_implantacao";
-        } else if (client.intake_hold_reason) {
-          stage = "aguardando_cronograma";
-        } else {
-          stage = "setup_pendente";
-        }
+        const setup = computeIntakeSetupPhase({
+          defaultTemplateId,
+          detectedTemplateId,
+          journeyStatus: client.journey_status,
+          intakeHoldReason: client.intake_hold_reason,
+        });
+        stage = setup.stage;
+        modelApplied = setup.modelApplied;
+        appliedTemplateId = setup.templateIdForUi;
       }
     }
 

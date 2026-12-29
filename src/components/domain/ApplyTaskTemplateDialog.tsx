@@ -53,6 +53,7 @@ export function ApplyTaskTemplateDialog({
   initialAssigneeId,
   openOnMount = false,
   finalizeIntake = false,
+  warnExistingRootTasks = false,
   hideTrigger = false,
   onClosed,
 }: {
@@ -66,6 +67,8 @@ export function ApplyTaskTemplateDialog({
   initialAssigneeId?: string;
   openOnMount?: boolean;
   finalizeIntake?: boolean;
+  /** Só no fluxo de entrada: conta tarefas-mãe e pede confirmação antes de aplicar. */
+  warnExistingRootTasks?: boolean;
   hideTrigger?: boolean;
   onClosed?: () => void;
 }): React.JSX.Element {
@@ -153,13 +156,14 @@ export function ApplyTaskTemplateDialog({
       frente_id: frenteId,
       client_label: clientLabel,
       base_date: baseDate,
+      ...(warnExistingRootTasks ? { check_existing_root_tasks: true } : {}),
     });
     setBusy(false);
     if (!res.ok) {
       setError(res.error);
       return;
     }
-    setExistingRootTasks(res.data.existingRootTasks);
+    setExistingRootTasks(res.data.existingRootTasks ?? 0);
     setPreview(
       res.data.preview.map((row) => ({
         ...row,
@@ -171,7 +175,7 @@ export function ApplyTaskTemplateDialog({
 
   function requestConfirmApply(): void {
     if (!preview?.length) return;
-    if (existingRootTasks > 0) {
+    if (warnExistingRootTasks && existingRootTasks > 0) {
       setDuplicateConfirmOpen(true);
       return;
     }
