@@ -106,6 +106,7 @@ export async function fetchOperationOpenTaskCounts(
         .is("operation.archived_at", null)
         .in("operation_id", operationIds)
         .in("status", openKeys)
+        .order("id")
         .range(offset, offset + POSTGREST_PAGE_SIZE - 1);
 
       if (error) return { ok: false };

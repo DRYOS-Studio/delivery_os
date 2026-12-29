@@ -4,7 +4,7 @@ import { ClientFinancialOverview } from "@/components/domain/ClientFinancialOver
 import { ClientJourneyPanel } from "@/components/domain/ClientJourneyPanel";
 import { ClientOperationsListSection } from "@/components/domain/ClientOperationsListSection";
 import { getProfile } from "@/lib/auth/server";
-import { getClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
+import { getEnrichedClientFinancialSummary } from "@/lib/client-financial/load-enriched-client-financial-summaries";
 import { getClient } from "@/lib/db/queries/clients";
 import { getActiveOperations } from "@/lib/db/queries/operations";
 import { logRouteError } from "@/lib/utils/log-route-error";
@@ -48,7 +48,7 @@ export default async function ClientVisaoPage({
     [operations, financial] = await Promise.all([
       getActiveOperations({ clientId: id, scope: "visivel" }),
       isAdmin
-        ? getClientFinancialSummary(id, { includeCac: true })
+        ? getEnrichedClientFinancialSummary(id, { includeCac: true })
         : Promise.resolve(null),
     ]);
   } catch (error) {

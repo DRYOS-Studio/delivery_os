@@ -73,7 +73,7 @@ export type OperationMonthlyCostsSnapshot = OperationCostBreakdown & {
   projectedFromDate: string | null;
 };
 
-type RawCostRow = {
+export type RawCostRow = {
   id: string;
   operation_id: string;
   label: string;
@@ -90,7 +90,7 @@ type RawCostRow = {
   updated_at: string;
 };
 
-function mapCost(
+export function mapCost(
   r: RawCostRow,
   finance?: { chargedRevenue?: number | null; taxRatePct?: number | null },
 ): OperationCostRow {

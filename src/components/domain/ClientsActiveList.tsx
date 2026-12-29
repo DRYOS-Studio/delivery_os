@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { ClientsTable } from "@/components/domain/ClientsTable";
-import { getClientFinancialSummariesForClients } from "@/lib/db/queries/client-financial-summary";
+import { loadEnrichedClientFinancialSummaries } from "@/lib/client-financial/load-enriched-client-financial-summaries";
 import type { ClientListItem } from "@/lib/db/queries/clients";
 
 type ListProps = {
@@ -33,7 +33,7 @@ async function ClientsActiveListWithFinancial({
 }: ListProps) {
   const financialByClientId =
     isAdmin && clients.length > 0
-      ? await getClientFinancialSummariesForClients(
+      ? await loadEnrichedClientFinancialSummaries(
           clients.map((c) => c.id),
           { includeCac: true },
         )

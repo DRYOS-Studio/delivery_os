@@ -9,6 +9,13 @@ type Props = {
   size?: "default" | "lg";
 };
 
+export function metricStatusPillLabel(variant: PillVariant): string {
+  if (variant === "sage") return "ok";
+  if (variant === "warning") return "atenção";
+  if (variant === "critical") return "crítico";
+  return "";
+}
+
 export function MetricCard({
   label,
   value,
@@ -23,15 +30,7 @@ export function MetricCard({
           {label}
         </p>
         {variant && (
-          <Pill variant={variant}>
-            {variant === "sage"
-              ? "ok"
-              : variant === "warning"
-                ? "atenção"
-                : variant === "critical"
-                  ? "crítico"
-                  : ""}
-          </Pill>
+          <Pill variant={variant}>{metricStatusPillLabel(variant)}</Pill>
         )}
       </div>
       <p

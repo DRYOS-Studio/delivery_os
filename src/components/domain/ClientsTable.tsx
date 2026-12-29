@@ -3,11 +3,13 @@ import { Button } from "@/components/ui/Button";
 import { ClickableTableBodyRow } from "@/components/ui/ClickableTableBodyRow";
 import { MobileListItem } from "@/components/ui/MobileListItem";
 import { Pill } from "@/components/ui/Pill";
-import { ClientFinancialCompact } from "@/components/domain/ClientFinancialOverview";
-import type { ClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
+import {
+  ClientFinancialCompact,
+  RecurringMarginListIndicators,
+} from "@/components/domain/ClientFinancialOverview";
+import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
 import type { ClientListItem } from "@/lib/db/queries/clients";
 import { formatMoneyBR } from "@/lib/utils/money";
-import { formatMarginPct } from "@/lib/utils/margin";
 import {
   clientJourneyLabel,
   clientJourneyVariant,
@@ -17,7 +19,7 @@ type Props = {
   clients: ClientListItem[];
   hasSearch: boolean;
   isAdmin?: boolean;
-  financialByClientId?: Map<string, ClientFinancialSummary>;
+  financialByClientId?: Map<string, EnrichedClientFinancialSummary>;
 };
 
 export function ClientsTable({
@@ -102,8 +104,8 @@ export function ClientsTable({
               {isAdmin && financialByClientId && (
                 <>
                   <Th>MRR</Th>
-                  <Th>LTV</Th>
-                  <Th>Margem</Th>
+                  <Th>Total recebido</Th>
+                  <Th>Margem recorrente</Th>
                 </>
               )}
             </tr>
@@ -135,12 +137,9 @@ export function ClientsTable({
                       )}
                     </Td>
                     <Td className="font-mono text-xs text-ink">
-                      {financialByClientId.get(c.id)?.margin.pct !== null &&
-                      financialByClientId.get(c.id)?.margin.pct !== undefined
-                        ? formatMarginPct(
-                            financialByClientId.get(c.id)!.margin.pct,
-                          )
-                        : "—"}
+                      <RecurringMarginListIndicators
+                        margin={financialByClientId.get(c.id)!.recurringMargin}
+                      />
                       {financialByClientId.get(c.id)?.contractMrrMismatch ? (
                         <span
                           className="text-warning ml-1"
