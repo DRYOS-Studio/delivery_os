@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ClientContractForm } from "@/components/domain/ClientContractForm";
+import { ClientContractRemoveSection } from "@/components/domain/ClientContractRemoveSection";
 import { ContractPriceStepsSection } from "@/components/domain/ContractPriceStepsSection";
 import { requireAdmin } from "@/lib/auth/server";
 import { listContractPriceSteps } from "@/lib/db/queries/contract-price-steps";
@@ -38,6 +39,12 @@ export default async function Page({
         {...(safeReturnTo ? { returnTo: safeReturnTo } : {})}
       />
       <ContractPriceStepsSection contractId={cid} steps={priceSteps} />
+      <ClientContractRemoveSection
+        clientId={id}
+        contractId={cid}
+        contractLabel={contract.label}
+        {...(safeReturnTo ? { returnTo: safeReturnTo } : {})}
+      />
     </>
   );
 }

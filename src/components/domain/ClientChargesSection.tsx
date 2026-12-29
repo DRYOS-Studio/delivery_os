@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ClientChargeDisbursementsPanel } from "@/components/domain/ClientChargeDisbursementsPanel";
 import type { ClientContractRow } from "@/lib/db/queries/client-contracts";
 import type { ClientChargeRow } from "@/lib/db/queries/client-charges";
@@ -25,6 +25,11 @@ import {
   canUndoClientChargePayment,
   chargeHasPaymentRecorded,
 } from "@/lib/utils/client-charge-rules";
+import {
+  chargeShowsDiscountBreakdown,
+  competenceDiffersFromDueMonth,
+  groupClientChargesForDisplay,
+} from "@/lib/utils/client-charges-display";
 import { summarizeClientCash } from "@/lib/utils/client-cash-summary";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
@@ -44,6 +49,9 @@ const TYPE_LABEL: Record<ClientChargeRow["chargeType"], string> = {
   implantacao: "Implantação",
   avulsa: "Avulsa",
 };
+
+const fieldCn =
+  "mt-1 w-full rounded border border-line bg-cream-paper px-2 py-1.5 text-sm block";
 
 function statusVariant(
   status: ClientChargeRow["effectiveStatus"],
@@ -74,7 +82,12 @@ export function ClientChargesSection({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [payFormChargeId, setPayFormChargeId] = useState<string | null>(null);
   const summary = summarizeClientCash(charges);
+  const chargeGroups = useMemo(
+    () => groupClientChargesForDisplay(charges),
+    [charges],
+  );
   const vigenteContracts = contracts.filter((c) => c.status === "vigente");
   const contractsMrr = vigenteContracts.reduce(
     (s, c) => s + (c.monthlyValue ?? 0),
@@ -106,6 +119,7 @@ export function ClientChargesSection({
       setError(res.error);
       return;
     }
+    setPayFormChargeId(null);
     router.refresh();
   }
 
@@ -189,7 +203,7 @@ export function ClientChargesSection({
       </div>
       {showCreate && (
         <form
-          className="mb-6 grid gap-2 max-w-lg border border-line rounded p-4 bg-cream-paper"
+          className="mb-6 grid gap-3 max-w-lg border border-line rounded p-4 bg-cream-paper"
           onSubmit={async (e) => {
             e.preventDefault();
             setError(null);
@@ -206,32 +220,41 @@ export function ClientChargesSection({
             }
           }}
         >
-          <select
-            name="charge_type"
-            required
-            className="rounded border border-line px-2 py-1 text-sm"
-            defaultValue="avulsa"
-          >
-            <option value="avulsa">Avulsa</option>
-            <option value="mensalidade">Mensalidade</option>
-            <option value="implantacao">Implantação</option>
-          </select>
-          <input name="competence" type="date" required className="rounded border border-line px-2 py-1 text-sm" />
-          <input name="due_date" type="date" required className="rounded border border-line px-2 py-1 text-sm" />
-          <input
-            name="amount"
-            type="number"
-            step="0.01"
-            required
-            placeholder="Valor (R$)"
-            className="rounded border border-line px-2 py-1 text-sm"
-          />
-          <textarea
-            name="notes"
-            rows={2}
-            placeholder="Observações"
-            className="rounded border border-line px-2 py-1 text-sm"
-          />
+          <label className="text-xs text-mute">
+            Tipo
+            <select
+              name="charge_type"
+              required
+              className={fieldCn}
+              defaultValue="avulsa"
+            >
+              <option value="avulsa">Avulsa</option>
+              <option value="mensalidade">Mensalidade</option>
+              <option value="implantacao">Implantação</option>
+            </select>
+          </label>
+          <label className="text-xs text-mute">
+            Competência
+            <input name="competence" type="date" required className={fieldCn} />
+          </label>
+          <label className="text-xs text-mute">
+            Vencimento
+            <input name="due_date" type="date" required className={fieldCn} />
+          </label>
+          <label className="text-xs text-mute">
+            Valor (R$)
+            <input
+              name="amount"
+              type="number"
+              step="0.01"
+              required
+              className={fieldCn}
+            />
+          </label>
+          <label className="text-xs text-mute">
+            Observações
+            <textarea name="notes" rows={2} className={fieldCn} />
+          </label>
           <Button type="submit" disabled={busy === "create"}>
             {busy === "create" ? "Salvando…" : "Criar cobrança"}
           </Button>
@@ -256,155 +279,369 @@ export function ClientChargesSection({
       {charges.length === 0 ? (
         <p className="text-sm text-mute">Nenhuma cobrança registrada.</p>
       ) : (
-        <div className="border border-line rounded bg-card overflow-hidden">
-          <ul className="divide-y divide-line">
-            {charges.map((c) => {
-              const canDelete = canHardDeleteClientCharge(c);
-              const canUndo = canUndoClientChargePayment(c);
-              const hasPay = chargeHasPaymentRecorded(c);
-              return (
-                <li key={c.id} className="px-4 py-3 space-y-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-medium text-ink">
-                        {TYPE_LABEL[c.chargeType]}{" "}
-                        <span className="text-mute font-normal">
-                          bruto {formatMoneyBR(c.amount)}
-                        </span>
-                      </p>
-                      {c.discountAmount > 0 && (
-                        <p className="text-xs text-mute">
-                          Desconto{" "}
-                          {c.discountKind === "percent" && c.discountInput !== null
-                            ? `${c.discountInput}%`
-                            : formatMoneyBR(c.discountAmount)}{" "}
-                          → líquido {formatMoneyBR(c.netDue)}
-                        </p>
-                      )}
-                      {c.discountAmount <= 0 && (
-                        <p className="text-xs text-mute">
-                          Líquido {formatMoneyBR(c.netDue)}
-                        </p>
-                      )}
-                      <p className="font-mono text-[10px] text-mute">
-                        Venc. {formatDateBR(c.dueDate)} · competência{" "}
-                        {formatDateBR(c.competence)}
-                      </p>
-                      {c.notes && (
-                        <p className="text-sm text-ink-soft mt-1">{c.notes}</p>
-                      )}
-                    </div>
-                    <Pill variant={statusVariant(c.effectiveStatus)}>
-                      {clientChargeStatusLabel(c.effectiveStatus)}
-                    </Pill>
-                  </div>
+        <div className="space-y-4" data-testid="client-charges-grouped">
+          {chargeGroups.open.length === 0 ? (
+            <p className="text-sm text-mute" data-testid="client-charges-open-empty">
+              Nenhuma cobrança em aberto.
+            </p>
+          ) : (
+            <div className="border border-line rounded bg-card overflow-hidden">
+            <ChargeList
+              charges={chargeGroups.open}
+              clientId={clientId}
+              busy={busy}
+              payFormChargeId={payFormChargeId}
+              partners={partners}
+              disbursements={disbursements}
+              onDelete={(id) => void onDelete(id)}
+              onCancel={(id) => void onCancel(id)}
+              onUndoPayment={(id) => void onUndoPayment(id)}
+              onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+              onOpenPayForm={(id) => setPayFormChargeId(id)}
+              onClosePayForm={() => setPayFormChargeId(null)}
+            />
+            </div>
+          )}
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <RowEditLink
-                      href={`/clients/${clientId}/cobrancas/${c.id}/edit`}
-                      data-testid={`client-charge-edit-${c.id}`}
-                    />
-                    {canDelete && (
-                      <RowDeleteButton
-                        label={TYPE_LABEL[c.chargeType]}
-                        actionLabel="Apagar"
-                        confirmMessage="Apagar esta cobrança? Esta ação não pode ser desfeita."
-                        busy={busy === `del-${c.id}`}
-                        disabled={busy !== null && busy !== `del-${c.id}`}
-                        onClick={() => void onDelete(c.id)}
-                      />
-                    )}
-                    {hasPay && !canDelete && c.effectiveStatus !== "cancelada" && (
-                      <button
-                        type="button"
-                        className="text-mute hover:underline"
-                        disabled={busy !== null}
-                        onClick={() => void onCancel(c.id)}
-                      >
-                        Cancelar
-                      </button>
-                    )}
-                    {canUndo && (
-                      <button
-                        type="button"
-                        className="text-oak hover:underline"
-                        disabled={busy !== null}
-                        onClick={() => void onUndoPayment(c.id)}
-                      >
-                        Desfazer recebimento
-                      </button>
-                    )}
-                  </div>
+          {chargeGroups.paid.length > 0 && (
+            <ChargesCollapsible
+              title={`Pagas (${chargeGroups.paid.length})`}
+              testId="client-charges-paid"
+            >
+              <ChargeList
+                charges={chargeGroups.paid}
+                clientId={clientId}
+                busy={busy}
+                payFormChargeId={payFormChargeId}
+                partners={partners}
+                disbursements={disbursements}
+                onDelete={(id) => void onDelete(id)}
+                onCancel={(id) => void onCancel(id)}
+                onUndoPayment={(id) => void onUndoPayment(id)}
+                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onOpenPayForm={(id) => setPayFormChargeId(id)}
+                onClosePayForm={() => setPayFormChargeId(null)}
+              />
+            </ChargesCollapsible>
+          )}
 
-                  {c.effectiveStatus !== "paga" &&
-                    c.effectiveStatus !== "cancelada" && (
-                      <form
-                        className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void onMarkPaid(c.id, e.currentTarget);
-                        }}
-                      >
-                        <label className="text-xs text-mute">
-                          Data pagamento
-                          <input
-                            type="date"
-                            name="paid_at"
-                            required
-                            defaultValue={calendarDateLocalToday()}
-                            className="mt-1 w-full rounded border border-line bg-cream-paper px-2 py-1.5 text-sm block"
-                          />
-                        </label>
-                        <label className="text-xs text-mute">
-                          Valor pago (R$)
-                          <input
-                            name="paid_amount"
-                            type="number"
-                            step="0.01"
-                            required
-                            defaultValue={c.openAmount}
-                            className="mt-1 w-full rounded border border-line bg-cream-paper px-2 py-1.5 text-sm block"
-                          />
-                        </label>
-                        <label className="text-xs text-mute">
-                          Forma
-                          <input
-                            name="payment_method"
-                            placeholder="Pix, boleto…"
-                            className="mt-1 w-full rounded border border-line bg-cream-paper px-2 py-1.5 text-sm block"
-                          />
-                        </label>
-                        <Button
-                          type="submit"
-                          variant="sage"
-                          disabled={busy !== null}
-                          className="min-h-[44px]"
-                        >
-                          {busy === `pay-${c.id}` ? "Salvando…" : "Marcar paga"}
-                        </Button>
-                      </form>
-                    )}
-                  {c.paidAmount !== null && c.paidAmount > 0 && (
-                    <p className="text-xs text-mute">
-                      Pago {formatMoneyBR(c.paidAmount)}
-                      {c.paidAt ? ` em ${formatDateBR(c.paidAt)}` : ""}
-                      {c.paymentMethod ? ` · ${c.paymentMethod}` : ""}
-                    </p>
-                  )}
-                  <ClientChargeDisbursementsPanel
-                    clientId={clientId}
-                    chargeId={c.id}
-                    chargeHasPayment={hasPay}
-                    partners={partners}
-                    disbursements={disbursements}
-                  />
-                </li>
-              );
-            })}
-          </ul>
+          {chargeGroups.canceled.length > 0 && (
+            <ChargesCollapsible
+              title={`Canceladas (${chargeGroups.canceled.length})`}
+              testId="client-charges-canceled"
+            >
+              <ChargeList
+                charges={chargeGroups.canceled}
+                clientId={clientId}
+                busy={busy}
+                payFormChargeId={payFormChargeId}
+                partners={partners}
+                disbursements={disbursements}
+                onDelete={(id) => void onDelete(id)}
+                onCancel={(id) => void onCancel(id)}
+                onUndoPayment={(id) => void onUndoPayment(id)}
+                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onOpenPayForm={(id) => setPayFormChargeId(id)}
+                onClosePayForm={() => setPayFormChargeId(null)}
+              />
+            </ChargesCollapsible>
+          )}
+
+          {chargeGroups.other.length > 0 && (
+            <ChargesCollapsible
+              title={`Outras (${chargeGroups.other.length})`}
+              testId="client-charges-other"
+            >
+              <ChargeList
+                charges={chargeGroups.other}
+                clientId={clientId}
+                busy={busy}
+                payFormChargeId={payFormChargeId}
+                partners={partners}
+                disbursements={disbursements}
+                onDelete={(id) => void onDelete(id)}
+                onCancel={(id) => void onCancel(id)}
+                onUndoPayment={(id) => void onUndoPayment(id)}
+                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onOpenPayForm={(id) => setPayFormChargeId(id)}
+                onClosePayForm={() => setPayFormChargeId(null)}
+              />
+            </ChargesCollapsible>
+          )}
         </div>
       )}
     </section>
+  );
+}
+
+function ChargesCollapsible({
+  title,
+  testId,
+  children,
+}: {
+  title: string;
+  testId: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <details
+      className="border border-line rounded bg-card overflow-hidden"
+      data-testid={testId}
+    >
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink bg-cream-paper/50 select-none">
+        {title}
+      </summary>
+      <div className="border-t border-line">{children}</div>
+    </details>
+  );
+}
+
+function ChargeList({
+  charges,
+  clientId,
+  busy,
+  payFormChargeId,
+  partners,
+  disbursements,
+  onDelete,
+  onCancel,
+  onUndoPayment,
+  onMarkPaid,
+  onOpenPayForm,
+  onClosePayForm,
+}: {
+  charges: ClientChargeRow[];
+  clientId: string;
+  busy: string | null;
+  payFormChargeId: string | null;
+  partners: Pick<ReferralPartnerRow, "id" | "name">[];
+  disbursements: ClientChargeDisbursementRow[];
+  onDelete: (id: string) => void;
+  onCancel: (id: string) => void;
+  onUndoPayment: (id: string) => void;
+  onMarkPaid: (id: string, form: HTMLFormElement) => void;
+  onOpenPayForm: (id: string) => void;
+  onClosePayForm: () => void;
+}): React.JSX.Element {
+  return (
+    <ul className="divide-y divide-line">
+      {charges.map((c) => (
+        <ClientChargeRowItem
+          key={c.id}
+          charge={c}
+          clientId={clientId}
+          busy={busy}
+          payFormOpen={payFormChargeId === c.id}
+          partners={partners}
+          disbursements={disbursements}
+          onDelete={() => onDelete(c.id)}
+          onCancel={() => onCancel(c.id)}
+          onUndoPayment={() => onUndoPayment(c.id)}
+          onMarkPaid={(form) => onMarkPaid(c.id, form)}
+          onOpenPayForm={() => onOpenPayForm(c.id)}
+          onClosePayForm={onClosePayForm}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function ClientChargeRowItem({
+  charge: c,
+  clientId,
+  busy,
+  payFormOpen,
+  partners,
+  disbursements,
+  onDelete,
+  onCancel,
+  onUndoPayment,
+  onMarkPaid,
+  onOpenPayForm,
+  onClosePayForm,
+}: {
+  charge: ClientChargeRow;
+  clientId: string;
+  busy: string | null;
+  payFormOpen: boolean;
+  partners: Pick<ReferralPartnerRow, "id" | "name">[];
+  disbursements: ClientChargeDisbursementRow[];
+  onDelete: () => void;
+  onCancel: () => void;
+  onUndoPayment: () => void;
+  onMarkPaid: (form: HTMLFormElement) => void;
+  onOpenPayForm: () => void;
+  onClosePayForm: () => void;
+}): React.JSX.Element {
+  const canDelete = canHardDeleteClientCharge(c);
+  const canUndo = canUndoClientChargePayment(c);
+  const hasPay = chargeHasPaymentRecorded(c);
+  const showDiscount = chargeShowsDiscountBreakdown(c);
+  const showCompetence = competenceDiffersFromDueMonth(c.competence, c.dueDate);
+  const canMarkPaid =
+    c.effectiveStatus !== "paga" && c.effectiveStatus !== "cancelada";
+
+  return (
+    <li className="px-4 py-3 space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            {TYPE_LABEL[c.chargeType]}{" "}
+            {showDiscount ? (
+              <span className="text-mute font-normal">
+                bruto {formatMoneyBR(c.amount)}
+              </span>
+            ) : (
+              <span className="font-normal">{formatMoneyBR(c.netDue)}</span>
+            )}
+          </p>
+          {showDiscount && (
+            <p className="text-xs text-mute">
+              Desconto{" "}
+              {c.discountKind === "percent" && c.discountInput !== null
+                ? `${c.discountInput}%`
+                : formatMoneyBR(c.discountAmount)}{" "}
+              → líquido {formatMoneyBR(c.netDue)}
+            </p>
+          )}
+          <p className="font-mono text-[10px] text-mute">
+            Venc. {formatDateBR(c.dueDate)}
+            {showCompetence && (
+              <>
+                {" "}
+                · competência {formatDateBR(c.competence)}
+              </>
+            )}
+          </p>
+          {c.notes && <p className="text-sm text-ink-soft mt-1">{c.notes}</p>}
+        </div>
+        <Pill variant={statusVariant(c.effectiveStatus)}>
+          {clientChargeStatusLabel(c.effectiveStatus)}
+        </Pill>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <RowEditLink
+          href={`/clients/${clientId}/cobrancas/${c.id}/edit`}
+          data-testid={`client-charge-edit-${c.id}`}
+        />
+        {canDelete && (
+          <RowDeleteButton
+            label={TYPE_LABEL[c.chargeType]}
+            actionLabel="Apagar"
+            confirmMessage="Apagar esta cobrança? Esta ação não pode ser desfeita."
+            busy={busy === `del-${c.id}`}
+            disabled={busy !== null && busy !== `del-${c.id}`}
+            onClick={onDelete}
+          />
+        )}
+        {hasPay && !canDelete && c.effectiveStatus !== "cancelada" && (
+          <button
+            type="button"
+            className="text-mute hover:underline min-h-[44px] px-1"
+            disabled={busy !== null}
+            onClick={onCancel}
+          >
+            Cancelar
+          </button>
+        )}
+        {canUndo && (
+          <button
+            type="button"
+            className="text-oak hover:underline min-h-[44px] px-1"
+            disabled={busy !== null}
+            onClick={onUndoPayment}
+          >
+            Desfazer recebimento
+          </button>
+        )}
+        {canMarkPaid && !payFormOpen && (
+          <Button
+            type="button"
+            variant="sage"
+            className="min-h-[44px]"
+            disabled={busy !== null}
+            onClick={onOpenPayForm}
+          >
+            Marcar paga
+          </Button>
+        )}
+      </div>
+
+      {canMarkPaid && payFormOpen && (
+        <form
+          className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end border border-line rounded p-3 bg-cream-paper/60"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onMarkPaid(e.currentTarget);
+          }}
+        >
+          <label className="text-xs text-mute">
+            Data pagamento
+            <input
+              type="date"
+              name="paid_at"
+              required
+              defaultValue={calendarDateLocalToday()}
+              className={fieldCn}
+            />
+          </label>
+          <label className="text-xs text-mute">
+            Valor pago (R$)
+            <input
+              name="paid_amount"
+              type="number"
+              step="0.01"
+              required
+              defaultValue={c.openAmount}
+              className={fieldCn}
+            />
+          </label>
+          <label className="text-xs text-mute">
+            Forma
+            <input
+              name="payment_method"
+              placeholder="Pix, boleto…"
+              className={fieldCn}
+            />
+          </label>
+          <div className="flex flex-wrap gap-2 sm:flex-col sm:items-stretch">
+            <Button
+              type="submit"
+              variant="sage"
+              disabled={busy !== null}
+              className="min-h-[44px]"
+            >
+              {busy === `pay-${c.id}` ? "Salvando…" : "Confirmar pagamento"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy !== null}
+              className="min-h-[44px]"
+              onClick={onClosePayForm}
+            >
+              Fechar
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {c.paidAmount !== null && c.paidAmount > 0 && (
+        <p className="text-xs text-mute">
+          Pago {formatMoneyBR(c.paidAmount)}
+          {c.paidAt ? ` em ${formatDateBR(c.paidAt)}` : ""}
+          {c.paymentMethod ? ` · ${c.paymentMethod}` : ""}
+        </p>
+      )}
+      <ClientChargeDisbursementsPanel
+        clientId={clientId}
+        chargeId={c.id}
+        chargeHasPayment={hasPay}
+        partners={partners}
+        disbursements={disbursements}
+      />
+    </li>
   );
 }
 
