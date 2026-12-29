@@ -31,6 +31,7 @@ import {
 } from "react";
 import { useAppNavigation } from "@/components/layout/AppNavigationProvider";
 import { isSameSection } from "@/lib/navigation/section-path";
+import { shouldBeginSectionNavigationFromClick } from "@/lib/navigation/should-begin-section-nav";
 import { Pill } from "@/components/ui/Pill";
 import { cn } from "@/lib/utils/cn";
 
@@ -210,8 +211,12 @@ function LeafLink({
   hotCritDisplay?: string | null;
   indent?: boolean;
 }) {
-  const { beginSectionNavigation, isNavItemActive, pending, clearPendingNavigation } =
-    useAppNavigation();
+  const {
+    beginSectionNavigation,
+    isNavItemActive,
+    pending,
+    notifyLinkTransitionSettled,
+  } = useAppNavigation();
   const pathnameActive = isLeafActive(item, pathname);
   const isActive = isNavItemActive(item.href, pathnameActive);
   const Icon = item.icon;
@@ -219,7 +224,11 @@ function LeafLink({
     <Link
       href={item.href}
       prefetch={false}
-      onClick={() => beginSectionNavigation(item.href)}
+      onClick={(event) => {
+        if (shouldBeginSectionNavigationFromClick(event)) {
+          beginSectionNavigation(item.href);
+        }
+      }}
       className={cn(
         "relative flex items-center gap-2 px-3 py-1.5 rounded-sm text-sm font-medium transition-colors",
         indent && "pl-9",
@@ -243,15 +252,7 @@ function LeafLink({
       )}
       <NavLinkPendingWatcher
         href={item.href}
-        onSettled={() => {
-          if (
-            pending &&
-            isSameSection(item.href, pending.targetPath) &&
-            !isLeafActive(item, pathname)
-          ) {
-            clearPendingNavigation();
-          }
-        }}
+        onSettled={() => notifyLinkTransitionSettled(item.href)}
       />
     </Link>
   );

@@ -589,7 +589,11 @@ const HOME_WAITING_CLIENT_SELECT = `
   )
 `;
 
-/** Home admin/membro: só `waiting_client`, select enxuto (sem description/design). */
+/**
+ * Home admin: `waiting_client` em operações ativas (inclui tarefas de área —
+ * paridade com `listTasks("open")`). Ordem final = stalled em `buildHomeWaitingClientPresentation`.
+ * Select enxuto (sem description/design).
+ */
 export async function listOpenWaitingClientTasksForHome(): Promise<
   CrossFrenteTaskRow[]
 > {
@@ -597,7 +601,6 @@ export async function listOpenWaitingClientTasksForHome(): Promise<
   const { data, error } = await supabase
     .from("tasks")
     .select(HOME_WAITING_CLIENT_SELECT)
-    .is("area_id", null)
     .eq("status", "waiting_client")
     .is("operation.archived_at", null)
     .order("due_date", { ascending: true, nullsFirst: false })
@@ -614,8 +617,10 @@ export async function countOpenWaitingClientTasks(): Promise<number> {
   const supabase = await createServer();
   const { count, error } = await supabase
     .from("tasks")
-    .select("id", { count: "exact", head: true })
-    .is("area_id", null)
+    .select(
+      "id, operation:operations!fk_tasks_operation_id!inner(archived_at)",
+      { count: "exact", head: true },
+    )
     .eq("status", "waiting_client")
     .is("operation.archived_at", null);
   if (error) {

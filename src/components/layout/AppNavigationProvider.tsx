@@ -6,7 +6,9 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
+  useTransition,
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
@@ -27,6 +29,13 @@ type AppNavigationContextValue = {
   beginSectionNavigation: (href: string, titleOverride?: string) => void;
   clearPendingNavigation: () => void;
   isNavItemActive: (href: string, pathnameActive: boolean) => boolean;
+  /** Paleta e outros `router.push` — usa `startTransition` e limpa ao terminar. */
+  runProgrammaticSectionNavigation: (
+    href: string,
+    titleOverride: string | undefined,
+    navigate: () => void,
+  ) => void;
+  notifyLinkTransitionSettled: (href: string) => void;
 };
 
 const AppNavigationContext =
@@ -40,6 +49,10 @@ export function useAppNavigation(): AppNavigationContextValue {
       beginSectionNavigation: () => {},
       clearPendingNavigation: () => {},
       isNavItemActive: (_href, pathnameActive) => pathnameActive,
+      runProgrammaticSectionNavigation: (_href, _title, navigate) => {
+        navigate();
+      },
+      notifyLinkTransitionSettled: () => {},
     };
   }
   return ctx;
@@ -54,9 +67,13 @@ export function AppNavigationProvider({
 }) {
   const pathname = usePathname();
   const [pending, setPending] = useState<PendingNav | null>(null);
+  const [isProgrammaticTransitioning, startProgrammaticTransition] =
+    useTransition();
+  const programmaticFlight = useRef(false);
 
   const clearPendingNavigation = useCallback(() => {
     setPending(null);
+    programmaticFlight.current = false;
   }, []);
 
   const beginSectionNavigation = useCallback(
@@ -73,20 +90,57 @@ export function AppNavigationProvider({
     [isAdmin, pathname],
   );
 
+  const runProgrammaticSectionNavigation = useCallback(
+    (
+      href: string,
+      titleOverride: string | undefined,
+      navigate: () => void,
+    ) => {
+      if (isSameSection(href, pathname)) {
+        navigate();
+        return;
+      }
+      beginSectionNavigation(href, titleOverride);
+      programmaticFlight.current = true;
+      startProgrammaticTransition(() => {
+        navigate();
+      });
+    },
+    [beginSectionNavigation, pathname],
+  );
+
+  const notifyLinkTransitionSettled = useCallback(
+    (href: string) => {
+      if (!pending) return;
+      if (isSameSection(href, pending.targetPath)) {
+        clearPendingNavigation();
+      }
+    },
+    [clearPendingNavigation, pending],
+  );
+
   useEffect(() => {
-    if (!pending) return;
-    if (sectionPathname(pathname) === pending.targetPath) {
-      setPending(null);
+    if (!programmaticFlight.current) return;
+    if (!isProgrammaticTransitioning) {
+      clearPendingNavigation();
     }
-  }, [pathname, pending]);
+  }, [clearPendingNavigation, isProgrammaticTransitioning]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      clearPendingNavigation();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [clearPendingNavigation]);
 
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setPending(null);
+      if (event.persisted) clearPendingNavigation();
     };
     window.addEventListener("pageshow", onPageShow);
     return () => window.removeEventListener("pageshow", onPageShow);
-  }, []);
+  }, [clearPendingNavigation]);
 
   const isNavItemActive = useCallback(
     (href: string, pathnameActive: boolean) => {
@@ -104,8 +158,17 @@ export function AppNavigationProvider({
       beginSectionNavigation,
       clearPendingNavigation,
       isNavItemActive,
+      runProgrammaticSectionNavigation,
+      notifyLinkTransitionSettled,
     }),
-    [pending, beginSectionNavigation, clearPendingNavigation, isNavItemActive],
+    [
+      pending,
+      beginSectionNavigation,
+      clearPendingNavigation,
+      isNavItemActive,
+      runProgrammaticSectionNavigation,
+      notifyLinkTransitionSettled,
+    ],
   );
 
   const showSkeleton = pending !== null;
@@ -114,9 +177,13 @@ export function AppNavigationProvider({
     <AppNavigationContext.Provider value={value}>
       {showSkeleton ? (
         <SectionNavigationSkeleton title={pending.title} />
-      ) : (
-        children
-      )}
+      ) : null}
+      <div
+        className={showSkeleton ? "hidden" : undefined}
+        aria-hidden={showSkeleton}
+      >
+        {children}
+      </div>
     </AppNavigationContext.Provider>
   );
 }

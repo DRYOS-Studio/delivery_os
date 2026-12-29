@@ -29,10 +29,9 @@ function mapRow(r: Database["public"]["Tables"]["financial_settings"]["Row"]): F
   };
 }
 
-async function getFinancialSettingsUncached(
-  supabase?: SupabaseClient<Database>,
+async function fetchFinancialSettings(
+  db: SupabaseClient<Database>,
 ): Promise<FinancialSettingsRow> {
-  const db = supabase ?? (await createServer());
   const { data, error } = await db
     .from("financial_settings")
     .select(
@@ -54,8 +53,18 @@ async function getFinancialSettingsUncached(
   return mapRow(data);
 }
 
-/** Por requisição RSC — deduplica leituras no financeiro/overview. */
-export const getFinancialSettings = cache(getFinancialSettingsUncached);
+/** Por requisição RSC (sem argumento) — deduplica leituras no financeiro/overview. */
+export const getFinancialSettings = cache(async (): Promise<FinancialSettingsRow> => {
+  const db = await createServer();
+  return fetchFinancialSettings(db);
+});
+
+/** Cliente Supabase explícito (MCP, jobs) — fora do cache por request. */
+export async function getFinancialSettingsWithClient(
+  supabase: SupabaseClient<Database>,
+): Promise<FinancialSettingsRow> {
+  return fetchFinancialSettings(supabase);
+}
 
 export async function upsertFinancialSettings(
   input: {

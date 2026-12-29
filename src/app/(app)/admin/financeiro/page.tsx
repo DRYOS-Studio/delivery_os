@@ -41,13 +41,16 @@ export default async function AdminFinanceiroPage({
   const nav = resolveAdminFinanceNavigation(params, defaultCompetenceYm);
 
   if (nav.section === "visao") {
-    const [financialSettings, cashFlow, dre, receivablesSummary, accountsPayable] =
+    const accountsPayablePromise = listAccountsPayable();
+    const [financialSettings, dre, receivablesSummary, cashFlow, accountsPayable] =
       await Promise.all([
         getFinancialSettings(),
-        loadRealCashFlowSummary(asOf),
         loadDreCompetenceSummary(nav.competenceYm),
         loadAdminReceivablesSummary(undefined, asOf),
-        listAccountsPayable(),
+        accountsPayablePromise.then((rows) =>
+          loadRealCashFlowSummary(asOf, undefined, rows),
+        ),
+        accountsPayablePromise,
       ]);
 
     const alerts = buildFinanceOverviewAlerts({

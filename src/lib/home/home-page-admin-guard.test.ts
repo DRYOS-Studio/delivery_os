@@ -20,9 +20,14 @@ describe("Home / — gate financeiro admin", () => {
     expect(page).not.toContain("loadDreCompetenceSummary");
     expect(page).not.toContain("getDashboardSummary");
     expect(page).toMatch(/isAdmin\s*\?/);
-    expect(page).toContain("HomeFinanceKpis");
+    expect(page).toContain("HomeFinanceKpisSection");
+    const sections = readFileSync(
+      join(root, "src/components/domain/HomeTodaySections.tsx"),
+      "utf8",
+    );
     expect(finance).toContain("loadRealCashFlowSummary");
-    expect(finance).toContain("loadDreCompetenceSummary");
+    expect(sections).toContain("HomeFinanceKpisSection");
+    expect(sections).toContain("loadRealCashFlowSummary");
   });
 
   it("loadHomeTodayTasks diferencia aguardando cliente admin vs membro", () => {

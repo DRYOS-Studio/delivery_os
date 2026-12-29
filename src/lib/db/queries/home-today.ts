@@ -1,3 +1,4 @@
+import { cache } from "react";
 import {
   countOpenWaitingClientTasks,
   listOpenWaitingClientTasksForHome,
@@ -26,7 +27,12 @@ export type HomeTodayTaskData = {
   stalledLabelByTaskId: Record<string, string>;
 };
 
-export async function loadHomeTodayTasks(options: {
+/**
+ * Admin waiting client: todas com status `waiting_client` em operações ativas
+ * (mesmos filtros que `listTasks("open")` exceto o teto de 200 abertas mistas).
+ * Contagem `countOpenWaitingClientTasks` usa o mesmo conjunto.
+ */
+async function loadHomeTodayTasksImpl(options: {
   isAdmin: boolean;
   personId: string | null;
 }): Promise<HomeTodayTaskData> {
@@ -39,21 +45,22 @@ export async function loadHomeTodayTasks(options: {
     options.isAdmin ? countOpenWaitingClientTasks() : null,
   ]);
 
-  const myPresentation = await buildHomeTasksListPresentation(
-    myTasks,
-    "open",
-    todayYmd,
-  );
+  const [myPresentation, adminWaitingPresentation] = await Promise.all([
+    buildHomeTasksListPresentation(myTasks, "open", todayYmd),
+    options.isAdmin && adminWaitingRows !== null
+      ? buildHomeWaitingClientPresentation(adminWaitingRows, todayYmd)
+      : Promise.resolve(null),
+  ]);
 
   let waitingClientSource: CrossFrenteTaskRow[];
   let stalledLabelByTaskId: Record<string, string>;
   let waitingClientCount: number;
 
-  if (options.isAdmin && adminWaitingRows !== null && adminWaitingCount !== null) {
-    const adminWaitingPresentation = await buildHomeWaitingClientPresentation(
-      adminWaitingRows,
-      todayYmd,
-    );
+  if (
+    options.isAdmin &&
+    adminWaitingPresentation !== null &&
+    adminWaitingCount !== null
+  ) {
     waitingClientSource = adminWaitingPresentation.waitingClientTasks;
     stalledLabelByTaskId = adminWaitingPresentation.stalledLabelByTaskId;
     waitingClientCount = adminWaitingCount;
@@ -87,3 +94,5 @@ export async function loadHomeTodayTasks(options: {
     stalledLabelByTaskId,
   };
 }
+
+export const loadHomeTodayTasks = cache(loadHomeTodayTasksImpl);

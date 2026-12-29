@@ -34,7 +34,6 @@ import {
 import { useAppNavigation } from "@/components/layout/AppNavigationProvider";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { sectionTitleForHref } from "@/lib/navigation/section-titles";
-import { isSameSection } from "@/lib/navigation/section-path";
 import { cn } from "@/lib/utils/cn";
 
 type PaletteRow =
@@ -275,7 +274,7 @@ function CommandPaletteDialog({
 }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
-  const { beginSectionNavigation } = useAppNavigation();
+  const { runProgrammaticSectionNavigation } = useAppNavigation();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -390,16 +389,15 @@ function CommandPaletteDialog({
       pushRecent(entry);
       handleClose();
       const href = row.kind === "nav" ? row.item.href : row.href;
-      if (!isSameSection(href, pathname)) {
-        const titleOverride =
-          row.kind === "nav"
-            ? row.item.label
-            : row.label.trim() || sectionTitleForHref(href, { isAdmin });
-        beginSectionNavigation(href, titleOverride);
-      }
-      router.push(href);
+      const titleOverride =
+        row.kind === "nav"
+          ? row.item.label
+          : row.label.trim() || sectionTitleForHref(href, { isAdmin });
+      runProgrammaticSectionNavigation(href, titleOverride, () => {
+        router.push(href);
+      });
     },
-    [beginSectionNavigation, handleClose, isAdmin, pathname, router],
+    [handleClose, isAdmin, runProgrammaticSectionNavigation, router],
   );
 
   useEffect(() => {

@@ -1,16 +1,36 @@
+import { Suspense } from "react";
 import { ClientsTable } from "@/components/domain/ClientsTable";
 import { getClientFinancialSummariesForClients } from "@/lib/db/queries/client-financial-summary";
 import type { ClientListItem } from "@/lib/db/queries/clients";
 
-export async function ClientsActiveList({
-  clients,
-  hasSearch,
-  isAdmin,
-}: {
+type ListProps = {
   clients: ClientListItem[];
   hasSearch: boolean;
   isAdmin: boolean;
-}) {
+};
+
+/** Lista imediata; colunas financeiras do admin entram no mesmo Suspense sem bloquear o fallback. */
+export function ClientsActiveList(props: ListProps) {
+  return (
+    <Suspense
+      fallback={
+        <ClientsTable
+          clients={props.clients}
+          hasSearch={props.hasSearch}
+          isAdmin={props.isAdmin}
+        />
+      }
+    >
+      <ClientsActiveListWithFinancial {...props} />
+    </Suspense>
+  );
+}
+
+async function ClientsActiveListWithFinancial({
+  clients,
+  hasSearch,
+  isAdmin,
+}: ListProps) {
   const financialByClientId =
     isAdmin && clients.length > 0
       ? await getClientFinancialSummariesForClients(

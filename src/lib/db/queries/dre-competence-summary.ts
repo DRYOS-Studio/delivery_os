@@ -34,7 +34,7 @@ export async function loadDreCompetenceSummary(
     disbRes,
     payablesRes,
   ] = await Promise.all([
-    getFinancialSettings(supabase),
+    getFinancialSettings(),
     supabase
       .from("client_charges")
       .select(

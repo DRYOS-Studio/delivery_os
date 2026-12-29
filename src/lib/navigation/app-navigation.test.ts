@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isSameSection, sectionPathname } from "@/lib/navigation/section-path";
 import { sectionTitleForHref } from "@/lib/navigation/section-titles";
+import { shouldBeginSectionNavigationFromClick } from "@/lib/navigation/should-begin-section-nav";
 
 describe("section navigation paths", () => {
   it("ignora query na comparação de seção", () => {
@@ -9,6 +10,47 @@ describe("section navigation paths", () => {
     expect(sectionPathname("/admin/financeiro?secao=pagar")).toBe(
       "/admin/financeiro",
     );
+  });
+});
+
+describe("shouldBeginSectionNavigationFromClick", () => {
+  it("ignora modificadores, botão do meio e não-primário", () => {
+    expect(
+      shouldBeginSectionNavigationFromClick({
+        button: 0,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldBeginSectionNavigationFromClick({
+        button: 0,
+        metaKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldBeginSectionNavigationFromClick({
+        button: 1,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldBeginSectionNavigationFromClick({
+        button: 0,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: true,
+        altKey: false,
+      }),
+    ).toBe(false);
   });
 });
 

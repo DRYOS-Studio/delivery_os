@@ -14,6 +14,13 @@ function countPromiseAllBlocks(source: string): number {
 }
 
 describe("perf — ondas estáticas (pós)", () => {
+  it("Home page dispara financeiro e corpo em Suspense paralelos (admin)", () => {
+    const page = readFileSync(join(root, "src/app/(app)/page.tsx"), "utf8");
+    expect(page).toContain("HomeFinanceKpisSection");
+    expect(page).toContain("HomeTodayBody");
+    expect(page).not.toContain("loadHomeTodayTasks");
+  });
+
   it("Home loadHomeTodayTasks paraleliza my tasks e waiting client admin", () => {
     const src = readFileSync(
       join(root, "src/lib/db/queries/home-today.ts"),
@@ -24,14 +31,13 @@ describe("perf — ondas estáticas (pós)", () => {
     expect(src).not.toContain("buildTasksListPresentation");
   });
 
-  it("Financeiro visão: getFinancialSettings no mesmo lote", () => {
+  it("Financeiro visão: accounts_payable uma vez no lote", () => {
     const src = readFileSync(
       join(root, "src/app/(app)/admin/financeiro/page.tsx"),
       "utf8",
     );
-    expect(src).toMatch(
-      /nav\.section === "visao"[\s\S]*Promise\.all\([\s\S]*getFinancialSettings/,
-    );
+    expect(src).toContain("accountsPayablePromise");
+    expect(src).toContain("loadRealCashFlowSummary(asOf, undefined, rows)");
   });
 
   it("clients/[id] layout: getClient e getProfile em paralelo", () => {

@@ -4,10 +4,7 @@ import { Suspense } from "react";
 import { ClientsJourneyFilter } from "@/components/domain/ClientsJourneyFilter";
 import { ClientsSearch } from "@/components/domain/ClientsSearch";
 import { isClientJourneyStatus } from "@/lib/utils/client-journey-status";
-import {
-  ClientsActiveList,
-  ClientsActiveListSkeleton,
-} from "@/components/domain/ClientsActiveList";
+import { ClientsActiveList } from "@/components/domain/ClientsActiveList";
 import { RestoreButton } from "@/components/domain/RestoreButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -72,13 +69,11 @@ export default async function Page({
       <Suspense fallback={null}>
         <ClientsJourneyFilter />
       </Suspense>
-      <Suspense fallback={<ClientsActiveListSkeleton />}>
-        <ClientsActiveList
-          clients={active}
-          hasSearch={!!q || !!journeyStatus}
-          isAdmin={isAdmin}
-        />
-      </Suspense>
+      <ClientsActiveList
+        clients={active}
+        hasSearch={!!q || !!journeyStatus}
+        isAdmin={isAdmin}
+      />
 
       {isAdmin && archived.length > 0 && (
         <section className="mt-10">
