@@ -10,7 +10,7 @@ import {
 } from "@/lib/tasks/task-status-catalog";
 
 const openKeys = openStatusKeys(defaultTaskStatusCatalog());
-import { listKanbanTasks, TASKS_PAGE_LIMIT } from "./tasks";
+import { listKanbanTasks, listTasks, TASKS_PAGE_LIMIT } from "./tasks";
 
 type Result = { data: unknown[] | null; error: { message: string } | null };
 type Request = { table: string; calls: Array<[string, ...unknown[]]> };
@@ -176,5 +176,92 @@ describe("listKanbanTasks — consulta real com Supabase simulado (não banco re
     await expect(listKanbanTasks(which === "assigned" ? "p" : undefined, undefined, since)).rejects.toThrow(
       which === "assigned" ? "resolveAssignedTaskIds: consulta recusada" : "listKanbanTasks: consulta recusada",
     );
+  });
+});
+
+function supabaseListTasksMock(
+  list: Result,
+  assigned: Result = result([{ task_id: "pai" }]),
+) {
+  const requests: Request[] = [];
+  mocks.createServer.mockResolvedValue({
+    from(table: string) {
+      const request: Request = { table, calls: [] };
+      requests.push(request);
+      if (table === "task_status_catalog") {
+        const catalog = defaultTaskStatusCatalog().map((c) => ({
+          key: c.key,
+          label: c.label,
+          pill_variant: c.pillVariant,
+          sort_order: c.sortOrder,
+          semantic_category: c.semanticCategory,
+          is_system: c.isSystem,
+          is_active: c.isActive,
+          archived_at: c.archivedAt,
+        }));
+        return {
+          select: () => ({
+            order: () => ({
+              then: (resolve: (value: Result) => unknown) =>
+                Promise.resolve(result(catalog)).then(resolve),
+            }),
+          }),
+        };
+      }
+      const chain = {
+        select: (value: string) => {
+          request.calls.push(["select", value]);
+          if (table === "tasks") {
+            expect(value).not.toContain("description");
+            expect(value).not.toContain("design_briefing");
+          }
+          return chain;
+        },
+        eq: (column: string, value: unknown) => {
+          request.calls.push(["eq", column, value]);
+          return chain;
+        },
+        is: (column: string, value: unknown) => {
+          request.calls.push(["is", column, value]);
+          return chain;
+        },
+        in: (column: string, value: unknown) => {
+          request.calls.push(["in", column, value]);
+          return chain;
+        },
+        or: (value: string) => {
+          request.calls.push(["or", value]);
+          return chain;
+        },
+        order: (column: string, value: unknown) => {
+          request.calls.push(["order", column, value]);
+          return chain;
+        },
+        limit: (value: number) => {
+          request.calls.push(["limit", value]);
+          return chain;
+        },
+        then: (resolve: (value: Result) => unknown) =>
+          Promise.resolve(table === "task_assignees" ? assigned : list).then(
+            resolve,
+          ),
+      };
+      return chain;
+    },
+  });
+  return requests;
+}
+
+describe("listTasks — C2 select enxuto e paridade de herança", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("herda subtarefa sem responsável na listagem", async () => {
+  supabaseListTasksMock(result([
+    row("pai", { assigneeLinks: [{ person_id: "p" }] }),
+    row("herdada", { parent_task_id: "pai" }),
+  ]));
+  const data = await listTasks("open", "p");
+  expect(data.map((t) => t.id).sort()).toEqual(["herdada", "pai"]);
+  expect(data[0]?.description).toBeNull();
   });
 });

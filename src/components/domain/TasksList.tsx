@@ -33,6 +33,9 @@ type Props = {
   currentQuery?: string;
   presentation: TasksListPresentation;
   assigneeOptions: TaskAssigneeOption[];
+  today: string;
+  expandWaitingClient?: boolean;
+  expandAdvancedFilters?: boolean;
 };
 
 function emptyMessage(
@@ -75,6 +78,9 @@ export function TasksList({
   currentQuery = "",
   presentation,
   assigneeOptions,
+  today,
+  expandWaitingClient = false,
+  expandAdvancedFilters = false,
 }: Props) {
   const { open: inlineOpen, setOpen: setInlineOpen } = useTasksListInlineCreate();
   const showAssignee = selectedAssignee === "all";
@@ -100,6 +106,7 @@ export function TasksList({
         scope={scope}
         scopeOptions={scopeOptions}
         activePendency={activePendency}
+        initialAdvancedOpen={expandAdvancedFilters}
       />
 
       {tasks.length === 0 && !inlineOpen ? (
@@ -116,16 +123,21 @@ export function TasksList({
         <div className="bg-card border border-line rounded shadow-sm overflow-hidden">
           <ul>
             <TasksListGrouped
+              filter={filter}
               executionTasks={presentation.executionTasks}
+              executionSections={presentation.executionSections}
               waitingClientTasks={presentation.waitingClientTasks}
+              expandWaitingClient={expandWaitingClient}
               subtaskTotals={presentation.subtaskTotals}
               stalledLabelByTaskId={presentation.stalledLabelByTaskId}
               showAssignee={showAssignee}
               currentQuery={currentQuery}
+              today={today}
               inlineCreateSlot={
                 <TaskListInlineCreate
                   open={inlineOpen}
                   onOpenChange={setInlineOpen}
+                  defaultAssigneePersonId={myPersonId}
                   {...inlineCtx}
                 />
               }

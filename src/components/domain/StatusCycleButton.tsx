@@ -19,11 +19,14 @@ export function StatusCycleButton({
   taskTitle,
   currentStatus,
   taskKind = "general",
+  onStatusCommitted,
 }: {
   taskId: string;
   taskTitle: string;
   currentStatus: TaskStatus;
   taskKind?: TaskKind;
+  /** Chamado após o servidor aceitar o novo status (ex.: sincronizar painel). */
+  onStatusCommitted?: (next: TaskStatus) => void;
 }): React.JSX.Element {
   const catalog = useTaskStatusCatalog();
   const router = useRouter();
@@ -55,6 +58,7 @@ export function StatusCycleButton({
     }
     setPending(false);
     if (result.ok) {
+      onStatusCommitted?.(next);
       router.refresh();
       return;
     }

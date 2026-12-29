@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
 import { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
@@ -385,6 +386,23 @@ function crossFrenteSelect(withAssigneeLinks: boolean): string {
   `;
 }
 
+/** Lista `/tasks`: só colunas usadas na linha (sem description/design payload). */
+function crossFrenteListSelect(withAssigneeLinks: boolean): string {
+  return `
+    task_kind,
+    id, frente_id, operation_id, area_id, title, status, parent_task_id,
+    start_date, due_date, created_at, completed_at,
+    area:areas!fk_tasks_area_id ( id, name ),
+    assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name, kind) ),
+    ${withAssigneeLinks ? "assigneeLinks:task_assignees ( person_id )," : ""}
+    frente:frentes!fk_tasks_frente_id ( name ),
+    operation:operations!fk_tasks_operation_id!inner (
+      id, name, archived_at,
+      client:clients!fk_operations_client_id (name)
+    )
+  `;
+}
+
 /**
  * Ids de todas as tasks (qualquer status) atribuídas a `personId` — sem
  * filtro de status: a herança de visibilidade (ver `filterInheritedRows`)
@@ -402,6 +420,12 @@ async function resolveAssignedTaskIds(
   if (error) throw new Error(`resolveAssignedTaskIds: ${error.message}`);
   return (data ?? []).map((r) => r.task_id);
 }
+
+/** Uma ida a `task_assignees` por pessoa por request (`listTasks` + `countTasks` + Kanban). */
+const assignedTaskIdsForPerson = cache(async (personId: string): Promise<string[]> => {
+  const supabase = await createServer();
+  return resolveAssignedTaskIds(supabase, personId);
+});
 
 /**
  * Sob filtro de responsável P, uma linha entra se ELA MESMA está em
@@ -449,10 +473,9 @@ function applyTaskListScope<Q extends { eq: (column: string, value: string) => Q
 }
 
 async function resolveInheritanceFilter(
-  supabase: Awaited<ReturnType<typeof createServer>>,
   assigneePersonId: string,
 ): Promise<{ ids: string[]; orFilter: string }> {
-  const ids = await resolveAssignedTaskIds(supabase, assigneePersonId);
+  const ids = await assignedTaskIdsForPerson(assigneePersonId);
   if (ids.length === 0) return { ids, orFilter: "" };
   return {
     ids,
@@ -473,15 +496,15 @@ function mapCrossFrenteRow(row: CrossFrenteJoinedRow): CrossFrenteTaskRow {
     areaId: row.area_id,
     area: pickOne(row.area),
     title: row.title,
-    description: row.description,
+    description: row.description ?? null,
     status: row.status,
     assignees: mapAssignees(row.assignees),
     parentTaskId: row.parent_task_id,
     startDate: row.start_date,
     dueDate: row.due_date,
-    tags: row.tags,
-    quickWinId: row.quick_win_id,
-    slaIncidentId: row.sla_incident_id,
+    tags: row.tags ?? null,
+    quickWinId: row.quick_win_id ?? null,
+    slaIncidentId: row.sla_incident_id ?? null,
     sourceMeetingId: row.source_meeting_id ?? null,
     sourceMeetingTitle: sourceMeetingTitle(
       "source_meeting" in row
@@ -489,7 +512,7 @@ function mapCrossFrenteRow(row: CrossFrenteJoinedRow): CrossFrenteTaskRow {
         : null,
     ),
     createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    updatedAt: row.updated_at ?? row.created_at,
     completedAt: row.completed_at,
     frenteName: frente?.name ?? null,
     operationName: operation?.name ?? "—",
@@ -589,7 +612,7 @@ export async function listTasks(
     Boolean(assigneePersonId) || pendency.includes("sem_responsavel");
   let query = supabase
     .from("tasks")
-    .select(crossFrenteSelect(needsAssigneeLinks));
+    .select(crossFrenteListSelect(needsAssigneeLinks));
 
   // Tarefa de Operação arquivada some. Join via OPERAÇÃO, não via Frente:
   // `tasks.operation_id` é NOT NULL (20260610140001:16) e cobre os dois tipos de
@@ -606,7 +629,7 @@ export async function listTasks(
   // preservado.
   let assignedIds: Set<string> | null = null;
   if (assigneePersonId) {
-    const { ids, orFilter } = await resolveInheritanceFilter(supabase, assigneePersonId);
+    const { ids, orFilter } = await resolveInheritanceFilter(assigneePersonId);
     if (ids.length === 0) return [];
     assignedIds = new Set(ids);
     query = query.or(orFilter);
@@ -616,11 +639,6 @@ export async function listTasks(
   if (pendency.length > 0) {
     query = applyPendencyDbFilters(query, pendency, openKeys);
     if (filter === "done") return [];
-    if (filter === "open") {
-      /* status already restricted to open */
-    } else if (filter === "all") {
-      /* pendência só se aplica a abertas; status já cortado */
-    }
   } else if (filter === "open") query = query.in("status", openKeys);
   else if (filter === "done") {
     query = doneKeys.length === 1
@@ -677,7 +695,7 @@ export async function countListTasks(
   let assignedIds: Set<string> | null = null;
   let orFilter = "";
   if (assigneePersonId) {
-    const inh = await resolveInheritanceFilter(supabase, assigneePersonId);
+    const inh = await resolveInheritanceFilter(assigneePersonId);
     if (inh.ids.length === 0) return 0;
     assignedIds = new Set(inh.ids);
     orFilter = inh.orFilter;
@@ -727,7 +745,7 @@ export async function listKanbanTasks(
   let assignedIds: Set<string> | null = null;
   let orFilter = "";
   if (assigneePersonId) {
-    const inh = await resolveInheritanceFilter(supabase, assigneePersonId);
+    const inh = await resolveInheritanceFilter(assigneePersonId);
     if (inh.ids.length === 0) {
       return { tasks: [], openTruncated: false, doneTruncated: false };
     }
@@ -865,7 +883,7 @@ export async function countTasks(
     };
   }
 
-  const { ids, orFilter } = await resolveInheritanceFilter(supabase, assigneePersonId);
+  const { ids, orFilter } = await resolveInheritanceFilter(assigneePersonId);
   if (ids.length === 0) return { open: 0, done: 0, all: 0 };
   const assignedIds = new Set(ids);
 
