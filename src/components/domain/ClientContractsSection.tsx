@@ -1,10 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
-import { useState } from "react";
-import { deleteClientContractAction } from "@/lib/actions/client-contracts";
 import type { ClientContractRow } from "@/lib/db/queries/client-contracts";
 import { Button } from "@/components/ui/Button";
 import { formatDateBR } from "@/lib/utils/date";
@@ -23,29 +20,6 @@ const STATUS_LABEL: Record<ClientContractRow["status"], string> = {
 };
 
 export function ClientContractsSection({ clientId, contracts }: Props): React.JSX.Element {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function onDelete(id: string) {
-    if (
-      !globalThis.confirm(
-        "Remover este contrato e o arquivo? Cobranças vinculadas podem ser afetadas.",
-      )
-    ) {
-      return;
-    }
-    setError(null);
-    setBusy(true);
-    const res = await deleteClientContractAction(id, clientId);
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    router.refresh();
-  }
-
   return (
     <section className="mb-9" data-testid="client-contracts-section">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -62,11 +36,6 @@ export function ClientContractsSection({ clientId, contracts }: Props): React.JS
           </Button>
         </Link>
       </div>
-      {error && (
-        <p className="text-sm text-critical mb-3" role="alert">
-          {error}
-        </p>
-      )}
       {contracts.length === 0 ? (
         <p className="text-sm text-mute">Nenhum contrato cadastrado.</p>
       ) : (
@@ -82,13 +51,13 @@ export function ClientContractsSection({ clientId, contracts }: Props): React.JS
                   )}
                   {c.paymentDayOfMonth != null && <> · dia {c.paymentDayOfMonth}</>}
                   {c.implementationFee != null && c.implementationFee > 0 && (
-                    <> · impl. {formatMoneyBR(c.implementationFee)}</>
+                    <> · implantação {formatMoneyBR(c.implementationFee)}</>
                   )}
                 </p>
                 <p className="text-xs text-mute">
                   {formatDateBR(c.startDate)} → {formatDateBR(c.endDate)}
                   {c.firstBillingDate && (
-                    <> · 1ª cobr. {formatDateBR(c.firstBillingDate)}</>
+                    <> · 1ª cobrança {formatDateBR(c.firstBillingDate)}</>
                   )}
                 </p>
               </div>
@@ -103,20 +72,10 @@ export function ClientContractsSection({ clientId, contracts }: Props): React.JS
                 )}
                 <Link
                   href={`/clients/${clientId}/contratos/${c.id}/edit`}
-                  className="text-sm text-oak hover:underline"
+                  className="text-sm text-oak hover:underline min-h-[44px] inline-flex items-center"
                 >
                   Editar
                 </Link>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-critical"
-                  disabled={busy}
-                  onClick={() => void onDelete(c.id)}
-                >
-                  Remover
-                </Button>
               </div>
             </li>
           ))}
