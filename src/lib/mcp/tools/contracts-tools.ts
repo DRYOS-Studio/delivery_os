@@ -22,7 +22,7 @@ const BUCKET = "contracts";
 export const MCP_CONTRACT_MAX_BYTES = 5 * 1024 * 1024;
 
 const CONTRACT_SELECT =
-  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
+  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, status_changed_at, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
 
 const uploadArgs = createClientContractMcpSchema.extend({
   filename: z.string().trim().min(1).max(255),

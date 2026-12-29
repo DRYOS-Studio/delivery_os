@@ -11,6 +11,7 @@ describe("client financial helpers", () => {
       sumVigenteContractMonthly([
         { status: "vigente", monthlyValue: 1000 },
         { status: "rascunho", monthlyValue: 500 },
+        { status: "aguardando_assinatura", monthlyValue: 9000 },
         { status: "vigente", monthlyValue: 500 },
       ]),
     ).toBe(1500);

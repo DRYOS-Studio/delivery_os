@@ -3,10 +3,12 @@ import { MetricCard } from "@/components/ui/MetricCard";
 import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
 import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
 import { formatMoneyBR } from "@/lib/utils/money";
+import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
+import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
 
-type Props = {
-  asOf: string;
-  competenceYm: string;
+type DisplayProps = {
+  cashFlow: RealCashFlowSummary & { asOf: string };
+  dre: DreCompetenceSummary;
   overdueCount: number;
 };
 
@@ -38,16 +40,11 @@ function FinanceMetricLink({
   );
 }
 
-export async function HomeFinanceKpis({
-  asOf,
-  competenceYm,
+export function HomeFinanceKpisDisplay({
+  cashFlow,
+  dre,
   overdueCount,
-}: Props) {
-  const [cashFlow, dre] = await Promise.all([
-    loadRealCashFlowSummary(asOf),
-    loadDreCompetenceSummary(competenceYm),
-  ]);
-
+}: DisplayProps) {
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-w-4xl">
       <FinanceMetricLink
@@ -73,6 +70,29 @@ export async function HomeFinanceKpis({
         />
       </Link>
     </div>
+  );
+}
+
+export async function HomeFinanceKpis({
+  asOf,
+  competenceYm,
+  overdueCount,
+}: {
+  asOf: string;
+  competenceYm: string;
+  overdueCount: number;
+}) {
+  const [cashFlow, dre] = await Promise.all([
+    loadRealCashFlowSummary(asOf),
+    loadDreCompetenceSummary(competenceYm),
+  ]);
+
+  return (
+    <HomeFinanceKpisDisplay
+      cashFlow={cashFlow}
+      dre={dre}
+      overdueCount={overdueCount}
+    />
   );
 }
 

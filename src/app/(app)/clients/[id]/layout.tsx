@@ -21,9 +21,8 @@ export default async function ClientHubLayout({
 }): Promise<React.JSX.Element> {
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
-  const client = await getClient(id);
+  const [client, profile] = await Promise.all([getClient(id), getProfile()]);
   if (!client) notFound();
-  const profile = await getProfile();
   const isAdmin = profile?.role === "admin";
   const supabase = await createServer();
   const [vaultAccess, presence] = await Promise.all([

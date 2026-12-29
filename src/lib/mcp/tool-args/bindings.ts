@@ -284,6 +284,7 @@ export const MCP_TOOL_ZOD_ARGS: Record<string, z.ZodType> = {
   }),
   get_client_registration_submission: z.object({ invitation_id: uuid }),
   approve_client_registration_invitation: z.object({ invitation_id: uuid }),
+  get_client_intake_status: z.object({ client_id: uuid }),
   update_operation_tax_rate: operationTaxRateSchema.extend({
     operation_id: uuid,
   }),

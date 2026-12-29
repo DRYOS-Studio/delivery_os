@@ -814,6 +814,38 @@ export type Database = {
           },
         ]
       }
+      client_contract_gates: {
+        Row: {
+          client_id: string
+          created_at: string
+          override_at: string | null
+          override_by: string | null
+          override_reason: string | null
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          override_at?: string | null
+          override_by?: string | null
+          override_reason?: string | null
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          override_at?: string | null
+          override_by?: string | null
+          override_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_client_contract_gates_client"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_contracts: {
         Row: {
           client_id: string
@@ -836,6 +868,7 @@ export type Database = {
           size_bytes: number
           start_date: string | null
           status: Database["public"]["Enums"]["client_contract_status"]
+          status_changed_at: string | null
           storage_path: string | null
           updated_at: string
           uploaded_by: string | null
@@ -861,6 +894,7 @@ export type Database = {
           size_bytes?: number
           start_date?: string | null
           status?: Database["public"]["Enums"]["client_contract_status"]
+          status_changed_at?: string | null
           storage_path?: string | null
           updated_at?: string
           uploaded_by?: string | null
@@ -886,6 +920,7 @@ export type Database = {
           size_bytes?: number
           start_date?: string | null
           status?: Database["public"]["Enums"]["client_contract_status"]
+          status_changed_at?: string | null
           storage_path?: string
           updated_at?: string
           uploaded_by?: string | null
@@ -4392,7 +4427,12 @@ export type Database = {
         | "review"
         | "done"
       user_role: "admin" | "member" | "partner"
-      client_contract_status: "rascunho" | "vigente" | "encerrada" | "em_teste"
+      client_contract_status:
+        | "rascunho"
+        | "aguardando_assinatura"
+        | "vigente"
+        | "encerrada"
+        | "em_teste"
       client_registration_invitation_status:
         | "enviado"
         | "preenchido"
@@ -4662,7 +4702,13 @@ export const Constants = {
         "done",
       ],
       user_role: ["admin", "member", "partner"],
-      client_contract_status: ["rascunho", "vigente", "encerrada", "em_teste"],
+      client_contract_status: [
+        "rascunho",
+        "aguardando_assinatura",
+        "vigente",
+        "encerrada",
+        "em_teste",
+      ],
       client_registration_invitation_status: [
         "enviado",
         "preenchido",

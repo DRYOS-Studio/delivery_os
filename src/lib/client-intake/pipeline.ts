@@ -5,7 +5,15 @@ import {
   type RegistrationInvitationListItem,
 } from "@/lib/db/queries/client-registration-invitations";
 import {
+  approvedSetupAlertAnchorIso,
+  buildContractGateAlerts,
+  intakeContractPipelineStage,
+  type ContractGateSnapshot,
+  type ContractSummary,
+} from "@/lib/client-intake/contract-gate";
+import {
   INTAKE_ALERT_DAYS_APPROVED_SETUP,
+  INTAKE_ALERT_DAYS_AWAITING_CONTRACT_SIGNATURE,
   INTAKE_ALERT_DAYS_FILLED_STUCK,
   INTAKE_ALERT_DAYS_INVITE_EXPIRING,
 } from "@/lib/client-intake/constants";
@@ -29,6 +37,8 @@ export type IntakePipelineStage =
   | "convite_enviado"
   | "cadastro_preenchido"
   | "pausa_negociacao"
+  | "contrato_pendente"
+  | "aguardando_assinatura"
   | "aprovado_setup"
   | "aguardando_cronograma"
   | "setup_pendente"
@@ -83,6 +93,8 @@ const STAGE_LABELS: Record<IntakePipelineStage, string> = {
   convite_enviado: "Convite enviado",
   cadastro_preenchido: "Cadastro preenchido (aguardando aprovação)",
   pausa_negociacao: "Em pausa: negociação",
+  contrato_pendente: "Contrato pendente",
+  aguardando_assinatura: "Aguardando assinatura",
   aprovado_setup: "Aprovado / Setup da operação",
   aguardando_cronograma: "Aguardando cronograma / D0",
   setup_pendente: "Setup pendente",
@@ -104,7 +116,11 @@ function stageAnchorIso(
   if (stage === "cadastro_preenchido" || stage === "pausa_negociacao") {
     return invite.submittedAt ?? invite.createdAt;
   }
-  if (stage === "aprovado_setup") {
+  if (
+    stage === "aprovado_setup" ||
+    stage === "contrato_pendente" ||
+    stage === "aguardando_assinatura"
+  ) {
     return invite.approvedAt ?? invite.createdAt;
   }
   if (stage === "aguardando_cronograma" && client?.intake_held_at) {
@@ -168,6 +184,12 @@ export async function buildClientIntakePipeline(
   );
 
   const clientsById = new Map<string, ClientBundle>();
+  const gatesByClientId = new Map<
+    string,
+    { overrideAt: string | null; createdAt: string }
+  >();
+  const contractsByClientId = new Map<string, ContractSummary[]>();
+
   if (approvedClientIds.length > 0) {
     const { data: clients, error } = await supabase
       .from("clients")
@@ -178,6 +200,38 @@ export async function buildClientIntakePipeline(
       .is("archived_at", null);
     if (error) throw new Error(`buildClientIntakePipeline.clients: ${error.message}`);
     for (const c of clients ?? []) clientsById.set(c.id, c);
+
+    const { data: gates, error: gateErr } = await supabase
+      .from("client_contract_gates")
+      .select("client_id, created_at, override_at")
+      .in("client_id", approvedClientIds);
+    if (gateErr) {
+      throw new Error(`buildClientIntakePipeline.gates: ${gateErr.message}`);
+    }
+    for (const g of gates ?? []) {
+      gatesByClientId.set(g.client_id, {
+        overrideAt: g.override_at,
+        createdAt: g.created_at,
+      });
+    }
+
+    const { data: contracts, error: contractErr } = await supabase
+      .from("client_contracts")
+      .select("id, client_id, status, status_changed_at, start_date")
+      .in("client_id", approvedClientIds);
+    if (contractErr) {
+      throw new Error(`buildClientIntakePipeline.contracts: ${contractErr.message}`);
+    }
+    for (const row of contracts ?? []) {
+      const list = contractsByClientId.get(row.client_id) ?? [];
+      list.push({
+        id: row.id,
+        status: row.status,
+        statusChangedAt: row.status_changed_at,
+        startDate: row.start_date,
+      });
+      contractsByClientId.set(row.client_id, list);
+    }
   }
 
   const opClientFilter = approvedClientIds.length ? approvedClientIds : [EMPTY_ID];
@@ -186,6 +240,11 @@ export async function buildClientIntakePipeline(
     .select("id, client_id, archived_at, status")
     .in("client_id", opClientFilter);
   if (opsErr) throw new Error(`buildClientIntakePipeline.ops: ${opsErr.message}`);
+
+  const allOpsByClient = new Map<string, number>();
+  for (const o of ops ?? []) {
+    allOpsByClient.set(o.client_id, (allOpsByClient.get(o.client_id) ?? 0) + 1);
+  }
 
   const activeOps = (ops ?? []).filter(
     (o) =>
@@ -253,7 +312,20 @@ export async function buildClientIntakePipeline(
       frenteId = frente?.id ?? null;
 
       if (!operationId || !frenteId) {
-        stage = "aprovado_setup";
+        const gate = gatesByClientId.get(client.id);
+        const contractList = contractsByClientId.get(client.id) ?? [];
+        const snap: ContractGateSnapshot = {
+          inGate: Boolean(gate),
+          overrideAt: gate?.overrideAt ?? null,
+          hasAnyOperation: (allOpsByClient.get(client.id) ?? 0) > 0,
+          contracts: contractList,
+        };
+        const contractStage = intakeContractPipelineStage(snap, Boolean(operationId));
+        if (contractStage) {
+          stage = contractStage;
+        } else {
+          stage = "aprovado_setup";
+        }
       } else if (defaultTemplateId) {
         const cacheKey = `${defaultTemplateId}:${clientLabel}`;
         let parents = templateParentsCache.get(cacheKey);
@@ -343,8 +415,54 @@ export async function buildClientIntakePipeline(
       }
     }
 
+    if (
+      (stage === "contrato_pendente" || stage === "aguardando_assinatura") &&
+      invite.approvedAt &&
+      client
+    ) {
+      const gate = gatesByClientId.get(client.id);
+      const contractList = contractsByClientId.get(client.id) ?? [];
+      const signedAt = contractList
+        .filter((c) => c.status === "vigente")
+        .map((c) => c.statusChangedAt)
+        .filter((v): v is string => Boolean(v))
+        .sort()
+        .pop();
+      alerts.push(
+        ...buildContractGateAlerts({
+          clientId: client.id,
+          clientLabel,
+          stage: stage === "contrato_pendente" ? "contrato_pendente" : "aguardando_assinatura",
+          contracts: contractList,
+          approvedSetupAnchorIso: approvedSetupAlertAnchorIso({
+            approvedAtIso: invite.approvedAt,
+            overrideAtIso: gate?.overrideAt ?? null,
+            signedAtIso: signedAt ?? null,
+          }),
+          overrideAtIso: gate?.overrideAt ?? null,
+          signedAtIso: signedAt ?? null,
+          todayYmd,
+          alertDaysApprovedSetup: INTAKE_ALERT_DAYS_APPROVED_SETUP,
+          alertDaysAwaitingSignature: INTAKE_ALERT_DAYS_AWAITING_CONTRACT_SIGNATURE,
+        }),
+      );
+    }
+
     if (stage === "aprovado_setup" && invite.approvedAt && client) {
-      const waitDays = daysSinceInstant(invite.approvedAt, todayYmd);
+      const gate = gatesByClientId.get(client.id);
+      const contractList = contractsByClientId.get(client.id) ?? [];
+      const signedAt = contractList
+        .filter((c) => c.status === "vigente")
+        .map((c) => c.statusChangedAt)
+        .filter((v): v is string => Boolean(v))
+        .sort()
+        .pop();
+      const anchorIso = approvedSetupAlertAnchorIso({
+        approvedAtIso: invite.approvedAt,
+        overrideAtIso: gate?.overrideAt ?? null,
+        signedAtIso: signedAt ?? null,
+      });
+      const waitDays = daysSinceInstant(anchorIso, todayYmd);
       if (waitDays > INTAKE_ALERT_DAYS_APPROVED_SETUP) {
         alerts.push({
           id: `approved-setup-${client.id}`,

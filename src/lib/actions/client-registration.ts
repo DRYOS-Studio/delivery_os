@@ -48,10 +48,6 @@ import {
   clearInviteNegotiationPause,
   formatInviteNegotiationPauseNote,
 } from "@/lib/client-intake/invite-pause";
-import {
-  calendarDateInTimeZone,
-  TASKS_TIME_ZONE,
-} from "@/lib/tasks/due-badge";
 
 const INVITE_TTL_DAYS = 14;
 
@@ -420,16 +416,6 @@ export async function approveRegistrationInvitationAction(
 
   if (!clientId || !clientSlug) {
     return err("Não foi possível gerar slug único.", "state_conflict");
-  }
-
-  const onboardingD0 = calendarDateInTimeZone(new Date(), TASKS_TIME_ZONE);
-  const { error: d0Err } = await supabase
-    .from("clients")
-    .update({ onboarding_d0: onboardingD0 })
-    .eq("id", clientId);
-  if (d0Err) {
-    await supabase.from("clients").delete().eq("id", clientId);
-    return dbErr(d0Err, "approveRegistrationInvitationAction.onboarding_d0");
   }
 
   try {

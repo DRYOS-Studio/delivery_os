@@ -9,15 +9,25 @@ import { listClientOperationOptions } from "@/lib/db/queries/client-operation-op
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+type SearchParams = Promise<{ returnTo?: string }>;
+
 export default async function Page({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string; cid: string }>;
+<<<<<<< HEAD
   searchParams: Promise<{ returnTo?: string }>;
 }): Promise<React.JSX.Element> {
   const { id, cid } = await params;
   const { returnTo: returnToRaw } = await searchParams;
+=======
+  searchParams: SearchParams;
+}): Promise<React.JSX.Element> {
+  const { id, cid } = await params;
+  const { returnTo } = await searchParams;
+  const safeReturnTo = returnTo?.startsWith("/clients/") ? returnTo : undefined;
+>>>>>>> origin/main
   if (!UUID_RE.test(id) || !UUID_RE.test(cid)) notFound();
   await requireAdmin(`/clients/${id}/contratos/${cid}/edit`);
   const returnTo =
@@ -35,6 +45,7 @@ export default async function Page({
         clientId={id}
         contract={contract}
         operationOptions={operationOptions}
+        {...(safeReturnTo ? { returnTo: safeReturnTo } : {})}
       />
       <ContractPriceStepsSection contractId={cid} steps={priceSteps} />
       <ClientContractRemoveSection

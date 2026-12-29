@@ -14,6 +14,7 @@ type Props = {
 
 const STATUS_LABEL: Record<ClientContractRow["status"], string> = {
   rascunho: "Rascunho",
+  aguardando_assinatura: "Aguardando assinatura",
   em_teste: "Em teste",
   vigente: "Vigente",
   encerrada: "Encerrada",

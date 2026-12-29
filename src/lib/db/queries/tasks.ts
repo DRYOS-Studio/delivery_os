@@ -605,6 +605,59 @@ function applyPendencyDbFilters<Q extends {
   return query;
 }
 
+const HOME_WAITING_CLIENT_SELECT = `
+  id, frente_id, operation_id, area_id, title, status, parent_task_id,
+  start_date, due_date, created_at, updated_at, completed_at,
+  task_kind,
+  area:areas!fk_tasks_area_id ( id, name ),
+  assignees:task_assignees ( person:persons!fk_task_assignees_person_id (id, name, kind) ),
+  frente:frentes!fk_tasks_frente_id ( name ),
+  operation:operations!fk_tasks_operation_id!inner (
+    id, name, archived_at,
+    client:clients!fk_operations_client_id (name)
+  )
+`;
+
+/**
+ * Home admin: `waiting_client` em operações ativas (inclui tarefas de área —
+ * paridade com `listTasks("open")`). Ordem final = stalled em `buildHomeWaitingClientPresentation`.
+ * Select enxuto (sem description/design).
+ */
+export async function listOpenWaitingClientTasksForHome(): Promise<
+  CrossFrenteTaskRow[]
+> {
+  const supabase = await createServer();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(HOME_WAITING_CLIENT_SELECT)
+    .eq("status", "waiting_client")
+    .is("operation.archived_at", null)
+    .order("due_date", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .limit(TASKS_PAGE_LIMIT);
+  if (error) {
+    throw new Error(`listOpenWaitingClientTasksForHome: ${error.message}`);
+  }
+  const rows = (data ?? []) as unknown as CrossFrenteJoinedRow[];
+  return rows.map(mapCrossFrenteRow);
+}
+
+export async function countOpenWaitingClientTasks(): Promise<number> {
+  const supabase = await createServer();
+  const { count, error } = await supabase
+    .from("tasks")
+    .select(
+      "id, operation:operations!fk_tasks_operation_id!inner(archived_at)",
+      { count: "exact", head: true },
+    )
+    .eq("status", "waiting_client")
+    .is("operation.archived_at", null);
+  if (error) {
+    throw new Error(`countOpenWaitingClientTasks: ${error.message}`);
+  }
+  return count ?? 0;
+}
+
 export async function listTasks(
   filter: TaskListFilter,
   assigneePersonId?: string,
