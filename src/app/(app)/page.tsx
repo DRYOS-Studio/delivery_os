@@ -88,11 +88,14 @@ export default async function Page() {
         <HomeMyQueue
           queue={taskData.queue}
           missingPersonLink={taskData.missingPersonLink}
+          today={asOf}
         />
         <HomeWaitingClient
           tasks={taskData.waitingClient}
           totalCount={taskData.queueCounts.waitingClient}
           stalledLabelByTaskId={taskData.stalledLabelByTaskId}
+          today={asOf}
+          isAdmin={isAdmin}
         />
         <HomeCriticalOperations operations={operations} />
         <FrentesAttentionSection

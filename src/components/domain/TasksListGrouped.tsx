@@ -3,11 +3,13 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
 import { MyTaskListItem } from "@/components/domain/MyTaskListItem";
+import type { HomeQueueSections } from "@/lib/home/home-queue";
 import {
   childTasksInList,
   topLevelTasksInList,
 } from "@/lib/tasks/task-list-grouping";
 import type { CrossFrenteTaskRow } from "@/lib/db/queries/tasks";
+import type { TaskListFilter } from "@/lib/db/queries/tasks";
 
 type BandProps = {
   subtaskTotals: Record<string, { done: number; total: number }>;
@@ -15,11 +17,15 @@ type BandProps = {
   showAssignee: boolean;
   currentQuery: string;
   showStalled: boolean;
+  today: string;
 };
 
 type Props = Omit<BandProps, "showStalled"> & {
+  filter: TaskListFilter;
   executionTasks: CrossFrenteTaskRow[];
+  executionSections: HomeQueueSections | null;
   waitingClientTasks: CrossFrenteTaskRow[];
+  expandWaitingClient: boolean;
   inlineCreateSlot?: React.ReactNode;
 };
 
@@ -70,6 +76,7 @@ function TaskGroupList({
                   task={t}
                   showAssignee={props.showAssignee}
                   currentQuery={props.currentQuery}
+                  today={props.today}
                   {...(subtasks ? { subtasks } : {})}
                   {...(showStalled && props.stalledLabelByTaskId[t.id]
                     ? { stalledLabel: props.stalledLabelByTaskId[t.id] }
@@ -85,6 +92,7 @@ function TaskGroupList({
                   task={c}
                   showAssignee={props.showAssignee}
                   currentQuery={props.currentQuery}
+                  today={props.today}
                   isSubtask
                 />
               ))}
@@ -95,28 +103,104 @@ function TaskGroupList({
   );
 }
 
+function SectionHeader({ label, count }: { label: string; count: number }) {
+  return (
+    <li className="px-4 py-2 bg-surface/60 border-b border-line font-mono text-[10px] uppercase tracking-wide text-mute">
+      {label} ({count})
+    </li>
+  );
+}
+
 export function TasksListGrouped({
+  filter,
   executionTasks,
+  executionSections,
   waitingClientTasks,
+  expandWaitingClient,
   inlineCreateSlot,
   ...bandProps
 }: Props): React.JSX.Element {
+  const [waitingOpen, setWaitingOpen] = useState(expandWaitingClient);
+
+  const executionBand = (
+    <TaskGroupList
+      tasks={executionTasks}
+      {...bandProps}
+      showStalled={false}
+    />
+  );
+
+  const sectionedExecution =
+    filter === "open" && executionSections ? (
+      <>
+        {executionSections.overdue.length > 0 ? (
+          <>
+            <SectionHeader label="Atrasadas" count={executionSections.overdue.length} />
+            <TaskGroupList
+              tasks={executionSections.overdue}
+              {...bandProps}
+              showStalled={false}
+            />
+          </>
+        ) : null}
+        {executionSections.today.length > 0 ? (
+          <>
+            <SectionHeader label="Hoje" count={executionSections.today.length} />
+            <TaskGroupList
+              tasks={executionSections.today}
+              {...bandProps}
+              showStalled={false}
+            />
+          </>
+        ) : null}
+        {executionSections.inProgress.length > 0 ? (
+          <>
+            <SectionHeader
+              label="Próximas / sem prazo"
+              count={executionSections.inProgress.length}
+            />
+            <TaskGroupList
+              tasks={executionSections.inProgress}
+              {...bandProps}
+              showStalled={false}
+            />
+          </>
+        ) : null}
+      </>
+    ) : (
+      executionBand
+    );
+
   return (
     <>
       {inlineCreateSlot}
-      {waitingClientTasks.length > 0 && (
+      {sectionedExecution}
+      {waitingClientTasks.length > 0 ? (
         <>
-          <li className="px-4 py-2 bg-surface/60 border-b border-line font-mono text-[10px] uppercase tracking-wide text-mute">
-            Aguardando cliente ({waitingClientTasks.length})
+          <li className="border-b border-line">
+            <button
+              type="button"
+              onClick={() => setWaitingOpen((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 px-4 py-2 bg-surface/60 font-mono text-[10px] uppercase tracking-wide text-mute hover:text-ink text-left"
+              aria-expanded={waitingOpen}
+            >
+              <span>Aguardando cliente ({waitingClientTasks.length})</span>
+              {waitingOpen ? (
+                <ChevronDown className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              ) : (
+                <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              )}
+            </button>
           </li>
-          <TaskGroupList
-            tasks={waitingClientTasks}
-            {...bandProps}
-            showStalled
-          />
+          {waitingOpen ? (
+            <TaskGroupList
+              tasks={waitingClientTasks}
+              {...bandProps}
+              showStalled
+            />
+          ) : null}
         </>
-      )}
-      <TaskGroupList tasks={executionTasks} {...bandProps} showStalled={false} />
+      ) : null}
     </>
   );
 }

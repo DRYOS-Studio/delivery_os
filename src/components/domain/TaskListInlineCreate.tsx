@@ -22,6 +22,8 @@ export type InlineCreateContext = {
 type Props = InlineCreateContext & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Pré-seleciona se for opção válida nas opções da operação. */
+  defaultAssigneePersonId?: string | null;
 };
 
 const inputCn =
@@ -34,6 +36,7 @@ export function TaskListInlineCreate({
   scopeOptions,
   assigneeOptions: initialAssigneeOptions,
   currentQuery,
+  defaultAssigneePersonId = null,
 }: Props): React.JSX.Element | null {
   const router = useRouter();
   const titleRef = useRef<HTMLInputElement>(null);
@@ -77,15 +80,21 @@ export function TaskListInlineCreate({
     [initialAssigneeOptions, clientId],
   );
 
+  const defaultAssignees = useMemo(() => {
+    if (!defaultAssigneePersonId) return [];
+    const allowed = new Set(assigneeOptions.map((o) => o.id));
+    return allowed.has(defaultAssigneePersonId) ? [defaultAssigneePersonId] : [];
+  }, [assigneeOptions, defaultAssigneePersonId]);
+
   const resetForm = useCallback(() => {
     setTitle("");
     setTitleError(null);
     setGeneralError(null);
     setDueDate("");
-    setAssigneeIds([]);
+    setAssigneeIds(defaultAssignees);
     setOperationId(scope.operationId ?? "");
     setFrenteId(scope.frenteId ?? "");
-  }, [scope.frenteId, scope.operationId]);
+  }, [defaultAssignees, scope.frenteId, scope.operationId]);
 
   useEffect(() => {
     if (open) {

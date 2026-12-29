@@ -96,14 +96,13 @@ export function parseTaskPanelId(raw: string | undefined): string | null {
 }
 
 /**
- * Design abre a bancada como painel sobre o `/tasks` atual (mesmos filtros e modo);
- * a URL é compartilhável e `/tasks/<id>` é a página direta. Geral segue no fluxo de edição.
+ * Abre a tarefa num painel sobre o `/tasks` atual (mesmos filtros e modo);
+ * a rota de edição completa continua em `taskEditHref`.
  */
 export function taskOpenHref(
-  task: { id: string; operationId: string; frenteId: string | null; areaId: string | null; taskKind: "general" | "design" },
+  task: { id: string },
   currentQuery: string,
 ): string {
-  if (task.taskKind !== "design") return taskEditHref(task);
   const params = new URLSearchParams(currentQuery);
   params.set("task", task.id);
   return `${BASE_PATH}?${params.toString()}`;

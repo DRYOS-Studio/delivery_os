@@ -15,6 +15,7 @@ import {
   taskSchemaWithStatusKeys,
   taskStatusEnumFromKeys,
 } from "@/lib/validators/task";
+import { isCalendarDate } from "@/lib/utils/calendar-date";
 
 function parseTags(raw: string | null): string[] | undefined {
   if (!raw) return undefined;
@@ -353,6 +354,71 @@ export async function changeTaskStatusAction(
       "A tarefa não foi alterada. Ela pode não estar mais disponível ou você não tem permissão para movê-la.",
       "not_updated",
     );
+  }
+
+  revalidateForTask(current.operationId, current.frenteId);
+  return ok({ id: taskId });
+}
+
+export async function updateTaskDueDateAction(
+  taskId: string,
+  dueDate: string | null,
+): Promise<ActionResult<{ id: string }>> {
+  const userResult = await requireUserAction();
+  if (!userResult.ok) return userResult;
+
+  const normalized =
+    dueDate === null || dueDate.trim() === "" ? null : dueDate.trim();
+  if (normalized !== null && !isCalendarDate(normalized)) {
+    return err("Data de prazo inválida.", "validation_due_date");
+  }
+
+  const current = await getTask(taskId);
+  if (!current) return err("Tarefa não encontrada.", "not_found");
+
+  const supabase = await createServer();
+  const { data: updated, error } = await supabase
+    .from("tasks")
+    .update({ due_date: normalized })
+    .eq("id", taskId)
+    .select("id")
+    .maybeSingle();
+  if (error) return dbErr(error, "updateTaskDueDateAction");
+  if (!updated) {
+    return err(
+      "A tarefa não foi alterada. Ela pode não estar mais disponível ou você não tem permissão.",
+      "not_updated",
+    );
+  }
+
+  revalidateForTask(current.operationId, current.frenteId);
+  return ok({ id: taskId });
+}
+
+export async function updateTaskAssigneesAction(
+  taskId: string,
+  personIds: string[],
+): Promise<ActionResult<{ id: string }>> {
+  const userResult = await requireUserAction();
+  if (!userResult.ok) return userResult;
+
+  const unique = Array.from(
+    new Set(personIds.map((id) => id.trim()).filter((id) => id.length > 0)),
+  );
+
+  const current = await getTask(taskId);
+  if (!current) return err("Tarefa não encontrada.", "not_found");
+
+  const supabase = await createServer();
+  const previousAssignees = await listTaskAssigneeIds(supabase, taskId);
+  const syncError = await syncAssignees(supabase, taskId, unique);
+  if (syncError) {
+    return assigneesErr(syncError, "updateTaskAssigneesAction.assignees", false);
+  }
+
+  const newlyAssigned = unique.filter((id) => !previousAssignees.includes(id));
+  if (newlyAssigned.length > 0) {
+    notifyTaskAssignedWhatsAppFireAndForget(taskId, newlyAssigned);
   }
 
   revalidateForTask(current.operationId, current.frenteId);
