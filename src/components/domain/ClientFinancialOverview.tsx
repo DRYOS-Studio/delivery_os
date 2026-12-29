@@ -1,16 +1,31 @@
 import Link from "next/link";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { Pill } from "@/components/ui/Pill";
-import type { ClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
+import type { ClientChargeHighlight } from "@/lib/client-financial/charge-highlight";
+import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
+import {
+  formatRecurringMarginListLabel,
+  recurringMarginMetricVariant,
+  recurringMarginPillVariant,
+} from "@/lib/client-financial/recurring-margin-display";
+import {
+  formatRecurringMarginPct,
+  type RecurringMarginResult,
+} from "@/lib/client-financial/recurring-margin";
 import { formatTenureLabel } from "@/lib/utils/client-financial-helpers";
 import { formatDateBR } from "@/lib/utils/date";
 import { formatMoneyBR } from "@/lib/utils/money";
-import { formatMarginPct, marginVariant } from "@/lib/utils/margin";
 
 type Props = {
   clientId: string;
-  financial: ClientFinancialSummary;
+  financial: EnrichedClientFinancialSummary;
   compact?: boolean;
+};
+
+const CHARGE_TYPE_LABEL: Record<string, string> = {
+  mensalidade: "Mensalidade",
+  implantacao: "Implantação",
+  avulsa: "Avulsa",
 };
 
 export function ClientFinancialOverview({
@@ -23,6 +38,7 @@ export function ClientFinancialOverview({
   }
 
   const tenureLabel = formatTenureLabel(financial.tenureStartDate);
+  const margin = financial.recurringMargin;
 
   return (
     <section className="mb-7" data-testid="client-financial-overview">
@@ -35,7 +51,8 @@ export function ClientFinancialOverview({
           {financial.activeOperationsCount === 1
             ? "operação ativa"
             : "operações ativas"}{" "}
-          · custos via mesma regra da aba Custos · LTV = cobranças pagas
+          · custos via mesma regra da aba Custos · total recebido = cobranças
+          pagas
         </p>
       </div>
 
@@ -65,115 +82,251 @@ export function ClientFinancialOverview({
         </div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <MetricCard
-          label="MRR total"
+          label="MRR"
           value={formatMoneyBR(financial.mrrTotal)}
           variant="sage"
           hint="Operações ativas"
         />
-        <MetricCard
-          label="Custo mensal"
-          value={formatMoneyBR(financial.monthlyCostTotal)}
-          hint="Custos + alocações + impostos"
+        <RecurringMarginCard
+          margin={margin}
+          internalMonthlyCost={financial.internalMonthlyCost}
         />
+        <ChargeHighlightCard highlight={financial.chargeHighlight} />
         <MetricCard
-          label="Margem"
-          value={formatMoneyBR(financial.margin.value)}
-          hint={formatMarginPct(financial.margin.pct)}
-          variant={
-            financial.margin.level === "positive"
-              ? "sage"
-              : financial.margin.level === "low"
-                ? "warning"
-                : "critical"
-          }
-        />
-        <MetricCard
-          label="Margem %"
-          value={
-            financial.margin.pct !== null
-              ? `${financial.margin.pct.toLocaleString("pt-BR", {
-                  maximumFractionDigits: 1,
-                })}%`
-              : "—"
-          }
-        />
-        <MetricCard
-          label="CAC"
-          value={formatMoneyBR(financial.cacTotal)}
-          hint="Custos de aquisição (aba CAC)"
-        />
-        <MetricCard
-          label="Tempo de casa"
-          value={tenureLabel ?? "—"}
+          label="Total recebido"
+          value={formatMoneyBR(financial.ltvReceived)}
+          variant="sage"
           hint={
-            financial.tenureStartDate
-              ? `Desde ${formatDateBR(financial.tenureStartDate)}`
-              : "Sem data de início"
+            tenureLabel
+              ? `${tenureLabel} de casa`
+              : financial.tenureStartDate
+                ? `Desde ${formatDateBR(financial.tenureStartDate)}`
+                : "Sem data de início"
           }
         />
       </div>
 
-      <div className="mt-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-        <MetricCard
-          label="LTV recebido"
-          value={formatMoneyBR(financial.ltvReceived)}
-          variant="sage"
-          hint="Soma de pagamentos em cobranças (mensalidade, implantação, avulsas)"
-        />
-        <MetricCard
-          label="LTV / CAC"
-          value={
-            financial.ltvCacRatio !== null
-              ? `${financial.ltvCacRatio.toLocaleString("pt-BR", {
-                  maximumFractionDigits: 2,
-                })}×`
-              : "—"
-          }
-          hint={
-            financial.cacTotal > 0
-              ? `CAC ${formatMoneyBR(financial.cacTotal)}`
-              : "Sem CAC cadastrado"
-          }
-        />
-        <MetricCard
-          label="A receber (em aberto)"
-          value={formatMoneyBR(financial.receivablePending)}
-          hint="Previstas/emitidas/atrasadas — não entra no LTV"
-        />
-        <div className="flex flex-col gap-1 p-4 md:p-5 bg-surface border border-line rounded-sm min-w-0 justify-center">
-          <p className="font-mono text-[10px] uppercase tracking-wide text-mute">
-            Detalhe
+      <details className="mt-4 group rounded-sm border border-line bg-surface">
+        <summary className="cursor-pointer list-none px-4 py-3 font-medium text-sm text-ink select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oak [&::-webkit-details-marker]:hidden">
+          <span className="text-oak group-open:hidden">Mais detalhes</span>
+          <span className="text-oak hidden group-open:inline">Menos detalhes</span>
+        </summary>
+        <div className="px-4 pb-4 pt-0 space-y-4 text-sm border-t border-line">
+          {margin.kind === "ok" && <MarginBreakdownSection margin={margin} />}
+
+          <FinancialDetailsBlock title="Parcelas futuras previstas">
+            {financial.plannedFutureCharges.length === 0 ? (
+              <p className="text-mute text-xs">
+                Nenhuma parcela prevista em aberto.
+              </p>
+            ) : (
+              <ul className="space-y-1 text-xs text-ink-soft">
+                {financial.plannedFutureCharges.map((c, i) => (
+                  <li key={`${c.dueDate}-${c.chargeType}-${i}`}>
+                    {formatDateBR(c.dueDate)} · {formatMoneyBR(c.amount)} ·{" "}
+                    {CHARGE_TYPE_LABEL[c.chargeType] ?? c.chargeType}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </FinancialDetailsBlock>
+
+          {financial.cacTotal > 0 && (
+            <FinancialDetailsBlock title="CAC">
+              <p className="text-xs text-ink-soft">
+                CAC {formatMoneyBR(financial.cacTotal)} · Recebido / CAC{" "}
+                {financial.ltvCacRatio !== null
+                  ? `${financial.ltvCacRatio.toLocaleString("pt-BR", {
+                      maximumFractionDigits: 2,
+                    })}×`
+                  : "—"}
+              </p>
+            </FinancialDetailsBlock>
+          )}
+
+          <p className="text-xs">
+            <Link
+              href={`/clients/${clientId}/cobrancas`}
+              className="text-oak hover:underline font-medium"
+            >
+              Ver cobranças →
+            </Link>
           </p>
-          <Link
-            href={`/clients/${clientId}/cobrancas`}
-            className="text-oak hover:underline text-sm font-medium"
-          >
-            Ver cobranças →
-          </Link>
         </div>
-      </div>
+      </details>
     </section>
+  );
+}
+
+function FinancialDetailsBlock({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <section>
+      <h3 className="font-mono text-[10px] uppercase tracking-wide text-mute mb-2">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function RecurringMarginCard({
+  margin,
+  internalMonthlyCost,
+}: {
+  margin: RecurringMarginResult;
+  internalMonthlyCost: number | null;
+}): React.JSX.Element {
+  if (margin.kind === "internal") {
+    return (
+      <MetricCard
+        label="Custo interno mensal"
+        value={formatMoneyBR(internalMonthlyCost ?? 0)}
+        hint="Cliente interno DRYOS"
+      />
+    );
+  }
+
+  if (margin.kind === "no_mrr") {
+    return (
+      <MetricCard
+        label="Margem recorrente"
+        value="—"
+        hint="Sem MRR nas operações ativas"
+      />
+    );
+  }
+
+  if (margin.kind === "tax_unconfigured") {
+    return (
+      <MetricCard
+        label="Margem recorrente"
+        value="—"
+        hint="Imposto não configurado"
+      />
+    );
+  }
+
+  const hintParts: string[] = [
+    formatRecurringMarginPct(margin.pct),
+    "antes dos custos internos da Dryos",
+  ];
+  if (!margin.hasDirectCost) {
+    hintParts.push("Sem custo direto cadastrado");
+  }
+  if (margin.projected) {
+    hintParts.push(
+      `Projetada ${formatMoneyBR(margin.projected.value)} (${formatRecurringMarginPct(margin.projected.pct)}) a partir de ${formatDateBR(margin.projected.effectiveFrom)}`,
+    );
+  }
+
+  const variant = recurringMarginMetricVariant(margin);
+  return (
+    <MetricCard
+      label="Margem recorrente"
+      value={formatMoneyBR(margin.value)}
+      hint={hintParts.join(" · ")}
+      {...(variant ? { variant } : {})}
+    />
+  );
+}
+
+function ChargeHighlightCard({
+  highlight,
+}: {
+  highlight: ClientChargeHighlight;
+}): React.JSX.Element {
+  if (highlight.kind === "overdue") {
+    return (
+      <MetricCard
+        label="Em atraso"
+        value={formatMoneyBR(highlight.amount)}
+        variant="warning"
+        hint="Cobranças com vencimento ultrapassado"
+      />
+    );
+  }
+  if (highlight.kind === "next") {
+    return (
+      <MetricCard
+        label="Próxima cobrança"
+        value={formatMoneyBR(highlight.amount)}
+        hint={formatDateBR(highlight.dueDate)}
+      />
+    );
+  }
+  return (
+    <MetricCard
+      label="Cobranças em aberto"
+      value="—"
+      hint="Nenhuma cobrança pendente no momento"
+    />
+  );
+}
+
+function MarginBreakdownSection({
+  margin,
+}: {
+  margin: Extract<RecurringMarginResult, { kind: "ok" }>;
+}): React.JSX.Element {
+  const b = margin.breakdown;
+  const directOnly = b.directCosts - b.allocations;
+  const lines = [
+    { label: "MRR", value: b.mrr, sign: "" as const },
+    { label: "Imposto (sobre MRR)", value: b.taxOnMrr, sign: "−" as const },
+    { label: "Custos diretos", value: directOnly, sign: "−" as const },
+    { label: "Alocações", value: b.allocations, sign: "−" as const },
+    { label: "Comissão", value: b.commission, sign: "−" as const },
+    { label: "Margem recorrente", value: margin.value, sign: "=" as const },
+  ];
+
+  return (
+    <FinancialDetailsBlock title="Composição da margem">
+      <ul className="space-y-1 text-xs font-mono text-ink-soft">
+        {lines.map((row) => (
+          <li key={row.label} className="flex justify-between gap-4">
+            <span>
+              {row.sign ? `${row.sign} ` : ""}
+              {row.label}
+            </span>
+            <span className="text-ink">{formatMoneyBR(row.value)}</span>
+          </li>
+        ))}
+        <li className="flex justify-between gap-4 pt-1 border-t border-line text-ink">
+          <span>Em % do MRR</span>
+          <span>{formatRecurringMarginPct(margin.pct)}</span>
+        </li>
+      </ul>
+    </FinancialDetailsBlock>
   );
 }
 
 export function ClientFinancialCompact({
   financial,
 }: {
-  financial: ClientFinancialSummary;
+  financial: EnrichedClientFinancialSummary;
 }): React.JSX.Element {
+  const margin = financial.recurringMargin;
   return (
     <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-mute">
       <span>MRR {formatMoneyBR(financial.mrrTotal)}</span>
       <span aria-hidden>·</span>
-      <span>Custo {formatMoneyBR(financial.monthlyCostTotal)}</span>
+      <span>Total recebido {formatMoneyBR(financial.ltvReceived)}</span>
       <span aria-hidden>·</span>
-      <span>LTV {formatMoneyBR(financial.ltvReceived)}</span>
-      <span aria-hidden>·</span>
-      <Pill variant={marginVariant(financial.margin.level)}>
-        Margem {formatMarginPct(financial.margin.pct)}
-      </Pill>
+      {margin.kind === "internal" ? (
+        <span>Custo interno {formatMoneyBR(financial.internalMonthlyCost ?? 0)}</span>
+      ) : (
+        <Pill variant={recurringMarginPillVariant(margin)}>
+          Margem recorrente {formatRecurringMarginListLabel(margin)}
+        </Pill>
+      )}
       {financial.contractMrrMismatch && (
         <span title="Contrato vigente ≠ soma MRR">
           <Pill variant="warning">Contrato ≠ MRR</Pill>

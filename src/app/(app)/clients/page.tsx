@@ -9,7 +9,7 @@ import { RestoreButton } from "@/components/domain/RestoreButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { getProfile } from "@/lib/auth/server";
-import { getClientFinancialSummariesForClients } from "@/lib/db/queries/client-financial-summary";
+import { loadEnrichedClientFinancialSummaries } from "@/lib/client-financial/load-enriched-client-financial-summaries";
 import {
   countActiveClients,
   listClients,
@@ -40,7 +40,7 @@ export default async function Page({
   const active = clients.filter((c) => c.archivedAt === null);
   const financialByClientId =
     isAdmin && active.length > 0
-      ? await getClientFinancialSummariesForClients(
+      ? await loadEnrichedClientFinancialSummaries(
           active.map((c) => c.id),
           { includeCac: true },
         )
