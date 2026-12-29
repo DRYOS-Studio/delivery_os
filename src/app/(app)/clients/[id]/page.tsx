@@ -6,10 +6,7 @@ import { ClientOperationsListSection } from "@/components/domain/ClientOperation
 import { getProfile } from "@/lib/auth/server";
 import { getClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
 import { getClient } from "@/lib/db/queries/clients";
-import {
-  getActiveOperations,
-  type OperationCardData,
-} from "@/lib/db/queries/operations";
+import { getActiveOperations } from "@/lib/db/queries/operations";
 import { logRouteError } from "@/lib/utils/log-route-error";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,24 +42,18 @@ export default async function ClientVisaoPage({
     throw error;
   }
   const isAdmin = profile?.role === "admin";
-
-  let operations: OperationCardData[] = [];
-  let operationsLoadFailed = false;
+  let operations;
+  let financial;
   try {
-    operations = await getActiveOperations({ clientId: id, scope: "visivel" });
+    [operations, financial] = await Promise.all([
+      getActiveOperations({ clientId: id, scope: "visivel" }),
+      isAdmin
+        ? getClientFinancialSummary(id, { includeCac: true })
+        : Promise.resolve(null),
+    ]);
   } catch (error) {
-    logRouteError(route, error, { clientId: id, phase: "getActiveOperations" });
-    operationsLoadFailed = true;
-  }
-
-  let financial = null;
-  if (isAdmin) {
-    try {
-      financial = await getClientFinancialSummary(id, { includeCac: true });
-    } catch (error) {
-      logRouteError(route, error, { clientId: id, phase: "getClientFinancialSummary" });
-      throw error;
-    }
+    logRouteError(route, error, { clientId: id, phase: "batch" });
+    throw error;
   }
 
   return (
@@ -82,10 +73,7 @@ export default async function ClientVisaoPage({
           </p>
         </div>
       )}
-      <ClientOperationsListSection
-        operations={operations}
-        loadFailed={operationsLoadFailed}
-      />
+      <ClientOperationsListSection operations={operations} />
     </div>
   );
 }

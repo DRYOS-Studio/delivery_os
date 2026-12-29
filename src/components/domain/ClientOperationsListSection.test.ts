@@ -32,14 +32,8 @@ describe("ClientOperationsListSection", () => {
     expect(html).toContain("Em operação");
   });
 
-  it("mostra Sem operação quando a lista está vazia e a carga teve sucesso", () => {
+  it("mostra Sem operação quando a lista está vazia", () => {
     const html = renderSection({ operations: [] });
     expect(html).toContain("Sem operação");
-  });
-
-  it("não mostra Sem operação quando a carga falhou", () => {
-    const html = renderSection({ operations: [], loadFailed: true });
-    expect(html).not.toContain("Sem operação");
-    expect(html).toContain("Não foi possível carregar as operações");
   });
 });

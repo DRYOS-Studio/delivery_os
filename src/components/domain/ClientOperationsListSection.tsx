@@ -8,23 +8,15 @@ import {
 
 type Props = {
   operations: OperationCardData[];
-  loadFailed?: boolean;
 };
 
-export function ClientOperationsListSection({
-  operations,
-  loadFailed = false,
-}: Props) {
+export function ClientOperationsListSection({ operations }: Props) {
   return (
     <section className="mb-7">
       <h2 className="font-display text-lg font-semibold text-ink mb-4">
         Operações
       </h2>
-      {loadFailed ? (
-        <p className="text-sm text-mute">
-          Não foi possível carregar as operações. Tente de novo em instantes.
-        </p>
-      ) : operations.length === 0 ? (
+      {operations.length === 0 ? (
         <p className="text-sm text-mute">Sem operação</p>
       ) : (
         <ul className="bg-card border border-line rounded shadow-sm overflow-hidden">
