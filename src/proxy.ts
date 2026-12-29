@@ -1,38 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import {
+  clearLocalSessionIfAuthRejected,
+  fetchProfileRole,
+  profileUnavailableResponse,
+  resolveProxyIdentity,
+} from "@/lib/auth/proxy-helpers";
 
 function requiredEnv(key: string): string {
   const value = process.env[key];
   if (!value) throw new Error(`Missing required env var: ${key}`);
   return value;
-}
-
-/** Rede por request no proxy (referência para medição — ver PR 3a). */
-export const PROXY_NETWORK_AUTH_CALLS_BEFORE_GETCLAIMS = {
-  /** `auth.getUser()` → GET /auth/v1/user em toda navegação com sessão. */
-  getUser: 1,
-  /** `profiles` role lookup (PostgREST). */
-  profiles: 1,
-} as const;
-
-/** Com JWT assimétrico (ES256): sem ida a /user em token válido não expirado. */
-export const PROXY_NETWORK_AUTH_CALLS_AFTER_GETCLAIMS_ES256 = {
-  /** getClaims: sessão local + verify JWT; JWKS amortizado em memória. */
-  authUserEndpoint: 0,
-  /** Refresh só quando access token perto do vencimento (igual ao fluxo anterior via sessão). */
-  authTokenRefresh: "conditional" as const,
-  profiles: 1,
-} as const;
-
-async function failClosedProfileError(
-  supabase: ReturnType<typeof createServerClient>,
-  request: NextRequest,
-): Promise<NextResponse> {
-  await supabase.auth.signOut();
-  const loginUrl = new URL("/login", request.url);
-  loginUrl.searchParams.set("error", "permissions");
-  return NextResponse.redirect(loginUrl);
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
@@ -58,13 +37,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     },
   );
 
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-
-  const userId =
-    !claimsError && claimsData?.claims?.sub
-      ? String(claimsData.claims.sub)
-      : null;
+  const { userId } = await resolveProxyIdentity(supabase);
 
   const { pathname, search } = request.nextUrl;
   const publicPath = isPublicPath(pathname);
@@ -76,19 +49,20 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  if (userId && pathname === "/login") {
+    const sessionValid = await clearLocalSessionIfAuthRejected(supabase);
+    if (!sessionValid) {
+      return response;
+    }
+  }
+
   let role: string | null = null;
   if (userId) {
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (profileError) {
-      return failClosedProfileError(supabase, request);
+    const profileResult = await fetchProfileRole(supabase, userId);
+    if (!profileResult.ok) {
+      return profileUnavailableResponse(request, response);
     }
-
-    role = profile?.role ?? null;
+    role = profileResult.role;
 
     if (role === "partner") {
       if (pathname.startsWith("/api/mcp")) {

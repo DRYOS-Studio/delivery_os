@@ -13,6 +13,7 @@ import type { ActivityFormatContext } from "@/lib/utils/activity-format";
 import type { ActivityListFilters } from "@/lib/utils/activity-filters";
 import { createServer } from "@/lib/db/client";
 import { err, ok, type ActionResult } from "@/lib/actions/_types";
+import { requireUserAction } from "@/lib/auth/server";
 
 export type ActivityFeedScope =
   | { kind: "task"; taskId: string }
@@ -66,6 +67,9 @@ export async function fetchActivityFeedAction(
   scope: ActivityFeedScope,
   filters: ActivityListFilters,
 ): Promise<ActionResult<ActivityFeedPayload>> {
+  const auth = await requireUserAction();
+  if (!auth.ok) return auth;
+
   const allowed = await assertCanLoadScope(scope);
   if (!allowed) return err("Sem permissão para ver este histórico.", "forbidden");
 
