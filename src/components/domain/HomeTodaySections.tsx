@@ -51,7 +51,7 @@ export async function HomeTodayHeader({
   personId: string | null;
   userEmail: string | null | undefined;
 }) {
-  const taskData = await loadHomeTodayTasks({ isAdmin, personId });
+  const taskData = await loadHomeTodayTasks(isAdmin, personId);
   const greeting = homeGreetingLine(nameFromEmail(userEmail));
   const subtitle = homeActionSubtitle(taskData.queueCounts, greeting);
 
@@ -89,7 +89,7 @@ export async function HomeFinanceKpisSection({
     const [cashFlow, dre, taskData] = await Promise.all([
       loadRealCashFlowSummary(asOf),
       loadDreCompetenceSummary(competenceYm),
-      loadHomeTodayTasks({ isAdmin, personId }),
+      loadHomeTodayTasks(isAdmin, personId),
     ]);
     return (
       <HomeFinanceKpisDisplay
@@ -122,7 +122,7 @@ export async function HomeTodayBody({
   const todayYmd = homeTodayYmd();
   const [taskData, operations, attentionFrentes, staleFrenteCount] =
     await Promise.all([
-      loadHomeTodayTasks({ isAdmin, personId }),
+      loadHomeTodayTasks(isAdmin, personId),
       getActiveOperations({ deliveryOnly: true }),
       listFrentesNeedingAttention(),
       countHomeStaleFrentes(),

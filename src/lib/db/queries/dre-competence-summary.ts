@@ -1,7 +1,7 @@
 import { createServer } from "@/lib/db/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { getFinancialSettings } from "@/lib/db/queries/financial-settings";
+import { financialSettingsForLoader } from "@/lib/db/queries/financial-settings-for-loader";
 import { loadActiveOperationIdsForFinance } from "@/lib/db/queries/active-operation-ids-for-finance";
 import { getOperationsMonthlyCostsBatch } from "@/lib/db/queries/operation-costs";
 import {
@@ -34,7 +34,7 @@ export async function loadDreCompetenceSummary(
     disbRes,
     payablesRes,
   ] = await Promise.all([
-    getFinancialSettings(),
+    financialSettingsForLoader(client),
     supabase
       .from("client_charges")
       .select(

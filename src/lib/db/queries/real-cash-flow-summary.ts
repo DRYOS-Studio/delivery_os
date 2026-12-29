@@ -1,7 +1,7 @@
 import { createServer } from "@/lib/db/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { getFinancialSettings } from "@/lib/db/queries/financial-settings";
+import { financialSettingsForLoader } from "@/lib/db/queries/financial-settings-for-loader";
 import {
   listAccountsPayable,
   type AccountPayableRow,
@@ -33,7 +33,7 @@ export async function loadRealCashFlowSummary(
   accountsPayablePrefetched?: AccountPayableRow[],
 ): Promise<RealCashFlowSummary & { asOf: string }> {
   const supabase = client ?? (await createServer());
-  const settings = await getFinancialSettings();
+  const settings = await financialSettingsForLoader(client);
 
   const payablesPromise =
     accountsPayablePrefetched !== undefined

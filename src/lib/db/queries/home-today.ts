@@ -95,4 +95,7 @@ async function loadHomeTodayTasksImpl(options: {
   };
 }
 
-export const loadHomeTodayTasks = cache(loadHomeTodayTasksImpl);
+export const loadHomeTodayTasks = cache(
+  (isAdmin: boolean, personId: string | null): Promise<HomeTodayTaskData> =>
+    loadHomeTodayTasksImpl({ isAdmin, personId }),
+);

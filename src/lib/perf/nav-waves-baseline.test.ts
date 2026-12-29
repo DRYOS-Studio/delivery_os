@@ -29,6 +29,22 @@ describe("perf — ondas estáticas (pós)", () => {
     expect(src).toContain("Promise.all");
     expect(src).toContain("buildHomeTasksListPresentation");
     expect(src).not.toContain("buildTasksListPresentation");
+    expect(src).toMatch(
+      /loadHomeTodayTasks = cache\(\s*\n?\s*\(isAdmin: boolean, personId: string \| null\)/,
+    );
+  });
+
+  it("loaders financeiros repassam client explícito para settings", () => {
+    const cash = readFileSync(
+      join(root, "src/lib/db/queries/real-cash-flow-summary.ts"),
+      "utf8",
+    );
+    const dre = readFileSync(
+      join(root, "src/lib/db/queries/dre-competence-summary.ts"),
+      "utf8",
+    );
+    expect(cash).toContain("financialSettingsForLoader(client)");
+    expect(dre).toContain("financialSettingsForLoader(client)");
   });
 
   it("Financeiro visão: accounts_payable uma vez no lote", () => {
