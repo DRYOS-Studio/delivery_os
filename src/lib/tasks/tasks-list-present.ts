@@ -9,6 +9,10 @@ import {
   splitWaitingClientBand,
 } from "@/lib/tasks/task-list-grouping";
 import {
+  splitHomeExecutionQueue,
+  type HomeQueueSections,
+} from "@/lib/home/home-queue";
+import {
   latestWaitingClientSinceFromEvents,
   mergeWaitingClientSince,
   sortByStalledDaysDesc,
@@ -21,6 +25,8 @@ export type TasksListPresentation = {
   stalledLabelByTaskId: Record<string, string>;
   executionTasks: CrossFrenteTaskRow[];
   waitingClientTasks: CrossFrenteTaskRow[];
+  /** Só na aba abertas: fila executável por urgência. */
+  executionSections: HomeQueueSections | null;
 };
 
 /** Home: sem totais de subtarefa; eventos de stalled em paralelo com a partição. */
@@ -28,7 +34,9 @@ export async function buildHomeTasksListPresentation(
   tasks: CrossFrenteTaskRow[],
   filter: TaskListFilter,
   todayYmd: string,
-): Promise<Omit<TasksListPresentation, "subtaskTotals">> {
+): Promise<
+  Omit<TasksListPresentation, "subtaskTotals" | "executionSections">
+> {
   const { waitingClient, execution } = splitWaitingClientBand(tasks, filter);
 
   if (waitingClient.length === 0) {
@@ -114,14 +122,24 @@ export async function buildTasksListPresentation(
   filter: TaskListFilter,
   todayYmd: string,
 ): Promise<TasksListPresentation> {
-  const parentIds = parentIdsForSubtaskTotals(tasks);
-  const subtaskTotals =
-    parentIds.length > 0
-      ? await getSubtaskTotalsByParentIds(parentIds)
-      : {};
-
   const { waitingClient, execution } = splitWaitingClientBand(tasks, filter);
   const stalledLabelByTaskId: Record<string, string> = {};
+  const parentIds = parentIdsForSubtaskTotals(tasks);
+  const waitingIds = waitingClient.map((t) => t.id);
+
+  const [subtaskTotals, events] = await Promise.all([
+    parentIds.length > 0
+      ? getSubtaskTotalsByParentIds(parentIds)
+      : Promise.resolve({} as Record<string, { done: number; total: number }>),
+    waitingIds.length > 0
+      ? latestWaitingClientStatusEvents(waitingIds)
+      : Promise.resolve([]),
+  ]);
+
+  const executionSections =
+    filter === "open"
+      ? splitHomeExecutionQueue(execution, todayYmd, Number.MAX_SAFE_INTEGER)
+      : null;
 
   if (waitingClient.length === 0) {
     return {
@@ -129,11 +147,9 @@ export async function buildTasksListPresentation(
       stalledLabelByTaskId,
       executionTasks: execution,
       waitingClientTasks: [],
+      executionSections,
     };
   }
-
-  const waitingIds = waitingClient.map((t) => t.id);
-  const events = await latestWaitingClientStatusEvents(waitingIds);
   const fromEvents = latestWaitingClientSinceFromEvents(
     events.map((e) => ({
       subjectId: e.subjectId,
@@ -162,5 +178,6 @@ export async function buildTasksListPresentation(
     stalledLabelByTaskId,
     executionTasks: execution,
     waitingClientTasks,
+    executionSections,
   };
 }

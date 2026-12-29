@@ -119,7 +119,7 @@ export async function HomeTodayBody({
   isAdmin: boolean;
   personId: string | null;
 }) {
-  const todayYmd = homeTodayYmd();
+  const today = homeTodayYmd();
   const [taskData, operations, attentionFrentes, staleFrenteCount] =
     await Promise.all([
       loadHomeTodayTasks(isAdmin, personId),
@@ -133,11 +133,14 @@ export async function HomeTodayBody({
       <HomeMyQueue
         queue={taskData.queue}
         missingPersonLink={taskData.missingPersonLink}
+        today={today}
       />
       <HomeWaitingClient
         tasks={taskData.waitingClient}
         totalCount={taskData.queueCounts.waitingClient}
         stalledLabelByTaskId={taskData.stalledLabelByTaskId}
+        today={today}
+        isAdmin={isAdmin}
       />
       <HomeCriticalOperations operations={operations} />
       <FrentesAttentionSection
@@ -152,7 +155,7 @@ export async function HomeTodayBody({
           {isAdmin ? "Ver todas as operações" : "Ver minhas operações"}
         </Link>
       </p>
-      <span className="sr-only">{todayYmd}</span>
+      <span className="sr-only">{today}</span>
     </div>
   );
 }

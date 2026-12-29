@@ -96,14 +96,13 @@ export function parseTaskPanelId(raw: string | undefined): string | null {
 }
 
 /**
- * Design abre a bancada como painel sobre o `/tasks` atual (mesmos filtros e modo);
- * a URL é compartilhável e `/tasks/<id>` é a página direta. Geral segue no fluxo de edição.
+ * Abre a tarefa num painel sobre o `/tasks` atual (mesmos filtros e modo);
+ * a rota de edição completa continua em `taskEditHref`.
  */
 export function taskOpenHref(
-  task: { id: string; operationId: string; frenteId: string | null; areaId: string | null; taskKind: "general" | "design" },
+  task: { id: string },
   currentQuery: string,
 ): string {
-  if (task.taskKind !== "design") return taskEditHref(task);
   const params = new URLSearchParams(currentQuery);
   params.set("task", task.id);
   return `${BASE_PATH}?${params.toString()}`;
@@ -114,6 +113,38 @@ export function taskPanelCloseHref(currentQuery: string): string {
   params.delete("task");
   const q = params.toString();
   return q ? `${BASE_PATH}?${q}` : BASE_PATH;
+}
+
+/** Query da aba Visão geral (sem path) — usada no painel `?task=` na página da Operação. */
+export function operationVisaoPanelQuery(
+  tab: string,
+  extra?: string,
+): string {
+  const params = new URLSearchParams(extra ?? "");
+  params.set("tab", tab);
+  return params.toString();
+}
+
+export function operationTaskOpenHref(
+  taskId: string,
+  operationId: string,
+  queryWithoutTask: string,
+): string {
+  const params = new URLSearchParams(queryWithoutTask);
+  if (!params.get("tab")) params.set("tab", "visao");
+  params.set("task", taskId);
+  return `/operations/${operationId}?${params.toString()}`;
+}
+
+export function operationTaskPanelCloseHref(
+  operationId: string,
+  currentQuery: string,
+): string {
+  const params = new URLSearchParams(currentQuery);
+  params.delete("task");
+  if (!params.get("tab")) params.set("tab", "visao");
+  const q = params.toString();
+  return `/operations/${operationId}?${q}`;
 }
 
 /** Prefixo técnico de `dbErr` (`changeTaskStatusAction: …`) sai da mensagem. */

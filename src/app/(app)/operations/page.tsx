@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { OperationsSearch } from "@/components/domain/OperationsSearch";
+import { OperationsStatusTabs } from "@/components/domain/OperationsStatusTabs";
 import { OperationsTable } from "@/components/domain/OperationsTable";
 import { RestoreButton } from "@/components/domain/RestoreButton";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -10,16 +11,26 @@ import {
   countActiveOperations,
   listOperations,
 } from "@/lib/db/queries/operations";
+import { fetchOperationOpenTaskCounts } from "@/lib/operations/operation-open-task-counts";
+import {
+  countOperationsForStatusChips,
+  countTerminalNonArchived,
+  filterOperationsByStatus,
+  operationsListSubtitle,
+} from "@/lib/operations/operations-list-status";
+import { normalizeStatusFilter } from "@/lib/utils/status-filter";
 
-type SearchParams = Promise<{ q?: string }>;
+type SearchParams = Promise<{ q?: string; status?: string }>;
 
 export default async function Page({
   searchParams,
 }: {
   searchParams: SearchParams;
 }) {
-  const { q } = await searchParams;
-  const [operations, total, profile] = await Promise.all([
+  const { q, status: statusRaw } = await searchParams;
+  const status = normalizeStatusFilter(statusRaw);
+
+  const [operations, activeCount, profile] = await Promise.all([
     listOperations({ search: q, includeArchived: true }),
     countActiveOperations(),
     getProfile(),
@@ -28,7 +39,17 @@ export default async function Page({
   const active = operations.filter((o) => o.archivedAt === null);
   const archived = operations.filter((o) => o.archivedAt !== null);
 
-  const subtitle = `${total} ${total === 1 ? "Operação ativa" : "Operações ativas"}`;
+  const chipCounts = countOperationsForStatusChips(active);
+  const filteredActive = filterOperationsByStatus(active, status);
+  const terminalCount = countTerminalNonArchived(active);
+  const subtitle = operationsListSubtitle(activeCount, terminalCount);
+
+  const taskCountsResult = await fetchOperationOpenTaskCounts(
+    filteredActive.map((o) => o.id),
+  );
+  const taskCountsByOperationId =
+    taskCountsResult.ok ? taskCountsResult.byOperationId : undefined;
+  const taskCountsFailed = !taskCountsResult.ok;
 
   return (
     <>
@@ -46,11 +67,20 @@ export default async function Page({
           ) : null
         }
       />
-      <OperationsSearch initialQuery={q ?? ""} />
+      <OperationsSearch initialQuery={q ?? ""} statusFilter={status} />
+      <OperationsStatusTabs
+        counts={chipCounts}
+        active={status}
+        {...(q ? { searchQuery: q } : {})}
+      />
       <OperationsTable
-        operations={active}
-        hasSearch={!!q}
+        operations={filteredActive}
+        hasSearch={!!q || status !== "todas"}
         isAdmin={isAdmin}
+        taskCountsFailed={taskCountsFailed}
+        {...(taskCountsByOperationId
+          ? { taskCountsByOperationId }
+          : {})}
       />
 
       {isAdmin && archived.length > 0 && (

@@ -62,5 +62,16 @@ describe("buildTasksListPresentation", () => {
     expect(result.waitingClientTasks.map((t) => t.id)).toEqual(["w"]);
     expect(result.executionTasks.map((t) => t.id)).toEqual(["mae", "exec"]);
     expect(result.stalledLabelByTaskId.w).toBeDefined();
+    expect(result.executionSections?.overdue).toEqual([]);
+    expect(result.executionSections?.today).toEqual([]);
+    expect(result.executionSections?.inProgress.map((t) => t.id).sort()).toEqual(
+      ["exec", "mae"],
+    );
+  });
+
+  it("não monta seções de urgência fora da aba abertas", async () => {
+    const tasks = [row("done", "done")];
+    const result = await buildTasksListPresentation(tasks, "done", "2026-01-10");
+    expect(result.executionSections).toBeNull();
   });
 });

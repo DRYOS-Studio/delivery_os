@@ -1,5 +1,6 @@
 "use server";
 
+import { requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import type { Json } from "@/lib/db/types";
 
@@ -16,6 +17,9 @@ export async function logProfileActivity(
   newValue: unknown,
   metadata: Record<string, unknown> = {},
 ): Promise<void> {
+  const auth = await requireUserAction();
+  if (!auth.ok) return;
+
   const supabase = await createServer();
   await supabase.rpc("log_activity_event", {
     p_subject_type: "profile",

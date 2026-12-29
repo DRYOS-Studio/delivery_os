@@ -7,12 +7,13 @@ import { AreaTasksSection } from "@/components/domain/AreaTasksSection";
 import { AttachmentsSection } from "@/components/domain/AttachmentsSection";
 import { CostSavedBanner } from "@/components/domain/CostSavedBanner";
 import { CostsTab } from "@/components/domain/CostsTab";
-import { FinanceCards } from "@/components/domain/FinanceCards";
 import { FrentesListSection } from "@/components/domain/FrentesListSection";
+import { OperationRepositoriesCollapsible } from "@/components/domain/OperationRepositoriesCollapsible";
+import { OperationVisaoWork } from "@/components/domain/OperationVisaoWork";
+import { OperationVisaoWorkSkeleton } from "@/components/domain/OperationVisaoWorkSkeleton";
 import { MeetingsDecisionsTimeline } from "@/components/domain/MeetingsDecisionsTimeline";
 import { OperationRiskBlockersSection } from "@/components/domain/OperationRiskBlockersSection";
 import { OperationHero } from "@/components/domain/OperationHero";
-import { RepositoryLinksPanel } from "@/components/domain/RepositoryLinksPanel";
 import { OperationVillainsSection } from "@/components/domain/OperationVillainsSection";
 import { PublicLinksSection } from "@/components/domain/PublicLinksSection";
 import { QuickWinsSection } from "@/components/domain/QuickWinsSection";
@@ -82,6 +83,7 @@ import {
   listAreaTasksByOperation,
 } from "@/lib/db/queries/tasks";
 import { listVillainNarratives } from "@/lib/db/queries/villain-narratives";
+import { parseTaskPanelId } from "@/lib/tasks/tasks-view";
 import { relativeFromNow } from "@/lib/utils/date";
 import { getCurrentPeriod } from "@/lib/utils/period";
 import { getBaseUrl } from "@/lib/utils/url";
@@ -235,7 +237,7 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; task?: string }>;
 }) {
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
@@ -267,7 +269,7 @@ export default async function Page({
     attachmentsCount,
     openIncidentsCount,
     hubPresence,
-    { tab: tabRaw },
+    { tab: tabRaw, task: taskRaw },
   ] = await Promise.all([
     getProfile(),
     opPromise,
@@ -304,6 +306,8 @@ export default async function Page({
     isAdmin: Boolean(isAdmin),
     showAreaTab,
   });
+  const panelTaskId =
+    tab === "visao" ? parseTaskPanelId(taskRaw) : null;
 
   // Onda 2 — só o que depende dos gates: custos (precisa de isAdmin; NUNCA
   // roda pra member — antes rodava e o resultado era descartado; pra admin
@@ -356,7 +360,6 @@ export default async function Page({
         briefingFreshness={briefingFreshness}
         isAdmin={isAdmin}
         margin={margin}
-        repositoryLinks={repositoryLinks}
       />
 
       <OperationHubNav
@@ -385,20 +388,28 @@ export default async function Page({
 
       {tab === "visao" && (
         <>
+          <Suspense fallback={<OperationVisaoWorkSkeleton />}>
+            <OperationVisaoWork
+              operationId={op.id}
+              clientId={op.client.id}
+              frentes={op.frentes}
+              tab={tab}
+              panelTaskId={panelTaskId}
+            />
+          </Suspense>
           {(repositoryLinks.length > 0 || canWrite) && (
-            <div className="mb-7 border border-line rounded p-4 bg-card">
-              <RepositoryLinksPanel
-                scope={{
-                  kind: "operation",
-                  clientId: op.client.id,
-                  operationId: op.id,
-                }}
-                displayLinks={repositoryLinks}
-                manageableLinks={operationOnlyLinks}
-                canManageLocal={canWrite}
-                hint="Repositórios da Operação somam-se aos do Cliente; cada link mostra o escopo."
-              />
-            </div>
+            <OperationRepositoriesCollapsible
+              count={repositoryLinks.length}
+              scope={{
+                kind: "operation",
+                clientId: op.client.id,
+                operationId: op.id,
+              }}
+              displayLinks={repositoryLinks}
+              manageableLinks={operationOnlyLinks}
+              canManageLocal={canWrite}
+              hint="Repositórios da Operação somam-se aos do Cliente; cada link mostra o escopo."
+            />
           )}
           <OperationVillainsSection
             items={operationVillains}
@@ -420,7 +431,6 @@ export default async function Page({
             catalogItems={quickWinCatalogItems}
             isAdmin={isAdmin}
           />
-          <FinanceCards op={op} isAdmin={isAdmin} />
           <ActivityFeedSection
             events={activityEvents}
             scope={{ kind: "operation", operationId: id }}
