@@ -285,17 +285,14 @@ export default async function Page({
   ]);
   if (!op) notFound();
 
-  const [repositoryLinks, operationOnlyLinks] = await Promise.all([
-    listRepositoryLinksForOperation(op.client.id, op.id),
-    listRepositoryLinksScopedToOperationOnly(op.id),
-  ]);
-
   const isAdmin = profile?.role === "admin";
-  // Frente arquivada não aparece em nenhuma outra tela (getFrente e o embed de
-  // getOperation filtram) — é aqui que o restore item-a-item existe.
-  const archivedFrentes = isAdmin
-    ? await listArchivedFrentesByOperation(id)
-    : [];
+
+  const [repositoryLinks, operationOnlyLinks, archivedFrentes] =
+    await Promise.all([
+      listRepositoryLinksForOperation(op.client.id, op.id),
+      listRepositoryLinksScopedToOperationOnly(op.id),
+      isAdmin ? listArchivedFrentesByOperation(id) : Promise.resolve([]),
+    ]);
   // Aba "Área / Interno" só pra quem tem acesso de área: vê tarefa de área OU
   // pode criar (admin / membro de área com concessão). Some pro resto.
   const showAreaTab = areaTasksCount > 0 || canCreateAreaTask;

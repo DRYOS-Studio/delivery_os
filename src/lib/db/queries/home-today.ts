@@ -1,5 +1,13 @@
-import { listTasks, type CrossFrenteTaskRow } from "@/lib/db/queries/tasks";
-import { buildTasksListPresentation } from "@/lib/tasks/tasks-list-present";
+import {
+  countOpenWaitingClientTasks,
+  listOpenWaitingClientTasksForHome,
+  listTasks,
+  type CrossFrenteTaskRow,
+} from "@/lib/db/queries/tasks";
+import {
+  buildHomeTasksListPresentation,
+  buildHomeWaitingClientPresentation,
+} from "@/lib/tasks/tasks-list-present";
 import {
   HOME_WAITING_CLIENT_LIMIT,
   countHomeQueueTotals,
@@ -25,38 +33,50 @@ export async function loadHomeTodayTasks(options: {
   const todayYmd = homeTodayYmd();
   const assigneeForQueue = options.personId ?? undefined;
 
-  const myTasks = await listTasks("open", assigneeForQueue);
+  const [myTasks, adminWaitingRows, adminWaitingCount] = await Promise.all([
+    listTasks("open", assigneeForQueue),
+    options.isAdmin ? listOpenWaitingClientTasksForHome() : null,
+    options.isAdmin ? countOpenWaitingClientTasks() : null,
+  ]);
 
-  const queuePresentation = await buildTasksListPresentation(
+  const myPresentation = await buildHomeTasksListPresentation(
     myTasks,
     "open",
     todayYmd,
   );
 
-  let waitingClientSource = queuePresentation.waitingClientTasks;
-  let stalledLabelByTaskId = queuePresentation.stalledLabelByTaskId;
+  let waitingClientSource: CrossFrenteTaskRow[];
+  let stalledLabelByTaskId: Record<string, string>;
+  let waitingClientCount: number;
 
-  if (options.isAdmin) {
-    const allPresentation = await buildTasksListPresentation(
-      await listTasks("open", undefined),
-      "open",
+  if (options.isAdmin && adminWaitingRows !== null && adminWaitingCount !== null) {
+    const adminWaitingPresentation = await buildHomeWaitingClientPresentation(
+      adminWaitingRows,
       todayYmd,
     );
-    waitingClientSource = allPresentation.waitingClientTasks;
-    stalledLabelByTaskId = allPresentation.stalledLabelByTaskId;
+    waitingClientSource = adminWaitingPresentation.waitingClientTasks;
+    stalledLabelByTaskId = adminWaitingPresentation.stalledLabelByTaskId;
+    waitingClientCount = adminWaitingCount;
+  } else {
+    waitingClientSource = myPresentation.waitingClientTasks;
+    stalledLabelByTaskId = myPresentation.stalledLabelByTaskId;
+    waitingClientCount = waitingClientSource.length;
   }
 
   const waitingClient = waitingClientSource.slice(0, HOME_WAITING_CLIENT_LIMIT);
 
   const queue = splitHomeExecutionQueue(
-    queuePresentation.executionTasks,
+    myPresentation.executionTasks,
     todayYmd,
   );
   const queueCounts = countHomeQueueTotals(
-    queuePresentation.executionTasks,
+    myPresentation.executionTasks,
     waitingClientSource,
     todayYmd,
   );
+  if (options.isAdmin) {
+    queueCounts.waitingClient = waitingClientCount;
+  }
 
   return {
     todayYmd,

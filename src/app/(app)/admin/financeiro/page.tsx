@@ -40,11 +40,10 @@ export default async function AdminFinanceiroPage({
   const defaultCompetenceYm = asOf.slice(0, 7);
   const nav = resolveAdminFinanceNavigation(params, defaultCompetenceYm);
 
-  const financialSettings = await getFinancialSettings();
-
   if (nav.section === "visao") {
-    const [cashFlow, dre, receivablesSummary, accountsPayable] =
+    const [financialSettings, cashFlow, dre, receivablesSummary, accountsPayable] =
       await Promise.all([
+        getFinancialSettings(),
         loadRealCashFlowSummary(asOf),
         loadDreCompetenceSummary(nav.competenceYm),
         loadAdminReceivablesSummary(undefined, asOf),
@@ -78,6 +77,7 @@ export default async function AdminFinanceiroPage({
   }
 
   if (nav.section === "configuracoes") {
+    const financialSettings = await getFinancialSettings();
     return (
       <>
         <PageHeader

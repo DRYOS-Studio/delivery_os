@@ -22,7 +22,15 @@ import {
 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ComponentType, type SVGProps } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type SVGProps,
+} from "react";
+import { useAppNavigation } from "@/components/layout/AppNavigationProvider";
+import { isSameSection } from "@/lib/navigation/section-path";
 import { Pill } from "@/components/ui/Pill";
 import { cn } from "@/lib/utils/cn";
 
@@ -52,15 +60,26 @@ function isParent(item: NavItem): item is NavParent {
   return "children" in item;
 }
 
-function NavLinkPendingDot() {
+function NavLinkPendingWatcher({
+  href,
+  onSettled,
+}: {
+  href: string;
+  onSettled: () => void;
+}) {
   const { pending } = useLinkStatus();
-  if (!pending) return null;
-  return (
-    <span
-      aria-hidden
-      className="absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-oak animate-pulse"
-    />
-  );
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (pending) {
+      wasPending.current = true;
+      return;
+    }
+    if (wasPending.current) {
+      wasPending.current = false;
+      onSettled();
+    }
+  }, [pending, onSettled]);
+  return null;
 }
 
 function isLeafActive(item: NavLeaf, pathname: string): boolean {
@@ -191,18 +210,23 @@ function LeafLink({
   hotCritDisplay?: string | null;
   indent?: boolean;
 }) {
-  const isActive = isLeafActive(item, pathname);
+  const { beginSectionNavigation, isNavItemActive, pending, clearPendingNavigation } =
+    useAppNavigation();
+  const pathnameActive = isLeafActive(item, pathname);
+  const isActive = isNavItemActive(item.href, pathnameActive);
   const Icon = item.icon;
   return (
     <Link
       href={item.href}
       prefetch={false}
+      onClick={() => beginSectionNavigation(item.href)}
       className={cn(
         "relative flex items-center gap-2 px-3 py-1.5 rounded-sm text-sm font-medium transition-colors",
         indent && "pl-9",
         isActive
           ? "bg-oak-50 text-oak"
           : "text-mute hover:text-ink hover:bg-surface",
+        pending && isSameSection(item.href, pending.targetPath) && "ring-1 ring-oak/30",
       )}
     >
       <Icon className="w-4 h-4" strokeWidth={1.75} />
@@ -217,7 +241,18 @@ function LeafLink({
           {item.count}
         </Pill>
       )}
-      <NavLinkPendingDot />
+      <NavLinkPendingWatcher
+        href={item.href}
+        onSettled={() => {
+          if (
+            pending &&
+            isSameSection(item.href, pending.targetPath) &&
+            !isLeafActive(item, pathname)
+          ) {
+            clearPendingNavigation();
+          }
+        }}
+      />
     </Link>
   );
 }

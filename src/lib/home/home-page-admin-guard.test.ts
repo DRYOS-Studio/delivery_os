@@ -31,7 +31,8 @@ describe("Home / — gate financeiro admin", () => {
       "utf8",
     );
     expect(homeToday).toMatch(/if\s*\(\s*options\.isAdmin\s*\)/);
-    expect(homeToday).toContain('listTasks("open", undefined)');
+    expect(homeToday).toContain("listOpenWaitingClientTasksForHome");
+    expect(homeToday).toContain("countOpenWaitingClientTasks");
     expect(homeToday).toContain("assigneeForQueue");
   });
 });

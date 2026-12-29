@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -28,7 +29,7 @@ function mapRow(r: Database["public"]["Tables"]["financial_settings"]["Row"]): F
   };
 }
 
-export async function getFinancialSettings(
+async function getFinancialSettingsUncached(
   supabase?: SupabaseClient<Database>,
 ): Promise<FinancialSettingsRow> {
   const db = supabase ?? (await createServer());
@@ -52,6 +53,9 @@ export async function getFinancialSettings(
   }
   return mapRow(data);
 }
+
+/** Por requisição RSC — deduplica leituras no financeiro/overview. */
+export const getFinancialSettings = cache(getFinancialSettingsUncached);
 
 export async function upsertFinancialSettings(
   input: {
