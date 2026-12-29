@@ -115,6 +115,38 @@ export function taskPanelCloseHref(currentQuery: string): string {
   return q ? `${BASE_PATH}?${q}` : BASE_PATH;
 }
 
+/** Query da aba Visão geral (sem path) — usada no painel `?task=` na página da Operação. */
+export function operationVisaoPanelQuery(
+  tab: string,
+  extra?: string,
+): string {
+  const params = new URLSearchParams(extra ?? "");
+  params.set("tab", tab);
+  return params.toString();
+}
+
+export function operationTaskOpenHref(
+  taskId: string,
+  operationId: string,
+  queryWithoutTask: string,
+): string {
+  const params = new URLSearchParams(queryWithoutTask);
+  if (!params.get("tab")) params.set("tab", "visao");
+  params.set("task", taskId);
+  return `/operations/${operationId}?${params.toString()}`;
+}
+
+export function operationTaskPanelCloseHref(
+  operationId: string,
+  currentQuery: string,
+): string {
+  const params = new URLSearchParams(currentQuery);
+  params.delete("task");
+  if (!params.get("tab")) params.set("tab", "visao");
+  const q = params.toString();
+  return `/operations/${operationId}?${q}`;
+}
+
 /** Prefixo técnico de `dbErr` (`changeTaskStatusAction: …`) sai da mensagem. */
 const TECH_PREFIX = /^[a-z][a-zA-Z0-9_]*: /;
 

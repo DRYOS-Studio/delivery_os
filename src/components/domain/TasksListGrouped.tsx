@@ -18,6 +18,7 @@ type BandProps = {
   currentQuery: string;
   showStalled: boolean;
   today: string;
+  resolveOpenHref?: (task: { id: string }) => string;
 };
 
 type Props = Omit<BandProps, "showStalled"> & {
@@ -76,6 +77,9 @@ function TaskGroupList({
                   task={t}
                   showAssignee={props.showAssignee}
                   currentQuery={props.currentQuery}
+                  {...(props.resolveOpenHref
+                    ? { resolveOpenHref: props.resolveOpenHref }
+                    : {})}
                   today={props.today}
                   {...(subtasks ? { subtasks } : {})}
                   {...(showStalled && props.stalledLabelByTaskId[t.id]
@@ -92,6 +96,9 @@ function TaskGroupList({
                   task={c}
                   showAssignee={props.showAssignee}
                   currentQuery={props.currentQuery}
+                  {...(props.resolveOpenHref
+                    ? { resolveOpenHref: props.resolveOpenHref }
+                    : {})}
                   today={props.today}
                   isSubtask
                 />
