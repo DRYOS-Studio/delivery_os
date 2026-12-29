@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TaskCommentsSection } from "@/components/domain/TaskCommentsSection";
 import { TaskStatusSelect } from "@/components/domain/TaskStatusSelect";
 import { StatusLineControl } from "@/components/domain/StatusLineControl";
@@ -61,6 +61,10 @@ export function TaskGeneralPanel({
   const [saving, setSaving] = useState<"status" | "due" | "assignees" | null>(
     null,
   );
+
+  useEffect(() => {
+    setStatus(initialTask.status);
+  }, [initialTask.id, initialTask.status]);
 
   const editHref = taskEditHref(initialTask);
 
@@ -148,6 +152,7 @@ export function TaskGeneralPanel({
             taskTitle={initialTask.title}
             currentStatus={status}
             taskKind={initialTask.taskKind}
+            onStatusCommitted={(next) => setStatus(next)}
           />
           <span className="text-xs text-mute font-body">
             {statusLabel(status, catalog)}

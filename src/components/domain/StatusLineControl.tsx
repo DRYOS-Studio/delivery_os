@@ -21,6 +21,7 @@ type Props = {
   taskTitle: string;
   currentStatus: TaskStatus;
   taskKind?: TaskKind;
+  onStatusCommitted?: (next: TaskStatus) => void;
 };
 
 export function StatusLineControl({
@@ -28,6 +29,7 @@ export function StatusLineControl({
   taskTitle,
   currentStatus,
   taskKind = "general",
+  onStatusCommitted,
 }: Props): React.JSX.Element {
   const catalog = useTaskStatusCatalog();
   const router = useRouter();
@@ -82,6 +84,7 @@ export function StatusLineControl({
     }
     setPending(false);
     if (result.ok) {
+      onStatusCommitted?.(next);
       router.refresh();
       return;
     }
@@ -102,6 +105,7 @@ export function StatusLineControl({
         taskTitle={taskTitle}
         currentStatus={currentStatus}
         taskKind={taskKind}
+        {...(onStatusCommitted ? { onStatusCommitted } : {})}
       />
     );
   }
