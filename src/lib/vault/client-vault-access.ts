@@ -38,13 +38,3 @@ export async function checkClientVaultAccess(
   });
   return interpretClientVaultRpc(data, error);
 }
-
-/** Admin ignora o RPC; demais papéis usam can_access_client_vault no banco. */
-export async function resolveClientVaultAccess(
-  supabase: SupabaseClient<Database>,
-  clientId: string,
-  isAdmin: boolean,
-): Promise<ClientVaultAccessResult> {
-  if (isAdmin) return { kind: "allowed" };
-  return checkClientVaultAccess(supabase, clientId);
-}

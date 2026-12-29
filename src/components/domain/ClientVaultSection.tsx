@@ -19,14 +19,13 @@ import { RowEditLink } from "@/components/domain/RowEditLink";
 import { formatDateTimeBR } from "@/lib/utils/date";
 import {
   clientVaultPaths,
-  type VaultPaths,
+  operationVaultPaths,
 } from "@/lib/vault/vault-paths";
 
 type Props = {
   clientId: string;
   credentials: ClientCredentialListRow[];
   auditLogs: ClientCredentialAuditRow[];
-  paths?: VaultPaths;
   vaultContextOperationId?: string;
 };
 
@@ -55,11 +54,12 @@ export function ClientVaultSection({
   clientId,
   credentials,
   auditLogs,
-  paths,
   vaultContextOperationId,
 }: Props): React.JSX.Element {
   const router = useRouter();
-  const vaultPaths = paths ?? clientVaultPaths(clientId);
+  const vaultPaths = vaultContextOperationId
+    ? operationVaultPaths(vaultContextOperationId)
+    : clientVaultPaths(clientId);
   const opCtx = vaultContextOperationId;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

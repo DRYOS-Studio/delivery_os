@@ -1,8 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import {
-  interpretClientVaultRpc,
-  resolveClientVaultAccess,
-} from "@/lib/vault/client-vault-access";
+import { describe, expect, it } from "vitest";
+import { interpretClientVaultRpc } from "@/lib/vault/client-vault-access";
 
 describe("interpretClientVaultRpc", () => {
   it("distingue erro de rpc de acesso negado", () => {
@@ -21,20 +18,5 @@ describe("interpretClientVaultRpc", () => {
     if (stale.kind === "rpc_error") {
       expect(stale.message).toContain("PostgREST");
     }
-  });
-});
-
-describe("resolveClientVaultAccess", () => {
-  it("admin ignora o RPC", async () => {
-    const supabase = {
-      rpc: vi.fn(),
-    };
-    const result = await resolveClientVaultAccess(
-      supabase as never,
-      "client-id",
-      true,
-    );
-    expect(result).toEqual({ kind: "allowed" });
-    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 });

@@ -33,7 +33,6 @@ type Props = {
   frentesCount: number;
   eventosCount: number;
   costsCount?: number;
-  credentialsCount?: number;
   presence: OperationHubPresence;
   attachmentsCount: number;
   openIncidentsCount: number;
@@ -52,7 +51,6 @@ export function OperationHubNav({
   frentesCount,
   eventosCount,
   costsCount,
-  credentialsCount,
   presence,
   attachmentsCount,
   openIncidentsCount,
@@ -68,7 +66,6 @@ export function OperationHubNav({
     frentesCount,
     eventosCount,
     ...(costsCount !== undefined ? { costsCount } : {}),
-    ...(credentialsCount !== undefined ? { credentialsCount } : {}),
   });
   const moreGroups = buildOperationHubMoreMenu({
     operationId,

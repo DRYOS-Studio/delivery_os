@@ -123,13 +123,12 @@ describe("operationHubMoreButtonActive", () => {
 });
 
 describe("normalizeOperationTab", () => {
-  it("membro só por área não normaliza cofre sem URL explícita", () => {
+  it("honra ?tab=cofre na URL mesmo sem permissão de cofre", () => {
     expect(
       normalizeOperationTab({
         raw: "cofre",
         isAdmin: false,
         showAreaTab: true,
-        canAccessVault: false,
       }),
     ).toBe("cofre");
   });
@@ -140,7 +139,6 @@ describe("normalizeOperationTab", () => {
         raw: "inexistente",
         isAdmin: false,
         showAreaTab: false,
-        canAccessVault: true,
       }),
     ).toBe("visao");
   });

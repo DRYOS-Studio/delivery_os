@@ -1,8 +1,7 @@
-import { getProfile } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getOperation } from "@/lib/db/queries/operations";
 import {
-  resolveClientVaultAccess,
+  checkClientVaultAccess,
   type ClientVaultAccessResult,
 } from "@/lib/vault/client-vault-access";
 
@@ -14,7 +13,6 @@ export type OperationVaultFormLoad =
       clientName: string;
       operationName: string;
       operations: { id: string; name: string }[];
-      accessWarning: string | null;
     }
   | { kind: "not_found" }
   | {
@@ -26,14 +24,13 @@ export type OperationVaultFormLoad =
 export async function loadOperationVaultForm(
   operationId: string,
 ): Promise<OperationVaultFormLoad> {
-  const [profile, op] = await Promise.all([getProfile(), getOperation(operationId)]);
+  const op = await getOperation(operationId);
   if (!op) return { kind: "not_found" };
 
-  const isAdmin = profile?.role === "admin";
   const supabase = await createServer();
-  const access = await resolveClientVaultAccess(supabase, op.client.id, isAdmin);
+  const access = await checkClientVaultAccess(supabase, op.client.id);
 
-  if (access.kind === "forbidden") {
+  if (access.kind !== "allowed") {
     return { kind: "blocked", clientId: op.client.id, access };
   }
 
@@ -51,7 +48,5 @@ export async function loadOperationVaultForm(
     clientName: op.client.name,
     operationName: op.name,
     operations: (ops ?? []).map((row) => ({ id: row.id, name: row.name })),
-    accessWarning:
-      access.kind === "rpc_error" ? access.message : null,
   };
 }

@@ -26,12 +26,14 @@ import {
   normalizeOperationTab,
   type OperationTabKey,
 } from "@/lib/utils/operation-hub-nav";
-import { resolveClientVaultAccess } from "@/lib/vault/client-vault-access";
 import {
-  loadClientVaultPage,
+  checkClientVaultAccess,
+  type ClientVaultAccessResult,
+} from "@/lib/vault/client-vault-access";
+import {
+  loadOperationVaultTabPage,
   type ClientVaultPageLoad,
 } from "@/lib/vault/load-client-vault-page";
-import { operationVaultPaths } from "@/lib/vault/vault-paths";
 import { getProfile } from "@/lib/auth/server";
 import { RestoreButton } from "@/components/domain/RestoreButton";
 import { getOperationMonthlyCosts } from "@/lib/db/queries/operation-costs";
@@ -211,7 +213,7 @@ async function loadTabContent(
     case "cofre": {
       if (!canAccessVault) return base;
       const supabase = await createServer();
-      const vaultPage = await loadClientVaultPage(supabase, clientId);
+      const vaultPage = await loadOperationVaultTabPage(supabase, clientId);
       return { ...base, vaultPage };
     }
     // Tabs sem query própria: frentes (op.frentes), briefing e custos (shell).
@@ -243,9 +245,19 @@ export default async function Page({
   // Onda 1 — gates (isAdmin, showAreaTab, notFound cedo) + TUDO que depende só
   // de `id` (counts de badge, gates de escrita): não há razão pra serializar
   // atrás do profile. getProfile já era uma onda serial antes (audit #14).
+  const opPromise = getOperation(id);
+  const vaultAccessPromise: Promise<ClientVaultAccessResult> = opPromise.then(
+    async (operation) => {
+      if (!operation) return { kind: "forbidden" };
+      const supabase = await createServer();
+      return checkClientVaultAccess(supabase, operation.client.id);
+    },
+  );
+
   const [
     profile,
     op,
+    vaultAccess,
     canCreateAreaTask,
     areaTasksCount,
     briefingFreshness,
@@ -258,7 +270,8 @@ export default async function Page({
     { tab: tabRaw },
   ] = await Promise.all([
     getProfile(),
-    getOperation(id),
+    opPromise,
+    vaultAccessPromise,
     canCreateAreaTaskInOperation(id),
     countAreaTasksByOperation(id),
     getBriefingFreshness(id),
@@ -287,19 +300,12 @@ export default async function Page({
   // pode criar (admin / membro de área com concessão). Some pro resto.
   const showAreaTab = areaTasksCount > 0 || canCreateAreaTask;
 
-  const supabase = await createServer();
-  const vaultAccess = await resolveClientVaultAccess(
-    supabase,
-    op.client.id,
-    Boolean(isAdmin),
-  );
   const canAccessVault = vaultAccess.kind === "allowed";
 
   const tab = normalizeOperationTab({
     raw: tabRaw,
     isAdmin: Boolean(isAdmin),
     showAreaTab,
-    canAccessVault,
   });
 
   // Onda 2 — só o que depende dos gates: custos (precisa de isAdmin; NUNCA
@@ -337,9 +343,6 @@ export default async function Page({
     vaultPage,
   } = tabContent;
 
-  const credentialsCount =
-    vaultPage?.kind === "ok" ? vaultPage.credentials.length : undefined;
-
   const margin: MarginResult | null =
     isAdmin && costsBreakdown
       ? computeMargin(op.monthlyRecurringRevenue, costsBreakdown.totalMonthly)
@@ -374,9 +377,6 @@ export default async function Page({
                 costsBreakdown.adHocItems.length +
                 costsBreakdown.upcomingCosts.length,
             }
-          : {})}
-        {...(credentialsCount !== undefined
-          ? { credentialsCount }
           : {})}
         presence={hubPresence}
         attachmentsCount={attachmentsCount}
@@ -588,20 +588,12 @@ export default async function Page({
                 : {})}
             />
           ) : (
-            <>
-              {vaultPage.accessWarning ? (
-                <p className="text-sm text-mute mb-4 border border-line rounded px-3 py-2 bg-card">
-                  Aviso: {vaultPage.accessWarning}
-                </p>
-              ) : null}
-              <ClientVaultSection
-                clientId={op.client.id}
-                credentials={vaultPage.credentials}
-                auditLogs={vaultPage.auditLogs}
-                paths={operationVaultPaths(op.id)}
-                vaultContextOperationId={op.id}
-              />
-            </>
+            <ClientVaultSection
+              clientId={op.client.id}
+              credentials={vaultPage.credentials}
+              auditLogs={vaultPage.auditLogs}
+              vaultContextOperationId={op.id}
+            />
           )}
         </>
       )}

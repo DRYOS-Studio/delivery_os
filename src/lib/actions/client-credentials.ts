@@ -17,6 +17,9 @@ import {
   updateClientCredentialSchema,
 } from "@/lib/validators/client-credential";
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function vaultContextOperationId(formData: FormData): string | null {
   const raw = formData.get("vault_context_operation_id");
   if (typeof raw !== "string" || raw.trim() === "") return null;
@@ -28,7 +31,7 @@ function revalidateVaultPaths(
   contextOperationId?: string | null,
 ) {
   revalidatePath(`/clients/${clientId}/cofre`);
-  if (contextOperationId) {
+  if (contextOperationId && UUID_RE.test(contextOperationId)) {
     revalidatePath(`/operations/${contextOperationId}`);
   }
 }

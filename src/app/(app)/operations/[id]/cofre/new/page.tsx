@@ -34,11 +34,6 @@ export default async function OperationVaultNewPage({
         title="Nova credencial"
         subtitle={`${loaded.clientName} · ${loaded.operationName}`}
       />
-      {loaded.accessWarning ? (
-        <p className="text-sm text-mute mb-4 border border-line rounded px-3 py-2 bg-card">
-          Aviso: {loaded.accessWarning}
-        </p>
-      ) : null}
       <ClientCredentialForm
         clientId={loaded.clientId}
         operations={loaded.operations}

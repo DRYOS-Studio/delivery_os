@@ -55,7 +55,6 @@ export function buildOperationPrimaryTabs(input: {
   frentesCount: number;
   eventosCount: number;
   costsCount?: number;
-  credentialsCount?: number;
 }): OperationPrimaryTab[] {
   const tabs: OperationPrimaryTab[] = [
     { key: "visao", label: "Visão geral" },
@@ -67,13 +66,7 @@ export function buildOperationPrimaryTabs(input: {
     },
   ];
   if (input.canAccessVault) {
-    tabs.push({
-      key: "cofre",
-      label: "Cofre",
-      ...(input.credentialsCount !== undefined
-        ? { count: input.credentialsCount }
-        : {}),
-    });
+    tabs.push({ key: "cofre", label: "Cofre" });
   }
   if (input.isAdmin && input.showCosts) {
     tabs.push({
@@ -278,17 +271,13 @@ export type NormalizeOperationTabInput = {
   raw: string | undefined;
   isAdmin: boolean;
   showAreaTab: boolean;
-  canAccessVault: boolean;
 };
 
-/**
- * `cofre` permanece na URL mesmo sem permissão para renderizar o gate de acesso.
- */
+/** `?tab=cofre` na URL é honrado mesmo sem permissão (gate na página). */
 export function normalizeOperationTab({
   raw,
   isAdmin,
   showAreaTab,
-  canAccessVault,
 }: NormalizeOperationTabInput): OperationTabKey {
   if (raw === "cofre") return "cofre";
 
@@ -300,7 +289,6 @@ export function normalizeOperationTab({
     "anexos",
     "sla",
     "publico",
-    ...(canAccessVault ? (["cofre"] as const) : []),
     ...(showAreaTab ? (["interno"] as const) : []),
     ...(isAdmin ? (["custos"] as const) : []),
   ];
