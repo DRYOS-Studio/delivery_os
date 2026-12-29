@@ -17,11 +17,17 @@ import { Button } from "@/components/ui/Button";
 import { RowDeleteButton } from "@/components/domain/RowDeleteButton";
 import { RowEditLink } from "@/components/domain/RowEditLink";
 import { formatDateTimeBR } from "@/lib/utils/date";
+import {
+  clientVaultPaths,
+  type VaultPaths,
+} from "@/lib/vault/vault-paths";
 
 type Props = {
   clientId: string;
   credentials: ClientCredentialListRow[];
   auditLogs: ClientCredentialAuditRow[];
+  paths?: VaultPaths;
+  vaultContextOperationId?: string;
 };
 
 function auditActionLabel(action: ClientCredentialAuditRow["action"]): string {
@@ -49,8 +55,12 @@ export function ClientVaultSection({
   clientId,
   credentials,
   auditLogs,
+  paths,
+  vaultContextOperationId,
 }: Props): React.JSX.Element {
   const router = useRouter();
+  const vaultPaths = paths ?? clientVaultPaths(clientId);
+  const opCtx = vaultContextOperationId;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Record<string, string>>({});
@@ -58,7 +68,12 @@ export function ClientVaultSection({
   async function onReveal(id: string) {
     setBusy(id);
     setError(null);
-    const res = await revealClientCredentialAction(clientId, id, "reveal");
+    const res = await revealClientCredentialAction(
+      clientId,
+      id,
+      "reveal",
+      opCtx,
+    );
     setBusy(null);
     if (!res.ok) {
       setError(res.error);
@@ -71,7 +86,7 @@ export function ClientVaultSection({
   async function onCopy(id: string) {
     setBusy(id);
     setError(null);
-    const res = await revealClientCredentialAction(clientId, id, "copy");
+    const res = await revealClientCredentialAction(clientId, id, "copy", opCtx);
     setBusy(null);
     if (!res.ok) {
       setError(res.error);
@@ -89,7 +104,7 @@ export function ClientVaultSection({
   async function onArchive(id: string) {
     setBusy(id);
     setError(null);
-    const res = await archiveClientCredentialAction(clientId, id);
+    const res = await archiveClientCredentialAction(clientId, id, opCtx);
     setBusy(null);
     if (!res.ok) setError(res.error);
     else router.refresh();
@@ -98,7 +113,7 @@ export function ClientVaultSection({
   async function onDelete(id: string) {
     setBusy(id);
     setError(null);
-    const res = await deleteClientCredentialAction(clientId, id);
+    const res = await deleteClientCredentialAction(clientId, id, opCtx);
     setBusy(null);
     if (!res.ok) setError(res.error);
     else router.refresh();
@@ -114,7 +129,7 @@ export function ClientVaultSection({
             revelar ou copiar.
           </p>
         </div>
-        <Link href={`/clients/${clientId}/cofre/new`}>
+        <Link href={vaultPaths.newHref}>
           <Button variant="sage" className="min-h-[44px]">
             <Plus className="w-4 h-4" strokeWidth={1.75} />
             Nova credencial
@@ -195,7 +210,7 @@ export function ClientVaultSection({
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <RowEditLink
-                    href={`/clients/${clientId}/cofre/${c.id}/edit`}
+                    href={vaultPaths.editHref(c.id)}
                     data-testid={`client-vault-edit-${c.id}`}
                   />
                   <Button

@@ -133,7 +133,7 @@ describe("buildClientHubMoreMenu — atalhos Adicionar para membro", () => {
     expect(addLabels).not.toContain("Adicionar custo");
   });
 
-  it("membro com cofre liberado vê Nova credencial quando vazio", () => {
+  it("membro com cofre liberado vê item Cofre no Mais quando vazio", () => {
     const menu = buildClientHubMoreMenu({
       clientId,
       isAdmin: false,
@@ -141,6 +141,7 @@ describe("buildClientHubMoreMenu — atalhos Adicionar para membro", () => {
       activeMoreKey: null,
       presence: emptyPresence(),
     });
-    expect(menu.add.some((i) => i.label === "Nova credencial")).toBe(true);
+    expect(menu.modules.some((i) => i.label === "Cofre")).toBe(true);
+    expect(menu.add.some((i) => i.label === "Nova credencial")).toBe(false);
   });
 });

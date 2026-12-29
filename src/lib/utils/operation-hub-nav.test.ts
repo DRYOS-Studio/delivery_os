@@ -3,6 +3,7 @@ import type { OperationHubPresence } from "@/lib/db/queries/operation-hub-presen
 import {
   buildOperationHubMoreMenu,
   buildOperationPrimaryTabs,
+  normalizeOperationTab,
   operationHubMoreButtonActive,
 } from "@/lib/utils/operation-hub-nav";
 
@@ -14,20 +15,34 @@ const basePresence = (): OperationHubPresence => ({
 });
 
 describe("buildOperationPrimaryTabs", () => {
-  it("membro não vê Custos", () => {
+  it("membro sem cofre não vê Cofre nem Custos", () => {
     const tabs = buildOperationPrimaryTabs({
       isAdmin: false,
       showCosts: false,
+      canAccessVault: false,
       frentesCount: 1,
       eventosCount: 2,
     });
     expect(tabs.map((t) => t.key)).toEqual(["visao", "frentes", "eventos"]);
   });
 
+  it("membro com cofre vê aba Cofre vazia", () => {
+    const tabs = buildOperationPrimaryTabs({
+      isAdmin: false,
+      showCosts: false,
+      canAccessVault: true,
+      frentesCount: 1,
+      eventosCount: 0,
+    });
+    expect(tabs.map((t) => t.key)).toContain("cofre");
+    expect(tabs.find((t) => t.key === "cofre")?.label).toBe("Cofre");
+  });
+
   it("admin com custos vê aba Custos", () => {
     const tabs = buildOperationPrimaryTabs({
       isAdmin: true,
       showCosts: true,
+      canAccessVault: true,
       frentesCount: 1,
       eventosCount: 2,
       costsCount: 3,
@@ -103,5 +118,30 @@ describe("operationHubMoreButtonActive", () => {
   it("tabs do Mais deixam o botão Mais ativo", () => {
     expect(operationHubMoreButtonActive("briefing")).toBe(true);
     expect(operationHubMoreButtonActive("frentes")).toBe(false);
+    expect(operationHubMoreButtonActive("cofre")).toBe(false);
+  });
+});
+
+describe("normalizeOperationTab", () => {
+  it("membro só por área não normaliza cofre sem URL explícita", () => {
+    expect(
+      normalizeOperationTab({
+        raw: "cofre",
+        isAdmin: false,
+        showAreaTab: true,
+        canAccessVault: false,
+      }),
+    ).toBe("cofre");
+  });
+
+  it("tab inválida cai em visão geral", () => {
+    expect(
+      normalizeOperationTab({
+        raw: "inexistente",
+        isAdmin: false,
+        showAreaTab: false,
+        canAccessVault: true,
+      }),
+    ).toBe("visao");
   });
 });

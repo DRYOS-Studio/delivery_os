@@ -9,6 +9,7 @@ import {
 export type OperationTabKey =
   | "visao"
   | "frentes"
+  | "cofre"
   | "briefing"
   | "eventos"
   | "anexos"
@@ -21,6 +22,7 @@ export const OPERATION_PRIMARY_KEYS: readonly OperationTabKey[] = [
   "visao",
   "frentes",
   "eventos",
+  "cofre",
   "custos",
 ];
 
@@ -49,9 +51,11 @@ export type OperationPrimaryTab = {
 export function buildOperationPrimaryTabs(input: {
   isAdmin: boolean;
   showCosts: boolean;
+  canAccessVault: boolean;
   frentesCount: number;
   eventosCount: number;
   costsCount?: number;
+  credentialsCount?: number;
 }): OperationPrimaryTab[] {
   const tabs: OperationPrimaryTab[] = [
     { key: "visao", label: "Visão geral" },
@@ -62,6 +66,15 @@ export function buildOperationPrimaryTabs(input: {
       count: input.eventosCount,
     },
   ];
+  if (input.canAccessVault) {
+    tabs.push({
+      key: "cofre",
+      label: "Cofre",
+      ...(input.credentialsCount !== undefined
+        ? { count: input.credentialsCount }
+        : {}),
+    });
+  }
   if (input.isAdmin && input.showCosts) {
     tabs.push({
       key: "custos",
@@ -259,4 +272,39 @@ export function buildOperationHubMoreMenu(
   });
 
   return { modules, add };
+}
+
+export type NormalizeOperationTabInput = {
+  raw: string | undefined;
+  isAdmin: boolean;
+  showAreaTab: boolean;
+  canAccessVault: boolean;
+};
+
+/**
+ * `cofre` permanece na URL mesmo sem permissão para renderizar o gate de acesso.
+ */
+export function normalizeOperationTab({
+  raw,
+  isAdmin,
+  showAreaTab,
+  canAccessVault,
+}: NormalizeOperationTabInput): OperationTabKey {
+  if (raw === "cofre") return "cofre";
+
+  const allowed: ReadonlyArray<OperationTabKey> = [
+    "visao",
+    "frentes",
+    "briefing",
+    "eventos",
+    "anexos",
+    "sla",
+    "publico",
+    ...(canAccessVault ? (["cofre"] as const) : []),
+    ...(showAreaTab ? (["interno"] as const) : []),
+    ...(isAdmin ? (["custos"] as const) : []),
+  ];
+  return allowed.includes(raw as OperationTabKey)
+    ? (raw as OperationTabKey)
+    : "visao";
 }

@@ -165,12 +165,10 @@ export function buildClientHubMoreMenu(
     key: "cofre",
     moduleLabel: "Cofre",
     moduleHref: tabHref("cofre", clientId),
-    addLabel: "Nova credencial",
-    addHref: `/clients/${clientId}/cofre/new`,
     permitted: isAdmin || canAccessVault,
     presence: presence.credentials,
-    forceShow: force("cofre"),
-    allowEmptyAdd: isAdmin || canAccessVault,
+    forceShow: force("cofre") || isAdmin || canAccessVault,
+    allowEmptyAdd: false,
   });
 
   pushMoreEntry(modules, add, {

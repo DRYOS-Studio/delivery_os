@@ -19,15 +19,22 @@ type Props = {
   clientId: string;
   operations: OperationOption[];
   credential?: ClientCredentialListRow;
+  defaultOperationId?: string;
+  returnPath?: string;
+  vaultContextOperationId?: string;
 };
 
 export function ClientCredentialForm({
   clientId,
   operations,
   credential,
+  defaultOperationId,
+  returnPath,
+  vaultContextOperationId,
 }: Props): React.JSX.Element {
   const router = useRouter();
   const isEdit = Boolean(credential);
+  const listPath = returnPath ?? `/clients/${clientId}/cofre`;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +53,7 @@ export function ClientCredentialForm({
       setError(res.error);
       return;
     }
-    router.push(`/clients/${clientId}/cofre`);
+    router.push(listPath);
     router.refresh();
   }
 
@@ -56,10 +63,7 @@ export function ClientCredentialForm({
         <h2 className="font-display text-lg text-ink font-semibold">
           {isEdit ? "Editar credencial" : "Nova credencial"}
         </h2>
-        <Link
-          href={`/clients/${clientId}/cofre`}
-          className="text-sm text-oak hover:underline"
-        >
+        <Link href={listPath} className="text-sm text-oak hover:underline">
           Voltar
         </Link>
       </div>
@@ -69,6 +73,13 @@ export function ClientCredentialForm({
         </p>
       )}
       <form action={onSubmit} className="grid gap-3">
+        {vaultContextOperationId ? (
+          <input
+            type="hidden"
+            name="vault_context_operation_id"
+            value={vaultContextOperationId}
+          />
+        ) : null}
         <Field label="Serviço / nome" htmlFor="service_name" required>
           <input
             id="service_name"
@@ -139,7 +150,9 @@ export function ClientCredentialForm({
             id="operation_id"
             name="operation_id"
             className={inputCn}
-            defaultValue={credential?.operationId ?? ""}
+            defaultValue={
+              credential?.operationId ?? defaultOperationId ?? ""
+            }
             disabled={busy}
           >
             <option value="">— Nenhuma —</option>
