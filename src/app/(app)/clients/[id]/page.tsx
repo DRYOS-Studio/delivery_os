@@ -2,11 +2,14 @@ import { notFound, redirect } from "next/navigation";
 import { clientHubPathFromLegacyTab } from "@/lib/utils/client-hub-tabs";
 import { ClientFinancialOverview } from "@/components/domain/ClientFinancialOverview";
 import { ClientJourneyPanel } from "@/components/domain/ClientJourneyPanel";
-import { ClientSummarySection } from "@/components/domain/ClientSummarySection";
+import { ClientOperationsListSection } from "@/components/domain/ClientOperationsListSection";
 import { getProfile } from "@/lib/auth/server";
 import { getClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
-import { getClient, getClientSummary } from "@/lib/db/queries/clients";
-import { getActiveOperations } from "@/lib/db/queries/operations";
+import { getClient } from "@/lib/db/queries/clients";
+import {
+  getActiveOperations,
+  type OperationCardData,
+} from "@/lib/db/queries/operations";
 import { logRouteError } from "@/lib/utils/log-route-error";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,20 +45,24 @@ export default async function ClientVisaoPage({
     throw error;
   }
   const isAdmin = profile?.role === "admin";
-  let operations;
-  let summary;
-  let financial;
+
+  let operations: OperationCardData[] = [];
+  let operationsLoadFailed = false;
   try {
-    [operations, summary, financial] = await Promise.all([
-      getActiveOperations({ clientId: id, scope: "visivel" }),
-      getClientSummary(id),
-      isAdmin
-        ? getClientFinancialSummary(id, { includeCac: true })
-        : Promise.resolve(null),
-    ]);
+    operations = await getActiveOperations({ clientId: id, scope: "visivel" });
   } catch (error) {
-    logRouteError(route, error, { clientId: id, phase: "batch" });
-    throw error;
+    logRouteError(route, error, { clientId: id, phase: "getActiveOperations" });
+    operationsLoadFailed = true;
+  }
+
+  let financial = null;
+  if (isAdmin) {
+    try {
+      financial = await getClientFinancialSummary(id, { includeCac: true });
+    } catch (error) {
+      logRouteError(route, error, { clientId: id, phase: "getClientFinancialSummary" });
+      throw error;
+    }
   }
 
   return (
@@ -75,7 +82,10 @@ export default async function ClientVisaoPage({
           </p>
         </div>
       )}
-      <ClientSummarySection summary={summary} />
+      <ClientOperationsListSection
+        operations={operations}
+        loadFailed={operationsLoadFailed}
+      />
     </div>
   );
 }
