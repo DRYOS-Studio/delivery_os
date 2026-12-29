@@ -39,6 +39,7 @@ type Props =
       isAdmin?: boolean;
       defaultClientId?: string;
       returnTo?: string;
+      blockedClientIds?: string[];
     }
   | {
       mode: "edit";
@@ -140,6 +141,12 @@ export function OperationForm(props: Props): React.JSX.Element {
 
   const watchedClientId = watch("client_id");
   const watchedLine = watch("catalog_group");
+  const blockedSet =
+    !isEdit && props.mode === "create" && props.blockedClientIds
+      ? new Set(props.blockedClientIds)
+      : null;
+  const clientBlocked =
+    Boolean(watchedClientId) && Boolean(blockedSet?.has(watchedClientId));
 
   useEffect(() => {
     if (nameTouched) return;
@@ -279,6 +286,14 @@ export function OperationForm(props: Props): React.JSX.Element {
             </option>
           ))}
         </select>
+        {clientBlocked && watchedClientId && (
+          <p className="text-sm text-warning mt-2">
+            Operação bloqueada até contrato assinado ou liberação manual.{" "}
+            <Link href={`/clients/${watchedClientId}/entrada`} className="text-oak underline">
+              Abrir entrada do cliente
+            </Link>
+          </p>
+        )}
         {isEdit && (
           <p className="font-mono text-[10px] text-mute-soft">
             Cliente não pode mudar. Pra trocar, crie nova Operação.
@@ -563,7 +578,7 @@ export function OperationForm(props: Props): React.JSX.Element {
 
       <div className="flex items-center justify-between pt-2">
         <div className="flex items-center gap-2">
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" disabled={busy || clientBlocked}>
             {isSubmitting ? "Salvando..." : isEdit ? "Salvar" : "Criar operação"}
           </Button>
           <Link href={isEdit ? `/operations/${props.initialData.id}` : "/operations"}>

@@ -20,12 +20,14 @@ type Props =
       mode: "create";
       clientId: string;
       operationOptions: OperationOption[];
+      returnTo?: string;
     }
   | {
       mode: "edit";
       clientId: string;
       contract: ClientContractDetail;
       operationOptions: OperationOption[];
+      returnTo?: string;
     };
 
 export function ClientContractForm(props: Props): React.JSX.Element {
@@ -47,7 +49,11 @@ export function ClientContractForm(props: Props): React.JSX.Element {
       setError(res.error);
       return;
     }
-    router.push(`/clients/${props.clientId}/contratos`);
+    const back =
+      "returnTo" in props && props.returnTo?.startsWith("/")
+        ? props.returnTo
+        : `/clients/${props.clientId}/contratos`;
+    router.push(back);
     router.refresh();
   }
 
@@ -58,7 +64,11 @@ export function ClientContractForm(props: Props): React.JSX.Element {
           {isEdit ? "Editar contrato" : "Novo contrato"}
         </h2>
         <Link
-          href={`/clients/${props.clientId}/contratos`}
+          href={
+            "returnTo" in props && props.returnTo?.startsWith("/")
+              ? props.returnTo
+              : `/clients/${props.clientId}/contratos`
+          }
           className="text-sm text-oak hover:underline"
         >
           Voltar
@@ -222,6 +232,7 @@ export function ClientContractForm(props: Props): React.JSX.Element {
             disabled={busy}
           >
             <option value="rascunho">Rascunho</option>
+            <option value="aguardando_assinatura">Aguardando assinatura</option>
             <option value="em_teste">Em teste</option>
             <option value="vigente">Vigente</option>
             <option value="encerrada">Encerrada</option>
@@ -238,15 +249,13 @@ export function ClientContractForm(props: Props): React.JSX.Element {
           />
         </Field>
         <Field
-          label={isEdit ? "Substituir arquivo (opcional)" : "Arquivo (PDF ou outro)"}
+          label={isEdit ? "Substituir arquivo (opcional)" : "Arquivo (opcional)"}
           htmlFor="file"
-          required={!isEdit}
         >
           <input
             id="file"
             name="file"
             type="file"
-            required={!isEdit}
             className="text-sm w-full"
             disabled={busy}
           />

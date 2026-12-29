@@ -81,7 +81,8 @@ export const applyTaskTemplateSchema = z.object({
   client_label: z.string().trim().max(200).optional(),
   base_date: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Data base inválida (YYYY-MM-DD)."),
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Data base inválida (YYYY-MM-DD).")
+    .optional(),
   default_assignee_person_id: z.preprocess(
     (v) => (v === "" || v === null || v === undefined ? null : v),
     z.string().uuid().nullable(),

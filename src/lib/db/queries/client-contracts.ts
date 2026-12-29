@@ -27,12 +27,13 @@ export type ClientContractRow = {
   storagePath: string | null;
   createdAt: string;
   updatedAt: string;
+  statusChangedAt: string | null;
 };
 
 export type ClientContractDetail = ClientContractRow;
 
 const CONTRACT_SELECT =
-  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
+  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, status_changed_at, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
 
 type Raw = {
   id: string;
@@ -57,6 +58,7 @@ type Raw = {
   storage_path: string | null;
   created_at: string;
   updated_at: string;
+  status_changed_at: string | null;
 };
 
 function mapRow(r: Raw): ClientContractRow {
@@ -83,6 +85,7 @@ function mapRow(r: Raw): ClientContractRow {
     storagePath: r.storage_path,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    statusChangedAt: r.status_changed_at,
   };
 }
 

@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/queries/operations";
 import type { CatalogOfferGroup } from "@/lib/catalog/catalog-offer";
 import { operationSchema } from "@/lib/validators/operation";
+import { isOperationContractGateError } from "@/lib/client-intake/contract-gate";
 import {
   isActiveStatus,
   type OperationStatus,
@@ -136,6 +137,9 @@ export async function createOperationAction(
   if (dbError) {
     const code = (dbError as PostgresError).code;
     if (code === "23503") return err("Cliente inválido.", "invalid_client");
+    if (isOperationContractGateError(dbError.message)) {
+      return err(dbError.message, "operation_blocked");
+    }
     return dbErr(dbError, "createOperationAction");
   }
   if (!data) return err("Falha inesperada ao criar Operação.", "no_data");
@@ -199,7 +203,12 @@ export async function updateOperationAction(
     .update(patch)
     .eq("id", id);
 
-  if (dbError) return dbErr(dbError, "updateOperationAction");
+  if (dbError) {
+    if (isOperationContractGateError(dbError.message)) {
+      return err(dbError.message, "operation_blocked");
+    }
+    return dbErr(dbError, "updateOperationAction");
+  }
 
   if (isAdmin) {
     await upsertOperationFinancials(supabase, id, {

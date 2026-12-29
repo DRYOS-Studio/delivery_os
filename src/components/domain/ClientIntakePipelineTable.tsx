@@ -158,6 +158,37 @@ export function ClientIntakePipelineTable({
             </Button>
           </ActionRow>
         );
+      case "contrato_pendente":
+        return (
+          <ActionRow busy={busy}>
+            {row.clientId && (
+              <Link href={`/clients/${row.clientId}/entrada`}>
+                <Button type="button" size="sm" variant="primary">
+                  Registrar contrato
+                </Button>
+              </Link>
+            )}
+            {row.clientId && (
+              <Link href={`/clients/${row.clientId}`}>
+                <Button type="button" size="sm" variant="ghost">
+                  Abrir cliente
+                </Button>
+              </Link>
+            )}
+          </ActionRow>
+        );
+      case "aguardando_assinatura":
+        return (
+          <ActionRow busy={busy}>
+            {row.clientId && (
+              <Link href={`/clients/${row.clientId}/entrada`}>
+                <Button type="button" size="sm" variant="primary">
+                  Ver contrato
+                </Button>
+              </Link>
+            )}
+          </ActionRow>
+        );
       case "aprovado_setup":
         return (
           <ActionRow busy={busy}>

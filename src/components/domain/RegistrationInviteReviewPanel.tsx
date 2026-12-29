@@ -28,7 +28,7 @@ export function RegistrationInviteReviewPanel({
   const [busy, setBusy] = useState(false);
 
   async function approve(): Promise<void> {
-    if (!window.confirm("Aprovar e seguir para configuração da operação?")) return;
+    if (!window.confirm("Aprovar e seguir para o contrato e a entrada do cliente?")) return;
     setBusy(true);
     setError(null);
     const result = await approveRegistrationInvitationAction(invitationId);
@@ -69,7 +69,7 @@ export function RegistrationInviteReviewPanel({
 
       {status === "preenchido" && (
         <Button type="button" variant="sage" disabled={busy} onClick={() => void approve()}>
-          Aprovar e configurar operação
+          Aprovar e seguir para contrato
         </Button>
       )}
     </div>
