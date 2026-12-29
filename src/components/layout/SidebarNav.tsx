@@ -95,7 +95,7 @@ export function SidebarNav({
   const workspaceGroup: NavGroup = {
     label: "Espaço de trabalho",
     items: [
-      { href: "/", label: "Home", icon: Home },
+      { href: "/", label: "Hoje", icon: Home },
       {
         href: "/tasks",
         label: "Tarefas",
