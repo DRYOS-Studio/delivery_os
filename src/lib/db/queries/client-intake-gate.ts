@@ -6,10 +6,17 @@ import {
   type ContractSummary,
 } from "@/lib/client-intake/contract-gate";
 
+export type PrimaryContractFinancials = {
+  monthlyValue: number | null;
+  implementationFee: number | null;
+  firstBillingDate: string | null;
+};
+
 export type ClientIntakeGateView = ContractGateSnapshot & {
   canCreateOperation: boolean;
   primaryContractId: string | null;
   vigenteContract: ContractSummary | null;
+  primaryContractFinancials: PrimaryContractFinancials | null;
 };
 
 export async function loadClientIntakeGateView(
@@ -28,7 +35,9 @@ export async function loadClientIntakeGateView(
       .eq("client_id", clientId),
     supabase
       .from("client_contracts")
-      .select("id, status, status_changed_at, start_date")
+      .select(
+        "id, status, status_changed_at, start_date, monthly_value, implementation_fee, first_billing_date",
+      )
       .eq("client_id", clientId)
       .order("created_at", { ascending: false }),
   ]);
@@ -49,12 +58,20 @@ export async function loadClientIntakeGateView(
 
   const vigente =
     contractSummaries.find((c) => c.status === "vigente") ?? null;
+  const primaryRow = contracts?.[0] ?? null;
 
   return {
     ...snap,
     canCreateOperation: clientCanCreateOperationFromGate(snap),
     primaryContractId: contractSummaries[0]?.id ?? null,
     vigenteContract: vigente,
+    primaryContractFinancials: primaryRow
+      ? {
+          monthlyValue: primaryRow.monthly_value,
+          implementationFee: primaryRow.implementation_fee,
+          firstBillingDate: primaryRow.first_billing_date,
+        }
+      : null,
   };
 }
 

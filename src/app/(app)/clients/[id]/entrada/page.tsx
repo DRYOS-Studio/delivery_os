@@ -103,6 +103,13 @@ export default async function ClientIntakeSetupPage({
           gateView.contracts[0]?.startDate ??
           null
         }
+        contractMonthlyValue={gateView.primaryContractFinancials?.monthlyValue ?? null}
+        contractImplementationFee={
+          gateView.primaryContractFinancials?.implementationFee ?? null
+        }
+        contractFirstBillingDate={
+          gateView.primaryContractFinancials?.firstBillingDate ?? null
+        }
       />
     </>
   );

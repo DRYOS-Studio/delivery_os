@@ -191,7 +191,7 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 | `status_changed_at` | timestamptz | nullable em legado; preenchido pelo banco nas trocas de status |
 | `implementation_fee_date` | date | nullable; data de referência da cobrança de implantação |
 | `notes` | text | nullable |
-| `storage_path` | text NOT NULL | CHECK prefix `<client_id>/` |
+| `storage_path` | text nullable | Arquivo opcional; se presente, CHECK prefix `<client_id>/` |
 | `filename`, `mime_type` | text | |
 | `size_bytes` | bigint | CHECK > 0 e ≤ 50 MB |
 | `uploaded_by` | uuid → profiles | SET NULL |
@@ -201,7 +201,7 @@ Trigger `set_client_contracts_updated_at`. Trigger `trg_activity_client_contract
 
 ### `client_contract_gates` — trava de contrato na entrada
 
-Uma linha por cliente novo (pós-migration): sem linha = cliente legado isento. `override_*` registra liberação manual (admin, só tela). RLS: admin SELECT/UPDATE; INSERT só via trigger em `clients`.
+Uma linha por cliente novo (pós-migration): sem linha = cliente legado isento. Liberação manual: admin define só `override_reason`; o trigger preenche `override_at`/`override_by` (permanente, sem revogação). Funções auxiliares (`sync_client_onboarding_d0_from_contracts`, etc.) sem `GRANT` para `anon`/`authenticated` (não expostas via RPC). RLS: admin SELECT/UPDATE; INSERT só via trigger em `clients`; membro sem leitura.
 
 | Coluna | Tipo | Notas |
 |---|---|---|

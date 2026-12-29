@@ -32,6 +32,15 @@ describe("buildPlannedChargesFromContract", () => {
     expect(rows.every((r) => r.operation_id === opId)).toBe(true);
   });
 
+  it("não gera cobranças quando contrato está aguardando assinatura", () => {
+    const rows = buildPlannedChargesFromContract(
+      { ...contractBase, status: "aguardando_assinatura" },
+      null,
+      12,
+    );
+    expect(rows).toEqual([]);
+  });
+
   it("gera implantação e 12 mensalidades com vencimento no dia do contrato", () => {
     const rows = buildPlannedChargesFromContract(contractBase, null, 12);
     const impl = rows.find((r) => r.charge_type === "implantacao");

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ApplyTaskTemplateDialog } from "@/components/domain/ApplyTaskTemplateDialog";
+import { IntakeActionDialog } from "@/components/domain/IntakeActionDialog";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
@@ -29,6 +30,8 @@ import {
   calendarDaysBetween,
   TASKS_TIME_ZONE,
 } from "@/lib/tasks/due-badge";
+import { formatDateBR } from "@/lib/utils/date";
+import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
   clientId: string;
@@ -46,7 +49,16 @@ type Props = {
   primaryContractId: string | null;
   primaryContractStatus: ClientContractStatus | null;
   contractStartDate: string | null;
+  contractMonthlyValue: number | null;
+  contractImplementationFee: number | null;
+  contractFirstBillingDate: string | null;
 };
+
+type IntakeDialog =
+  | "hold"
+  | "release"
+  | "sign"
+  | null;
 
 export function ClientIntakeSetupPanel({
   clientId,
@@ -64,6 +76,9 @@ export function ClientIntakeSetupPanel({
   primaryContractId,
   primaryContractStatus,
   contractStartDate,
+  contractMonthlyValue,
+  contractImplementationFee,
+  contractFirstBillingDate,
 }: Props): React.JSX.Element {
   const router = useRouter();
   const [operationId, setOperationId] = useState(initialOperationId);
@@ -84,10 +99,16 @@ export function ClientIntakeSetupPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
+  const [dialog, setDialog] = useState<IntakeDialog>(null);
+  const [signStartDate, setSignStartDate] = useState(contractStartDate ?? "");
 
   useEffect(() => {
     setD0(onboardingD0 ?? "");
   }, [onboardingD0]);
+
+  useEffect(() => {
+    setSignStartDate(contractStartDate ?? "");
+  }, [contractStartDate]);
 
   const suggestedOpName = useMemo(() => {
     return `${clientName} ${CATALOG_GROUP_LABELS[catalogGroup]}`;
@@ -151,24 +172,28 @@ export function ClientIntakeSetupPanel({
     router.refresh();
   }
 
-  async function holdSchedule(): Promise<void> {
-    const reason = window.prompt("Motivo para deixar aguardando cronograma ou D0:");
-    if (!reason?.trim()) return;
+  async function holdSchedule(reason: string): Promise<void> {
     setBusy(true);
-    const result = await holdClientIntakeScheduleAction(clientId, reason.trim());
+    setError(null);
+    const result = await holdClientIntakeScheduleAction(clientId, reason);
     setBusy(false);
     if (!result.ok) setError(result.error);
-    else router.refresh();
+    else {
+      setDialog(null);
+      router.refresh();
+    }
   }
 
-  async function releaseWithoutContract(): Promise<void> {
-    const reason = window.prompt("Motivo para liberar a criação da operação sem contrato assinado:");
-    if (!reason?.trim()) return;
+  async function releaseWithoutContract(reason: string): Promise<void> {
     setBusy(true);
-    const result = await overrideClientContractGateAction(clientId, reason.trim());
+    setError(null);
+    const result = await overrideClientContractGateAction(clientId, reason);
     setBusy(false);
     if (!result.ok) setError(result.error);
-    else router.refresh();
+    else {
+      setDialog(null);
+      router.refresh();
+    }
   }
 
   async function markAwaitingSignature(): Promise<void> {
@@ -180,23 +205,39 @@ export function ClientIntakeSetupPanel({
     else router.refresh();
   }
 
-  async function markSigned(): Promise<void> {
+  async function markSigned(start: string): Promise<void> {
     if (!primaryContractId) return;
-    const start =
-      contractStartDate?.trim() ||
-      window.prompt("Início da vigência (AAAA-MM-DD):")?.trim();
-    if (!start) return;
-    const summary = [
-      `Início da vigência: ${start.split("-").reverse().join("/")}`,
-      "Confirmar marca este contrato como assinado (vigente). Nenhuma cobrança será gerada agora.",
-    ].join("\n");
-    if (!window.confirm(summary)) return;
     setBusy(true);
+    setError(null);
     const result = await markClientContractSignedAction(primaryContractId, start);
     setBusy(false);
     if (!result.ok) setError(result.error);
-    else router.refresh();
+    else {
+      setDialog(null);
+      router.refresh();
+    }
   }
+
+  const signSummaryLines = useMemo(() => {
+    const lines: string[] = [];
+    if (contractMonthlyValue != null) {
+      lines.push(`Mensalidade: ${formatMoneyBR(contractMonthlyValue)}`);
+    }
+    if (contractImplementationFee != null && contractImplementationFee > 0) {
+      lines.push(`Implantação: ${formatMoneyBR(contractImplementationFee)}`);
+    }
+    if (contractFirstBillingDate) {
+      lines.push(`Primeira cobrança: ${formatDateBR(contractFirstBillingDate)}`);
+    }
+    lines.push(
+      "Marcar como assinado torna o contrato vigente. Nenhuma cobrança é gerada automaticamente neste passo.",
+    );
+    return lines;
+  }, [
+    contractMonthlyValue,
+    contractImplementationFee,
+    contractFirstBillingDate,
+  ]);
 
   const operationStepNumber = showContractStep ? 2 : 1;
   const frenteStepNumber = operationStepNumber + 1;
@@ -228,7 +269,13 @@ export function ClientIntakeSetupPanel({
                       Registrar contrato
                     </Button>
                   </Link>
-                  <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void releaseWithoutContract()}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setDialog("release")}
+                  >
                     Liberar sem contrato
                   </Button>
                 </div>
@@ -239,7 +286,7 @@ export function ClientIntakeSetupPanel({
                 busy={busy}
                 status={primaryContractStatus}
                 onAwaiting={() => void markAwaitingSignature()}
-                onSigned={() => void markSigned()}
+                onSigned={() => setDialog("sign")}
                 editHref={`/clients/${clientId}/contratos/${primaryContractId}/edit?returnTo=${encodeURIComponent(returnToEntrada)}`}
               />
             )}
@@ -370,13 +417,58 @@ export function ClientIntakeSetupPanel({
               <Button type="button" variant="sage" disabled={busy || !d0} onClick={() => setApplyOpen(true)}>
                 Aplicar modelo agora
               </Button>
-              <Button type="button" variant="ghost" disabled={busy} onClick={() => void holdSchedule()}>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => setDialog("hold")}>
                 Deixar aguardando cronograma
               </Button>
             </div>
           </section>
         )}
       </Card>
+
+      <IntakeActionDialog
+        mode="prompt"
+        open={dialog === "hold"}
+        title="Aguardar cronograma"
+        description="O cliente fica pausado na entrada até definir D0 ou cronograma."
+        promptLabel="Motivo"
+        minLength={3}
+        busy={busy}
+        onClose={() => setDialog(null)}
+        onConfirm={(reason) => void holdSchedule(reason)}
+      />
+      <IntakeActionDialog
+        mode="prompt"
+        open={dialog === "release"}
+        title="Liberar sem contrato"
+        description="A liberação manual é permanente e fica registrada com usuário e data."
+        promptLabel="Motivo da liberação"
+        minLength={10}
+        busy={busy}
+        onClose={() => setDialog(null)}
+        onConfirm={(reason) => void releaseWithoutContract(reason)}
+      />
+      <IntakeActionDialog
+        mode="confirm"
+        open={dialog === "sign"}
+        title="Confirmar assinatura"
+        description={signSummaryLines.join("\n")}
+        confirmLabel="Marcar como assinado"
+        confirmDisabled={!signStartDate.trim()}
+        busy={busy}
+        onClose={() => setDialog(null)}
+        onConfirm={() => void markSigned(signStartDate.trim())}
+      >
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-mono text-[10px] uppercase text-mute">Início da vigência</span>
+          <input
+            type="date"
+            className={fieldCn}
+            value={signStartDate}
+            onChange={(e) => setSignStartDate(e.target.value)}
+            disabled={busy}
+          />
+        </label>
+      </IntakeActionDialog>
 
       {applyOpen && operationId && frenteId && d0 && (
         <ApplyTaskTemplateDialog

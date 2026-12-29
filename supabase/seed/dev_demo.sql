@@ -15,6 +15,12 @@ INSERT INTO public.clients (name, slug) VALUES
   ('Gama', 'gama')
 ON CONFLICT (slug) DO NOTHING;
 
+-- Demo legado: clientes de exemplo rodam sem trava de contrato na entrada.
+DELETE FROM public.client_contract_gates
+WHERE client_id IN (
+  SELECT id FROM public.clients WHERE slug IN ('acme', 'beta', 'gama')
+);
+
 -- ============================================================================
 -- 2. Operations (name não é UNIQUE — usa WHERE NOT EXISTS)
 -- ============================================================================
