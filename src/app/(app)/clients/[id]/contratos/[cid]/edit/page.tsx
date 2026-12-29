@@ -16,22 +16,13 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ id: string; cid: string }>;
-<<<<<<< HEAD
-  searchParams: Promise<{ returnTo?: string }>;
-}): Promise<React.JSX.Element> {
-  const { id, cid } = await params;
-  const { returnTo: returnToRaw } = await searchParams;
-=======
   searchParams: SearchParams;
 }): Promise<React.JSX.Element> {
   const { id, cid } = await params;
   const { returnTo } = await searchParams;
   const safeReturnTo = returnTo?.startsWith("/clients/") ? returnTo : undefined;
->>>>>>> origin/main
   if (!UUID_RE.test(id) || !UUID_RE.test(cid)) notFound();
   await requireAdmin(`/clients/${id}/contratos/${cid}/edit`);
-  const returnTo =
-    returnToRaw?.trim().startsWith("/clients/") ? returnToRaw.trim() : undefined;
   const [contract, operationOptions, priceSteps] = await Promise.all([
     getClientContract(cid),
     listClientOperationOptions(id),
@@ -52,7 +43,7 @@ export default async function Page({
         clientId={id}
         contractId={cid}
         contractLabel={contract.label}
-        {...(returnTo ? { returnTo } : {})}
+        {...(safeReturnTo ? { returnTo: safeReturnTo } : {})}
       />
     </>
   );
