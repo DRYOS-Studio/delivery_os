@@ -309,6 +309,7 @@ export async function previewApplyTaskTemplateAction(
 ): Promise<
   ActionResult<{
     preview: ReturnType<typeof buildApplyPreview>;
+    existingRootTasks?: number;
   }>
 > {
   const guard = await requireInternalUserAction();
@@ -338,6 +339,18 @@ export async function previewApplyTaskTemplateAction(
     parsed.data.client_label ?? "",
     parsed.data.base_date,
   );
+
+  if (parsed.data.check_existing_root_tasks) {
+    const { count, error: countErr } = await supabase
+      .from("tasks")
+      .select("id", { count: "exact", head: true })
+      .eq("frente_id", parsed.data.frente_id)
+      .is("parent_task_id", null)
+      .is("area_id", null);
+    if (countErr) return dbErr(countErr, "previewApplyTaskTemplateAction.taskCount");
+    return ok({ preview, existingRootTasks: count ?? 0 });
+  }
+
   return ok({ preview });
 }
 

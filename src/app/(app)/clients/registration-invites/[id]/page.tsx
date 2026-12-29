@@ -3,6 +3,7 @@ import { RegistrationInviteReviewPanel } from "@/components/domain/RegistrationI
 import { PageHeader } from "@/components/layout/PageHeader";
 import { requireAdmin } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
+import { registrationInvitationStatusLabel } from "@/lib/client-intake/registration-invitation-status";
 import {
   effectiveInvitationStatus,
   getRegistrationInvitationById,
@@ -50,7 +51,8 @@ export default async function RegistrationInviteReviewPage({
       />
       {!submission ? (
         <p className="text-sm text-mute">
-          Ainda não há submissão para revisar (status: {status}).
+          Ainda não há submissão para revisar (status:{" "}
+          {registrationInvitationStatusLabel(status)}).
         </p>
       ) : (
         <RegistrationInviteReviewPanel

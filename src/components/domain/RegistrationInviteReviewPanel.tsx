@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { approveRegistrationInvitationAction } from "@/lib/actions/client-registration";
 import { RegistrationSubmissionReviewSummary } from "@/components/domain/RegistrationSubmissionReviewSummary";
+import { registrationInvitationStatusLabel } from "@/lib/client-intake/registration-invitation-status";
 import type { ClientRegistrationSubmission } from "@/lib/validators/client-registration";
 
 type Props = {
@@ -51,7 +52,7 @@ export function RegistrationInviteReviewPanel({
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="font-display text-xl text-ink font-semibold">{title}</h1>
         <Pill variant={status === "preenchido" ? "warning" : "neutral"}>
-          {status}
+          {registrationInvitationStatusLabel(status)}
         </Pill>
       </div>
 

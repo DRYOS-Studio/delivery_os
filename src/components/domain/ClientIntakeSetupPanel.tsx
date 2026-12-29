@@ -481,6 +481,7 @@ export function ClientIntakeSetupPanel({
           {...(defaultAssigneeId ? { initialAssigneeId: defaultAssigneeId } : {})}
           openOnMount
           finalizeIntake
+          warnExistingRootTasks
           hideTrigger
           onClosed={() => setApplyOpen(false)}
         />

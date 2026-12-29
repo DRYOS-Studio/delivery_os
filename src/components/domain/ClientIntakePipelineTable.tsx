@@ -300,6 +300,7 @@ export function ClientIntakePipelineTable({
           {...(defaultAssigneeId ? { initialAssigneeId: defaultAssigneeId } : {})}
           openOnMount
           finalizeIntake
+          warnExistingRootTasks
           hideTrigger
           onClosed={() => setApplyRow(null)}
         />

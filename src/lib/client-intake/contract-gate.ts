@@ -137,6 +137,20 @@ export function approvedSetupAlertAnchorIso(input: {
   return input.approvedAtIso;
 }
 
+export function clientJourneyContractGateCta(
+  clientId: string,
+  snap: ContractGateSnapshot,
+): { href: string; label: string } | null {
+  if (!snap.inGate || snap.overrideAt) return null;
+  if (clientCanCreateOperationFromGate(snap)) return null;
+  const stage = intakeContractPipelineStage(snap, false);
+  const href = `/clients/${clientId}/entrada`;
+  if (stage === "aguardando_assinatura") {
+    return { href, label: "Contrato aguardando assinatura" };
+  }
+  return { href, label: "Falta registrar o contrato" };
+}
+
 export function clientContractStatusLabel(status: ClientContractStatus): string {
   switch (status) {
     case "rascunho":
