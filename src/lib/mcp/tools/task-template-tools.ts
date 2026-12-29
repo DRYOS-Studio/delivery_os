@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
+import { finalizeClientIntakeAfterTemplate } from "@/lib/client-intake/finalize-intake";
 import { applyTaskTemplateToFrente } from "@/lib/task-templates/apply-template";
 import { assertActiveTaskStatusKey } from "@/lib/tasks/assert-active-task-status";
 import {
@@ -7,6 +8,7 @@ import {
   taskTemplateSchema,
 } from "@/lib/validators/task-template";
 import {
+  mcpRequireAdmin,
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
@@ -104,6 +106,38 @@ export async function mcpApplyTaskTemplate(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Parâmetros inválidos." };
   }
 
+  if (parsed.data.finalize_intake) {
+    const denied = await mcpRequireAdmin(ctx);
+    if (denied) return denied;
+  }
+
+  let baseDate = parsed.data.base_date;
+  if (!baseDate) {
+    const { data: opRow, error: opErr } = await ctx.supabase
+      .from("operations")
+      .select("client_id")
+      .eq("id", parsed.data.operation_id)
+      .maybeSingle();
+    if (opErr) return { ok: false, message: opErr.message };
+    if (!opRow?.client_id) return { ok: false, message: "Operação não encontrada." };
+    const { data: clientRow, error: clErr } = await ctx.supabase
+      .from("clients")
+      .select("onboarding_d0")
+      .eq("id", opRow.client_id)
+      .maybeSingle();
+    if (clErr) return { ok: false, message: clErr.message };
+    if (!clientRow?.onboarding_d0) {
+      return {
+        ok: false,
+        message:
+          "Informe base_date ou defina o D0 do cliente antes de aplicar o modelo.",
+      };
+    }
+    baseDate = clientRow.onboarding_d0;
+  }
+
+  const applyInput = { ...parsed.data, base_date: baseDate };
+
   const { data: items, error } = await ctx.supabase
     .from("task_template_items")
     .select(
@@ -117,7 +151,25 @@ export async function mcpApplyTaskTemplate(
     if (statusErr) return { ok: false, message: statusErr };
   }
 
-  const result = await applyTaskTemplateToFrente(ctx.supabase, parsed.data, items ?? []);
+  const result = await applyTaskTemplateToFrente(ctx.supabase, applyInput, items ?? []);
   if (!result.ok) return { ok: false, message: result.error };
+
+  if (parsed.data.finalize_intake) {
+    const { data: opRow, error: opErr } = await ctx.supabase
+      .from("operations")
+      .select("client_id")
+      .eq("id", parsed.data.operation_id)
+      .maybeSingle();
+    if (opErr) return { ok: false, message: opErr.message };
+    if (opRow?.client_id) {
+      const fin = await finalizeClientIntakeAfterTemplate(
+        ctx.supabase,
+        opRow.client_id,
+        baseDate,
+      );
+      if (fin.error) return { ok: false, message: fin.error };
+    }
+  }
+
   return { ok: true, data: { created_task_ids: result.data.createdTaskIds } };
 }

@@ -11,7 +11,7 @@ import {
   buildApplyPreview,
   templateParentTitles,
 } from "@/lib/task-templates/apply-template";
-import type { ClientJourneyStatus } from "@/lib/utils/client-journey-status";
+import { finalizeClientIntakeAfterTemplate } from "@/lib/client-intake/finalize-intake";
 import {
   applyTaskTemplateSchema,
   previewApplyTaskTemplateSchema,
@@ -354,6 +354,35 @@ export async function applyTaskTemplateAction(
   }
 
   const supabase = await createServer();
+
+  let baseDate = parsed.data.base_date;
+  if (!baseDate) {
+    const { data: opRow, error: opErr } = await supabase
+      .from("operations")
+      .select("client_id")
+      .eq("id", parsed.data.operation_id)
+      .maybeSingle();
+    if (opErr) return dbErr(opErr, "applyTaskTemplateAction.base_date");
+    if (!opRow?.client_id) {
+      return err("Operação não encontrada.", "not_found");
+    }
+    const { data: clientRow, error: clErr } = await supabase
+      .from("clients")
+      .select("onboarding_d0")
+      .eq("id", opRow.client_id)
+      .maybeSingle();
+    if (clErr) return dbErr(clErr, "applyTaskTemplateAction.base_date");
+    if (!clientRow?.onboarding_d0) {
+      return err(
+        "Informe base_date ou defina o D0 do cliente antes de aplicar o modelo.",
+        "validation_failed",
+      );
+    }
+    baseDate = clientRow.onboarding_d0;
+  }
+
+  const applyInput = { ...parsed.data, base_date: baseDate };
+
   const { data: items, error } = await supabase
     .from("task_template_items")
     .select(
@@ -387,7 +416,7 @@ export async function applyTaskTemplateAction(
     }
   }
 
-  const result = await applyTaskTemplateToFrente(supabase, parsed.data, items);
+  const result = await applyTaskTemplateToFrente(supabase, applyInput, items);
   if (!result.ok) return result;
 
   const { frente_id, operation_id } = parsed.data;
@@ -400,29 +429,12 @@ export async function applyTaskTemplateAction(
       .maybeSingle();
     if (opErr) return dbErr(opErr, "applyTaskTemplateAction.client");
     if (opRow?.client_id) {
-      const { data: clientRow, error: clErr } = await supabase
-        .from("clients")
-        .select("journey_status")
-        .eq("id", opRow.client_id)
-        .maybeSingle();
-      if (clErr) return dbErr(clErr, "applyTaskTemplateAction.clientStatus");
-
-      const journey = clientRow?.journey_status;
-      const nextJourney: ClientJourneyStatus | undefined =
-        journey === "onboarding_pendente" || journey === "onboarding_agendado"
-          ? "em_implantacao"
-          : undefined;
-
-      const { error: updErr } = await supabase
-        .from("clients")
-        .update({
-          onboarding_d0: parsed.data.base_date,
-          intake_hold_reason: null,
-          intake_held_at: null,
-          ...(nextJourney ? { journey_status: nextJourney } : {}),
-        })
-        .eq("id", opRow.client_id);
-      if (updErr) return dbErr(updErr, "applyTaskTemplateAction.intake");
+      const fin = await finalizeClientIntakeAfterTemplate(
+        supabase,
+        opRow.client_id,
+        baseDate,
+      );
+      if (fin.error) return dbErr({ message: fin.error }, "applyTaskTemplateAction.intake");
       revalidatePath(`/clients/${opRow.client_id}`);
       revalidatePath(`/clients/${opRow.client_id}/entrada`);
       revalidatePath("/clients/registration-invites");

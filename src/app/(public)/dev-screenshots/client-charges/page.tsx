@@ -30,6 +30,7 @@ const contractsFixture: ClientContractRow[] = [
     storagePath: "fixtures/contrato.pdf",
     createdAt: "2026-01-01",
     updatedAt: "2026-01-01",
+    statusChangedAt: "2026-01-01",
   },
 ];
 

@@ -37,6 +37,7 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
     const status = schema.properties?.status;
     expect(status?.enum).toEqual([
       "rascunho",
+      "aguardando_assinatura",
       "em_teste",
       "vigente",
       "encerrada",
@@ -58,6 +59,7 @@ describe("MCP tools/list schema parity (Zod-derived)", () => {
     const schema = toolSchema("update_client_contract");
     expect(schema.properties?.status?.enum).toEqual([
       "rascunho",
+      "aguardando_assinatura",
       "em_teste",
       "vigente",
       "encerrada",

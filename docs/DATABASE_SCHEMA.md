@@ -12,7 +12,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 
 | Módulo | Tabelas | Total |
 |---|---|---|
-| **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_custom_field_definitions`, `client_custom_field_values`, `client_contracts`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 10 |
+| **Cliente** | `clients`, `client_sensitive_contacts`, `client_web_profiles`, `client_custom_field_definitions`, `client_custom_field_values`, `client_contracts`, `client_contract_gates`, `client_registration_invitations`, `repository_links`, `client_tech_items`, `client_software_items` | 11 |
 | **Operação** | `operations`, `operation_financials` | 2 |
 | **Entrega** | `frentes`, `allocations`, `allocation_cost_metrics`, `tasks`, `task_status_catalog`, `task_assignees`, `task_files`, `task_delivery_versions`, `task_review_events`, `task_design_references`, `task_checklist_items`, `task_templates`, `task_template_items` | 13 |
 | **Pessoas** | `persons`, `person_external_contacts`, `person_compensation` | 3 |
@@ -187,7 +187,8 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 | `reajuste_notes` | text | nullable |
 | `start_date`, `end_date` | date | nullable; CHECK `end >= start` quando ambos |
 | `payment_day_of_month` | int | nullable; 1–30 (meses curtos: vencimento no último dia na geração) |
-| `status` | enum `client_contract_status` | `rascunho` \| `em_teste` \| `vigente` \| `encerrada` |
+| `status` | enum `client_contract_status` | `rascunho` \| `aguardando_assinatura` \| `em_teste` \| `vigente` \| `encerrada` |
+| `status_changed_at` | timestamptz | nullable em legado; preenchido pelo banco nas trocas de status |
 | `implementation_fee_date` | date | nullable; data de referência da cobrança de implantação |
 | `notes` | text | nullable |
 | `storage_path` | text NOT NULL | CHECK prefix `<client_id>/` |
@@ -196,7 +197,19 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 | `uploaded_by` | uuid → profiles | SET NULL |
 | `created_at`, `updated_at` | timestamptz | |
 
-Trigger `set_client_contracts_updated_at`. Trigger `trg_activity_client_contracts_aiud` → `activity_events` (`subject_type = client_contract`).
+Trigger `set_client_contracts_updated_at`. Trigger `trg_activity_client_contracts_aiud` → `activity_events` (`subject_type = client_contract`). Triggers de trava de entrada (`client_contracts_gate_rules`, `client_contracts_sync_onboarding_d0`) para clientes em `client_contract_gates`.
+
+### `client_contract_gates` — trava de contrato na entrada
+
+Uma linha por cliente novo (pós-migration): sem linha = cliente legado isento. `override_*` registra liberação manual (admin, só tela). RLS: admin SELECT/UPDATE; INSERT só via trigger em `clients`.
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `client_id` | uuid PK → clients | CASCADE |
+| `created_at` | timestamptz | |
+| `override_reason` | text | 3–500 chars quando liberado |
+| `override_by` | uuid → auth.users | |
+| `override_at` | timestamptz | |
 
 ---
 

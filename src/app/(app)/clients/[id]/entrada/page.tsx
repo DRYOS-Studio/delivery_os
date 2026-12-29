@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { requireAdmin } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getClientIntakeContext } from "@/lib/db/queries/client-intake";
+import { loadClientIntakeGateView } from "@/lib/db/queries/client-intake-gate";
 import { listInternalPersons } from "@/lib/db/queries/persons";
 import { listOperationsWithFrentes } from "@/lib/db/queries/operations";
 import {
@@ -27,12 +28,13 @@ export default async function ClientIntakeSetupPage({
   if (!ctx) notFound();
 
   const supabase = await createServer();
-  const [templates, defaultTemplateId, operations, internalPersons] =
+  const [templates, defaultTemplateId, operations, internalPersons, gateView] =
     await Promise.all([
       listActiveIntakeTemplateOptions(supabase),
       resolveIntakeTemplateId(supabase, "default"),
       listOperationsWithFrentes(),
       listInternalPersons(),
+      loadClientIntakeGateView(supabase, id),
     ]);
 
   const rafaelMatches = internalPersons.filter(
@@ -92,6 +94,15 @@ export default async function ClientIntakeSetupPage({
         defaultTemplateId={defaultTemplateId}
         operations={operationPicks}
         defaultAssigneeId={defaultAssigneeId}
+        inContractGate={gateView.inGate}
+        canCreateOperation={gateView.canCreateOperation}
+        primaryContractId={gateView.primaryContractId}
+        primaryContractStatus={gateView.contracts[0]?.status ?? null}
+        contractStartDate={
+          gateView.vigenteContract?.startDate ??
+          gateView.contracts[0]?.startDate ??
+          null
+        }
       />
     </>
   );

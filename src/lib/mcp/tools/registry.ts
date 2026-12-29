@@ -295,6 +295,17 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_client_intake_status",
+    access: "admin",
+    description:
+      "Estado da entrada do cliente (trava de contrato, etapa, contratos sem valores financeiros, D0 sugerido).",
+    inputSchema: {
+      type: "object",
+      properties: { client_id: { type: "string" } },
+      required: ["client_id"],
+    },
+  },
+  {
     name: "list_repository_links",
     access: "read",
     description:
