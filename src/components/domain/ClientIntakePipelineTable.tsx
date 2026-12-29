@@ -18,7 +18,6 @@ import {
   resumeRegistrationInvitationAction,
 } from "@/lib/actions/client-registration";
 import type { IntakePipelineRow } from "@/lib/client-intake/pipeline";
-import { pipelineInviteStatusLabel } from "@/lib/client-intake/registration-invitation-status";
 import type { ApplyTemplateOperationPick } from "@/components/domain/ApplyTaskTemplateDialog";
 
 type Props = {
@@ -338,11 +337,10 @@ function PipelineRow({
   row: IntakePipelineRow;
   renderActions: (row: IntakePipelineRow) => React.JSX.Element;
 }): React.JSX.Element {
-  const statusLabel = pipelineInviteStatusLabel(
-    row.effectiveInviteStatus,
-    row.stageLabel,
-    row.collapsed,
-  );
+  const statusLabel =
+    row.collapsed && row.effectiveInviteStatus === "expirado"
+      ? "Expirado"
+      : row.stageLabel;
   const variant =
     row.effectiveInviteStatus === "expirado" || row.stage === "pausa_negociacao"
       ? "critical"

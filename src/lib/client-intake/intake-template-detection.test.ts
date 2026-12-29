@@ -7,10 +7,7 @@ import {
   taskTitleMatchesIntakeParent,
   type IntakePipelineTaskRow,
 } from "@/lib/client-intake/intake-template-detection";
-import {
-  pipelineInviteStatusLabel,
-  registrationInvitationStatusLabel,
-} from "@/lib/client-intake/registration-invitation-status";
+import { registrationInvitationStatusLabel } from "@/lib/client-intake/registration-invitation-status";
 
 const PARENT_TEMPLATE =
   "MODELO — Entrada de cliente sem estrutura (setup do zero)";
@@ -86,14 +83,11 @@ describe("computeIntakeSetupPhase", () => {
   });
 });
 
-describe("pipeline invite status labels", () => {
+describe("registration invitation status labels", () => {
   it("rótulo legível para expirado e demais status", () => {
     expect(registrationInvitationStatusLabel("expirado")).toBe("Expirado");
     expect(registrationInvitationStatusLabel("preenchido")).toBe(
       "Aguardando aprovação",
     );
-    expect(
-      pipelineInviteStatusLabel("expirado", "Convite enviado", true),
-    ).toBe("Expirado");
   });
 });
