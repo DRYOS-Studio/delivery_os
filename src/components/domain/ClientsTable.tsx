@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { ClickableTableBodyRow } from "@/components/ui/ClickableTableBodyRow";
 import { MobileListItem } from "@/components/ui/MobileListItem";
 import { Pill } from "@/components/ui/Pill";
 import { ClientFinancialCompact } from "@/components/domain/ClientFinancialOverview";
@@ -11,7 +12,6 @@ import {
   clientJourneyLabel,
   clientJourneyVariant,
 } from "@/lib/utils/client-journey-status";
-import { formatDateBR } from "@/lib/utils/date";
 
 type Props = {
   clients: ClientListItem[];
@@ -74,28 +74,18 @@ export function ClientsTable({
             key={c.id}
             href={`/clients/${c.id}`}
             title={c.name}
-            subtitle={c.slug}
             pills={
               <>
                 <Pill variant={clientJourneyVariant(c.journeyStatus)}>
                   {clientJourneyLabel(c.journeyStatus)}
                 </Pill>
-                <Pill variant="neutral">
-                  {c.operationsActive} {c.operationsActive === 1 ? "Op" : "Ops"}
-                </Pill>
-                {c.externalPersons > 0 && (
-                  <Pill variant="neutral">
-                    {c.externalPersons} pessoa{c.externalPersons === 1 ? "" : "s"}
-                  </Pill>
-                )}
+                <ActiveOperationsPill count={c.operationsActive} />
               </>
             }
             meta={
               isAdmin && financialByClientId?.get(c.id) ? (
                 <ClientFinancialCompact financial={financialByClientId.get(c.id)!} />
-              ) : (
-                formatDateBR(c.createdAt)
-              )
+              ) : undefined
             }
           />
         ))}
@@ -103,85 +93,79 @@ export function ClientsTable({
 
       {/* Desktop: table */}
       <div className="hidden md:block bg-card border border-line rounded shadow-sm overflow-hidden">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-line">
-            <Th>Nome</Th>
-            <Th>Slug</Th>
-            <Th>Jornada</Th>
-            <Th>Operações ativas</Th>
-            {isAdmin && financialByClientId && (
-              <>
-                <Th>MRR</Th>
-                <Th>LTV</Th>
-                <Th>Margem</Th>
-              </>
-            )}
-            <Th>Pessoas externas</Th>
-            <Th>Criado em</Th>
-            <Th className="text-right">Ações</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {clients.map((c) => (
-            <tr
-              key={c.id}
-              className="border-b border-line last:border-b-0 hover:bg-surface transition-colors"
-            >
-              <Td className="font-medium text-ink">{c.name}</Td>
-              <Td className="font-mono text-xs text-mute">{c.slug}</Td>
-              <Td>
-                <Pill variant={clientJourneyVariant(c.journeyStatus)}>
-                  {clientJourneyLabel(c.journeyStatus)}
-                </Pill>
-              </Td>
-              <Td>
-                <Pill variant="neutral">{c.operationsActive}</Pill>
-              </Td>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-line">
+              <Th>Nome</Th>
+              <Th>Jornada</Th>
+              <Th>Operações ativas</Th>
               {isAdmin && financialByClientId && (
                 <>
-                  <Td className="font-mono text-xs text-ink">
-                    {formatMoneyBR(financialByClientId.get(c.id)?.mrrTotal ?? 0)}
-                  </Td>
-                  <Td className="font-mono text-xs text-ink">
-                    {formatMoneyBR(
-                      financialByClientId.get(c.id)?.ltvReceived ?? 0,
-                    )}
-                  </Td>
-                  <Td className="font-mono text-xs text-ink">
-                    {financialByClientId.get(c.id)?.margin.pct !== null &&
-                    financialByClientId.get(c.id)?.margin.pct !== undefined
-                      ? formatMarginPct(financialByClientId.get(c.id)!.margin.pct)
-                      : "—"}
-                    {financialByClientId.get(c.id)?.contractMrrMismatch ? (
-                      <span className="text-warning ml-1" title="Contrato ≠ MRR">
-                        ⚠
-                      </span>
-                    ) : null}
-                  </Td>
+                  <Th>MRR</Th>
+                  <Th>LTV</Th>
+                  <Th>Margem</Th>
                 </>
               )}
-              <Td>
-                <Pill variant="neutral">{c.externalPersons}</Pill>
-              </Td>
-              <Td className="font-mono text-xs text-mute">
-                {formatDateBR(c.createdAt)}
-              </Td>
-              <Td className="text-right">
-                <Link
-                  href={`/clients/${c.id}`}
-                  className="text-oak hover:underline text-sm font-medium"
-                >
-                  Abrir →
-                </Link>
-              </Td>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {clients.map((c) => (
+              <ClickableTableBodyRow
+                key={c.id}
+                href={`/clients/${c.id}`}
+                ariaLabel={`Abrir cliente ${c.name}`}
+              >
+                <Td className="font-medium text-ink">{c.name}</Td>
+                <Td>
+                  <Pill variant={clientJourneyVariant(c.journeyStatus)}>
+                    {clientJourneyLabel(c.journeyStatus)}
+                  </Pill>
+                </Td>
+                <Td>
+                  <ActiveOperationsPill count={c.operationsActive} />
+                </Td>
+                {isAdmin && financialByClientId && (
+                  <>
+                    <Td className="font-mono text-xs text-ink">
+                      {formatMoneyBR(financialByClientId.get(c.id)?.mrrTotal ?? 0)}
+                    </Td>
+                    <Td className="font-mono text-xs text-ink">
+                      {formatMoneyBR(
+                        financialByClientId.get(c.id)?.ltvReceived ?? 0,
+                      )}
+                    </Td>
+                    <Td className="font-mono text-xs text-ink">
+                      {financialByClientId.get(c.id)?.margin.pct !== null &&
+                      financialByClientId.get(c.id)?.margin.pct !== undefined
+                        ? formatMarginPct(
+                            financialByClientId.get(c.id)!.margin.pct,
+                          )
+                        : "—"}
+                      {financialByClientId.get(c.id)?.contractMrrMismatch ? (
+                        <span
+                          className="text-warning ml-1"
+                          title="Contrato ≠ MRR"
+                        >
+                          ⚠
+                        </span>
+                      ) : null}
+                    </Td>
+                  </>
+                )}
+              </ClickableTableBodyRow>
+            ))}
+          </tbody>
+        </table>
       </div>
     </>
   );
+}
+
+function ActiveOperationsPill({ count }: { count: number }) {
+  if (count === 0) {
+    return <Pill variant="warning">Sem operação</Pill>;
+  }
+  return <Pill variant="neutral">{count}</Pill>;
 }
 
 function Th({
