@@ -4,6 +4,7 @@ import Link from "next/link";
 import { TasksListGrouped } from "@/components/domain/TasksListGrouped";
 import type { CrossFrenteTaskRow } from "@/lib/db/queries/tasks";
 import { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
+import { operationOpenTasksListHref } from "@/lib/tasks/operation-delivery-task-panel";
 import { operationTaskOpenHref } from "@/lib/tasks/tasks-view";
 import type { TasksListPresentation } from "@/lib/tasks/tasks-list-present";
 
@@ -29,7 +30,7 @@ export function OperationWorkList({
   const truncated = listTotal > tasks.length;
   const resolveOpenHref = (task: { id: string }) =>
     operationTaskOpenHref(task.id, operationId, panelQuery);
-  const tasksHref = `/tasks?filter=open&operation_id=${operationId}&client_id=${clientId}`;
+  const tasksHref = operationOpenTasksListHref(operationId, clientId);
 
   if (tasks.length === 0) {
     return (

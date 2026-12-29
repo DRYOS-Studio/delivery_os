@@ -5,6 +5,12 @@ import { TASKS_PAGE_LIMIT } from "@/lib/tasks/tasks-page-limit";
 import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import type { TaskListScope } from "@/lib/tasks/task-list-scope";
 import {
+  applyTaskListDeliveryOnly,
+  type TaskListQueryOptions,
+} from "@/lib/tasks/task-list-query-options";
+
+export type { TaskListQueryOptions };
+import {
   buildParentAssigneeCountMap,
   rowMatchesPendencyFilters,
   type TaskPendencyFilter,
@@ -599,11 +605,6 @@ function applyPendencyDbFilters<Q extends {
   return query;
 }
 
-export type TaskListQueryOptions = {
-  /** Exclui tarefas de área (`area_id IS NOT NULL`) — mesma visibilidade da aba Frentes/entrega. */
-  deliveryOnly?: boolean;
-};
-
 export async function listTasks(
   filter: TaskListFilter,
   assigneePersonId?: string,
@@ -627,7 +628,7 @@ export async function listTasks(
   // O `!inner` no embed é obrigatório: sem ele o supabase-js descarta este filtro.
   query = query.is("operation.archived_at", null);
   query = applyTaskListScope(query, scope);
-  if (options?.deliveryOnly) query = query.is("area_id", null);
+  query = applyTaskListDeliveryOnly(query, options);
 
   // Herança de visibilidade: subtarefa sem responsável próprio aparece
   // quando a tarefa-pai bate o filtro de P, mesmo sem responsável dela
@@ -714,7 +715,7 @@ export async function countListTasks(
     .select(COUNT_SELECT)
     .is("operation.archived_at", null);
   countQuery = applyTaskListScope(countQuery, scope);
-  if (options?.deliveryOnly) countQuery = countQuery.is("area_id", null);
+  countQuery = applyTaskListDeliveryOnly(countQuery, options);
   if (orFilter) countQuery = countQuery.or(orFilter);
   countQuery = applyPendencyDbFilters(countQuery, pendency, openKeys);
 
@@ -875,8 +876,7 @@ export async function countTasks(
           .is("operation.archived_at", null),
         scope,
       );
-      if (options?.deliveryOnly) q = q.is("area_id", null);
-      return q;
+      return applyTaskListDeliveryOnly(q, options);
     };
     const doneCountQuery = () =>
       doneKeys.length === 1
@@ -906,7 +906,7 @@ export async function countTasks(
     .is("operation.archived_at", null)
     .or(orFilter);
   countQuery = applyTaskListScope(countQuery, scope);
-  if (options?.deliveryOnly) countQuery = countQuery.is("area_id", null);
+  countQuery = applyTaskListDeliveryOnly(countQuery, options);
   const { data, error } = await countQuery;
   if (error) throw new Error(`countTasks: ${error.message}`);
   if (!data) return { open: 0, done: 0, all: 0 };

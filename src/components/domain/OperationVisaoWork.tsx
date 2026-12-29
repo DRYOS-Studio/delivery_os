@@ -10,6 +10,7 @@ import {
   TASKS_TIME_ZONE,
   calendarDateInTimeZone,
 } from "@/lib/tasks/due-badge";
+import { isOperationDeliveryTaskForPanel } from "@/lib/tasks/operation-delivery-task-panel";
 import { loadTaskGeneralPanelForRow } from "@/lib/tasks/load-task-panel";
 import { buildTasksListPresentation } from "@/lib/tasks/tasks-list-present";
 import {
@@ -47,10 +48,18 @@ export async function OperationVisaoWork({
   const listTotal = counts.open;
   const presentation = await buildTasksListPresentation(tasks, "open", today);
 
+  const panelEligible =
+    panelTask !== null &&
+    isOperationDeliveryTaskForPanel(panelTask, operationId);
+
   const designPanel =
-    panelTask?.taskKind === "design" && panelTask.design ? panelTask : null;
+    panelEligible &&
+    panelTask.taskKind === "design" &&
+    panelTask.design
+      ? panelTask
+      : null;
   const generalPanel =
-    panelTask && panelTask.taskKind !== "design"
+    panelEligible && panelTask.taskKind !== "design"
       ? await loadTaskGeneralPanelForRow(panelTask)
       : null;
   const closeHref = operationTaskPanelCloseHref(operationId, panelQuery);
@@ -69,7 +78,7 @@ export async function OperationVisaoWork({
       />
       <OperationFrenteShortcuts frentes={frentes} operationId={operationId} />
 
-      {panelTaskId && profile?.user?.id ? (
+      {panelTaskId && panelEligible && profile?.user?.id ? (
         <div
           className="fixed inset-0 z-40 flex justify-end"
           role="dialog"
