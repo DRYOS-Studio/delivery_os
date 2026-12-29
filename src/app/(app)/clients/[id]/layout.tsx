@@ -9,7 +9,6 @@ import { getClient } from "@/lib/db/queries/clients";
 import { createServer } from "@/lib/db/client";
 import { fetchClientHubPresence } from "@/lib/db/queries/client-hub-presence";
 import { checkClientVaultAccess } from "@/lib/vault/client-vault-access";
-import { formatDateBR } from "@/lib/utils/date";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -37,13 +36,6 @@ export default async function ClientHubLayout({
     <>
       <PageHeader
         title={client.name}
-        subtitle={
-          <>
-            <span className="font-mono">{client.slug}</span>
-            <span className="mx-2">·</span>
-            criado em {formatDateBR(client.created_at)}
-          </>
-        }
         actions={
           isAdmin ? (
             <Link href={`/clients/${client.id}/edit`}>
