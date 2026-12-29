@@ -161,15 +161,10 @@ describe("computeClientRecurringMargin", () => {
     expect(r.kind).toBe("no_mrr");
   });
 
-  it("cliente interno → internal", () => {
-    expect(
-      isDryosInternalFinancialClient({
-        clientSlug: "dryos",
-        activeOperations: [{ isDelivery: true }],
-      }),
-    ).toBe(true);
+  it("slug dryos → internal", () => {
+    expect(isDryosInternalFinancialClient("dryos")).toBe(true);
     const r = computeClientRecurringMargin({
-      isInternalClient: true,
+      isInternalClient: isDryosInternalFinancialClient("dryos"),
       ops: [{ mrr: 5000, taxRatePct: 6, breakdown: emptyBreakdown() }],
     });
     expect(r.kind).toBe("internal");

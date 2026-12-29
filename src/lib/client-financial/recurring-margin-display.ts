@@ -6,7 +6,7 @@ export function recurringMarginPillVariant(
   margin: RecurringMarginResult,
 ): PillVariant {
   if (margin.kind !== "ok") return "neutral";
-  if (margin.belowAlert) return "warning";
+  if (margin.belowAlert || margin.projected?.belowAlert) return "warning";
   if (!margin.hasDirectCost) return "neutral";
   return "sage";
 }
@@ -15,7 +15,7 @@ export function recurringMarginMetricVariant(
   margin: RecurringMarginResult,
 ): PillVariant | undefined {
   if (margin.kind !== "ok") return undefined;
-  if (margin.belowAlert) return "warning";
+  if (margin.belowAlert || margin.projected?.belowAlert) return "warning";
   if (!margin.hasDirectCost) return undefined;
   return "sage";
 }

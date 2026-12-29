@@ -22,6 +22,11 @@ type Props = {
   compact?: boolean;
 };
 
+/** CAC e Recebido/CAC só no bloco “Mais detalhes” quando há CAC cadastrado. */
+export function showCacInFinancialDetails(cacTotal: number): boolean {
+  return cacTotal > 0;
+}
+
 const CHARGE_TYPE_LABEL: Record<string, string> = {
   mensalidade: "Mensalidade",
   implantacao: "Implantação",
@@ -108,6 +113,15 @@ export function ClientFinancialOverview({
         />
       </div>
 
+      <p className="mt-3 text-sm">
+        <Link
+          href={`/clients/${clientId}/cobrancas`}
+          className="text-oak hover:underline font-medium"
+        >
+          Ver cobranças →
+        </Link>
+      </p>
+
       <details className="mt-4 group rounded-sm border border-line bg-surface">
         <summary className="cursor-pointer list-none px-4 py-3 font-medium text-sm text-ink select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oak [&::-webkit-details-marker]:hidden">
           <span className="text-oak group-open:hidden">Mais detalhes</span>
@@ -133,7 +147,7 @@ export function ClientFinancialOverview({
             )}
           </FinancialDetailsBlock>
 
-          {financial.cacTotal > 0 && (
+          {showCacInFinancialDetails(financial.cacTotal) && (
             <FinancialDetailsBlock title="CAC">
               <p className="text-xs text-ink-soft">
                 CAC {formatMoneyBR(financial.cacTotal)} · Recebido / CAC{" "}
@@ -145,15 +159,6 @@ export function ClientFinancialOverview({
               </p>
             </FinancialDetailsBlock>
           )}
-
-          <p className="text-xs">
-            <Link
-              href={`/clients/${clientId}/cobrancas`}
-              className="text-oak hover:underline font-medium"
-            >
-              Ver cobranças →
-            </Link>
-          </p>
         </div>
       </details>
     </section>

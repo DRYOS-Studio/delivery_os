@@ -4,8 +4,8 @@ import type { ClientFinancialSummary } from "@/lib/db/queries/client-financial-s
 import { getClientFinancialSummariesForClients } from "@/lib/db/queries/client-financial-summary";
 import {
   applyOperationCostUpcoming,
+  applyOperationCostVigentForBreakdown,
   computeBreakdown,
-  getOperationsMonthlyCostsBatch,
   mapCost,
   type OperationCostBreakdown,
   type OperationCostRow,
@@ -130,6 +130,59 @@ async function loadAllocationJoinsByOp(
   return out;
 }
 
+/** Breakdown vigente na data de referência (SP), alinhado a custos futuros — só margem recorrente; DRE segue no batch. */
+async function loadMarginBreakdownsByOp(
+  opIds: string[],
+  finByOp: Map<string, OpFinanceRow>,
+  allocsByOp: Map<string, AllocJoin[]>,
+  supabase: SupabaseClient<Database>,
+  asOfDate: string,
+): Promise<Map<string, OperationCostBreakdown>> {
+  const out = new Map<string, OperationCostBreakdown>();
+  if (opIds.length === 0) return out;
+
+  const { data, error } = await applyOperationCostVigentForBreakdown(
+    supabase.from("operation_costs").select("*, referral_partners(name)"),
+    asOfDate,
+  ).in("operation_id", opIds);
+  if (error) throw new Error(`loadMarginBreakdownsByOp: ${error.message}`);
+
+  const costsByOp = new Map<string, OperationCostRow[]>();
+  for (const raw of data ?? []) {
+    const r = raw as RawCostRow;
+    const opId = r.operation_id;
+    const opFin = finByOp.get(opId);
+    const mrr =
+      opFin?.monthly_recurring_revenue === null ||
+      opFin?.monthly_recurring_revenue === undefined
+        ? null
+        : Number(opFin.monthly_recurring_revenue);
+    const taxRatePct =
+      opFin?.tax_rate_pct === null || opFin?.tax_rate_pct === undefined
+        ? null
+        : Number(opFin.tax_rate_pct);
+    const cost = mapCost(r, { chargedRevenue: mrr, taxRatePct });
+    const list = costsByOp.get(opId) ?? [];
+    list.push(cost);
+    costsByOp.set(opId, list);
+  }
+
+  for (const opId of opIds) {
+    const op = finByOp.get(opId);
+    const finance = op ? breakdownFinanceForRecurring(op) : undefined;
+    out.set(
+      opId,
+      computeBreakdown(
+        opId,
+        costsByOp.get(opId) ?? [],
+        allocsByOp.get(opId) ?? [],
+        finance,
+      ),
+    );
+  }
+  return out;
+}
+
 async function loadUpcomingCostsByOp(
   opIds: string[],
   finByOp: Map<string, OpFinanceRow>,
@@ -221,10 +274,7 @@ function enrichOne(
   charges: ClientChargeRow[],
   asOfDate: string,
 ): EnrichedClientFinancialSummary {
-  const isInternal = isDryosInternalFinancialClient({
-    clientSlug,
-    activeOperations: ops.map((o) => ({ isDelivery: o.is_delivery })),
-  });
+  const isInternal = isDryosInternalFinancialClient(clientSlug);
 
   const internalMonthlyCost = isInternal ? summary.monthlyCostTotal : null;
 
@@ -328,10 +378,10 @@ export async function loadEnrichedClientFinancialSummaries(
     for (const op of ops) finByOp.set(op.id, op);
   }
 
-  const [breakdowns, upcomingByOp, allocsByOp] = await Promise.all([
-    getOperationsMonthlyCostsBatch(opIds, supabase),
+  const allocsByOp = await loadAllocationJoinsByOp(opIds, supabase, asOfDate);
+  const [breakdowns, upcomingByOp] = await Promise.all([
+    loadMarginBreakdownsByOp(opIds, finByOp, allocsByOp, supabase, asOfDate),
     loadUpcomingCostsByOp(opIds, finByOp, supabase, asOfDate),
-    loadAllocationJoinsByOp(opIds, supabase, asOfDate),
   ]);
 
   const out = new Map<string, EnrichedClientFinancialSummary>();
