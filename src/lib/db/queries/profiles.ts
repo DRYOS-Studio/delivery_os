@@ -32,20 +32,26 @@ export async function listProfiles(): Promise<ProfileListItem[]> {
 
   const admin = createAdmin();
   const displayNames = await resolveProfileDisplayNames(data.map((p) => p.id));
-  const result: ProfileListItem[] = [];
-  for (const p of data) {
-    const { data: u } = await admin.auth.admin.getUserById(p.id);
+  const usersById = await Promise.all(
+    data.map(async (p) => {
+      const { data: u } = await admin.auth.admin.getUserById(p.id);
+      return [p.id, u] as const;
+    }),
+  );
+  const emailById = new Map(
+    usersById.map(([id, u]) => [id, u?.user?.email ?? null]),
+  );
+  return data.map((p) => {
     const person = p.person as { id: string; name: string } | null;
-    result.push({
+    return {
       id: p.id,
-      email: u?.user?.email ?? null,
+      email: emailById.get(p.id) ?? null,
       name: p.name,
       role: p.role as Role,
       createdAt: p.created_at,
       personId: p.person_id,
       personName: person?.name ?? null,
       displayLabel: pickProfileDisplayName(displayNames, p.id),
-    });
-  }
-  return result;
+    };
+  });
 }
