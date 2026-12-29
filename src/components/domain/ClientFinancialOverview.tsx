@@ -5,8 +5,11 @@ import type { ClientChargeHighlight } from "@/lib/client-financial/charge-highli
 import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
 import {
   formatRecurringMarginListLabel,
+  formatRecurringMarginProjectedListHint,
+  formatRecurringMarginProjectedOverviewLabel,
   recurringMarginMetricVariant,
   recurringMarginPillVariant,
+  recurringMarginProjectedPillVariant,
 } from "@/lib/client-financial/recurring-margin-display";
 import {
   formatRecurringMarginPct,
@@ -226,20 +229,33 @@ function RecurringMarginCard({
   if (!margin.hasDirectCost) {
     hintParts.push("Sem custo direto cadastrado");
   }
+  const projectedLabel = formatRecurringMarginProjectedOverviewLabel(margin);
   if (margin.projected) {
     hintParts.push(
-      `Projetada ${formatMoneyBR(margin.projected.value)} (${formatRecurringMarginPct(margin.projected.pct)}) a partir de ${formatDateBR(margin.projected.effectiveFrom)}`,
+      `${formatMoneyBR(margin.projected.value)} a partir de ${formatDateBR(margin.projected.effectiveFrom)}`,
     );
   }
 
   const variant = recurringMarginMetricVariant(margin);
+  const projectedVariant = recurringMarginProjectedPillVariant(margin);
   return (
-    <MetricCard
-      label="Margem recorrente"
-      value={formatMoneyBR(margin.value)}
-      hint={hintParts.join(" · ")}
-      {...(variant ? { variant } : {})}
-    />
+    <div className="flex flex-col gap-1 p-4 md:p-5 bg-surface border border-line rounded-sm min-w-0">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className="font-mono text-[10px] uppercase tracking-wide text-mute truncate">
+          Margem recorrente
+        </p>
+        <div className="flex flex-wrap items-center gap-1">
+          {variant ? <Pill variant={variant}>atual</Pill> : null}
+          {projectedLabel ? (
+            <Pill variant={projectedVariant}>{projectedLabel}</Pill>
+          ) : null}
+        </div>
+      </div>
+      <p className="font-display font-semibold text-ink text-2xl md:text-3xl break-words">
+        {formatMoneyBR(margin.value)}
+      </p>
+      <p className="text-xs text-mute">{hintParts.join(" · ")}</p>
+    </div>
   );
 }
 
@@ -313,6 +329,26 @@ function MarginBreakdownSection({
   );
 }
 
+export function RecurringMarginListIndicators({
+  margin,
+}: {
+  margin: RecurringMarginResult;
+}): React.JSX.Element {
+  const projectedHint = formatRecurringMarginProjectedListHint(margin);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <Pill variant={recurringMarginPillVariant(margin)}>
+        Margem recorrente {formatRecurringMarginListLabel(margin)}
+      </Pill>
+      {projectedHint ? (
+        <span title="Margem projetada abaixo de 55%">
+          <Pill variant="warning">{projectedHint}</Pill>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function ClientFinancialCompact({
   financial,
 }: {
@@ -328,9 +364,7 @@ export function ClientFinancialCompact({
       {margin.kind === "internal" ? (
         <span>Custo interno {formatMoneyBR(financial.internalMonthlyCost ?? 0)}</span>
       ) : (
-        <Pill variant={recurringMarginPillVariant(margin)}>
-          Margem recorrente {formatRecurringMarginListLabel(margin)}
-        </Pill>
+        <RecurringMarginListIndicators margin={margin} />
       )}
       {financial.contractMrrMismatch && (
         <span title="Contrato vigente ≠ soma MRR">

@@ -64,7 +64,7 @@ export const clientContractMcpBodySchema = z
       .optional()
       .describe("Dia fixo mensal recorrente (1–30, meses curtos usam o último dia)"),
     status: clientContractStatusSchema.describe(
-      "rascunho | em_teste | vigente | encerrada",
+      "rascunho | aguardando_assinatura | em_teste | vigente | encerrada",
     ),
     notes: z.string().max(4000).nullable().optional(),
     operation_id: z

@@ -47,6 +47,8 @@ function revalidateClientContractPaths(clientId: string) {
   revalidatePath(`/clients/${clientId}`);
   revalidatePath(`/clients/${clientId}/contratos`);
   revalidatePath(`/clients/${clientId}/cobrancas`);
+  revalidatePath(`/clients/${clientId}/entrada`);
+  revalidatePath("/clients/registration-invites");
 }
 
 export async function createClientContractAction(
@@ -58,10 +60,10 @@ export async function createClientContractAction(
   const admin = await requireAdminAction();
   if (!admin.ok) return admin;
 
-  const file = formData.get("file");
-  if (!(file instanceof File)) return err("Arquivo obrigatório.", "validation_file");
-  if (file.size === 0) return err("Arquivo vazio.", "validation_file");
-  if (file.size > MAX_BYTES) {
+  const fileRaw = formData.get("file");
+  const file =
+    fileRaw instanceof File && fileRaw.size > 0 ? fileRaw : null;
+  if (file && file.size > MAX_BYTES) {
     return err("Arquivo maior que 50MB.", "validation_size_bytes");
   }
 
@@ -71,10 +73,6 @@ export async function createClientContractAction(
     return err(first?.message ?? "Dados inválidos.", "validation_form");
   }
   const d = parsed.data;
-
-  const sanitized = sanitizeFilename(file.name);
-  const storagePath = `${clientId}/${crypto.randomUUID()}-${sanitized}`;
-  const mime = file.type || "application/octet-stream";
 
   const supabase = await createServer();
 
@@ -89,10 +87,22 @@ export async function createClientContractAction(
     }
   }
 
-  const { error: upErr } = await supabase.storage
-    .from(BUCKET)
-    .upload(storagePath, file, { contentType: mime, upsert: false });
-  if (upErr) return dbErr(upErr, "createClientContractAction.storage");
+  let storagePath: string | null = null;
+  let filename: string | null = null;
+  let mime: string | null = null;
+  let sizeBytes = 0;
+
+  if (file) {
+    const sanitized = sanitizeFilename(file.name);
+    storagePath = `${clientId}/${crypto.randomUUID()}-${sanitized}`;
+    mime = file.type || "application/octet-stream";
+    filename = file.name;
+    sizeBytes = file.size;
+    const { error: upErr } = await supabase.storage
+      .from(BUCKET)
+      .upload(storagePath, file, { contentType: mime, upsert: false });
+    if (upErr) return dbErr(upErr, "createClientContractAction.storage");
+  }
 
   const { data: row, error: insErr } = await supabase
     .from("client_contracts")
@@ -113,20 +123,24 @@ export async function createClientContractAction(
       notes: d.notes ?? null,
       operation_id: d.operation_id ?? null,
       storage_path: storagePath,
-      filename: file.name,
+      filename,
       mime_type: mime,
-      size_bytes: file.size,
+      size_bytes: sizeBytes,
       uploaded_by: userResult.data.id,
     })
     .select("id")
     .single();
 
   if (insErr) {
-    await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => undefined);
+    if (storagePath) {
+      await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => undefined);
+    }
     return dbErr(insErr, "createClientContractAction.db");
   }
   if (!row) {
-    await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => undefined);
+    if (storagePath) {
+      await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => undefined);
+    }
     return err("Falha ao salvar contrato.", "no_data");
   }
 

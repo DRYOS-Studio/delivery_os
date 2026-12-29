@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { createTaskAction } from "@/lib/actions/tasks";
 import type { TaskScopeFilterOptions } from "@/lib/db/queries/task-scope-filters";
 import type { TaskListScope } from "@/lib/tasks/task-list-scope";
-import { inlineCreateTitleError } from "@/lib/tasks/task-inline-create";
+import {
+  assigneeIdsAfterInlineSave,
+  defaultInlineAssigneeIds,
+  inlineCreateTitleError,
+  mergeAssigneesAfterScopeChange,
+} from "@/lib/tasks/task-inline-create";
 import { assigneeOptionsForClient, type TaskAssigneeOption } from "@/lib/utils/task-assignees";
 
 export type InlineCreateContext = {
@@ -22,6 +27,8 @@ export type InlineCreateContext = {
 type Props = InlineCreateContext & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Pré-seleciona se for opção válida nas opções da operação. */
+  defaultAssigneePersonId?: string | null;
 };
 
 const inputCn =
@@ -34,6 +41,7 @@ export function TaskListInlineCreate({
   scopeOptions,
   assigneeOptions: initialAssigneeOptions,
   currentQuery,
+  defaultAssigneePersonId = null,
 }: Props): React.JSX.Element | null {
   const router = useRouter();
   const titleRef = useRef<HTMLInputElement>(null);
@@ -77,24 +85,49 @@ export function TaskListInlineCreate({
     [initialAssigneeOptions, clientId],
   );
 
-  const resetForm = useCallback(() => {
-    setTitle("");
-    setTitleError(null);
-    setGeneralError(null);
-    setDueDate("");
-    setAssigneeIds([]);
-    setOperationId(scope.operationId ?? "");
-    setFrenteId(scope.frenteId ?? "");
-  }, [scope.frenteId, scope.operationId]);
+  const assigneeOptionIds = useMemo(
+    () => assigneeOptions.map((o) => o.id),
+    [assigneeOptions],
+  );
+
+  const prevOpenRef = useRef(false);
 
   useEffect(() => {
+    if (open && !prevOpenRef.current) {
+      setTitle("");
+      setTitleError(null);
+      setGeneralError(null);
+      setDueDate("");
+      setOperationId(scope.operationId ?? "");
+      setFrenteId(scope.frenteId ?? "");
+      setAssigneeIds(
+        defaultInlineAssigneeIds(assigneeOptionIds, defaultAssigneePersonId),
+      );
+    }
+    prevOpenRef.current = open;
     if (open) {
-      resetForm();
       const t = window.setTimeout(() => titleRef.current?.focus(), 0);
       return () => window.clearTimeout(t);
     }
     return undefined;
-  }, [open, resetForm]);
+  }, [
+    open,
+    scope.frenteId,
+    scope.operationId,
+    assigneeOptionIds,
+    defaultAssigneePersonId,
+  ]);
+
+  useEffect(() => {
+    if (!open) return;
+    setAssigneeIds((prev) =>
+      mergeAssigneesAfterScopeChange(
+        prev,
+        assigneeOptionIds,
+        defaultAssigneePersonId,
+      ),
+    );
+  }, [assigneeOptionIds, defaultAssigneePersonId, open]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -155,7 +188,9 @@ export function TaskListInlineCreate({
     setTitle("");
     setTitleError(null);
     setDueDate("");
-    setAssigneeIds([]);
+    setAssigneeIds(
+      assigneeIdsAfterInlineSave(assigneeOptionIds, defaultAssigneePersonId),
+    );
     titleRef.current?.focus();
   }
 

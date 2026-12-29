@@ -130,24 +130,21 @@ async function loadAllocationJoinsByOp(
   return out;
 }
 
-/** Breakdown vigente na data de referência (SP), alinhado a custos futuros — só margem recorrente; DRE segue no batch. */
-async function loadMarginBreakdownsByOp(
+async function loadVigentOperationCostsByOp(
   opIds: string[],
   finByOp: Map<string, OpFinanceRow>,
-  allocsByOp: Map<string, AllocJoin[]>,
   supabase: SupabaseClient<Database>,
   asOfDate: string,
-): Promise<Map<string, OperationCostBreakdown>> {
-  const out = new Map<string, OperationCostBreakdown>();
+): Promise<Map<string, OperationCostRow[]>> {
+  const out = new Map<string, OperationCostRow[]>();
   if (opIds.length === 0) return out;
 
   const { data, error } = await applyOperationCostVigentForBreakdown(
     supabase.from("operation_costs").select("*, referral_partners(name)"),
     asOfDate,
   ).in("operation_id", opIds);
-  if (error) throw new Error(`loadMarginBreakdownsByOp: ${error.message}`);
+  if (error) throw new Error(`loadVigentOperationCostsByOp: ${error.message}`);
 
-  const costsByOp = new Map<string, OperationCostRow[]>();
   for (const raw of data ?? []) {
     const r = raw as RawCostRow;
     const opId = r.operation_id;
@@ -162,11 +159,21 @@ async function loadMarginBreakdownsByOp(
         ? null
         : Number(opFin.tax_rate_pct);
     const cost = mapCost(r, { chargedRevenue: mrr, taxRatePct });
-    const list = costsByOp.get(opId) ?? [];
+    const list = out.get(opId) ?? [];
     list.push(cost);
-    costsByOp.set(opId, list);
+    out.set(opId, list);
   }
+  return out;
+}
 
+/** Breakdown vigente na data de referência (SP) — só margem recorrente; DRE segue no batch. */
+function buildMarginBreakdownsByOp(
+  opIds: string[],
+  finByOp: Map<string, OpFinanceRow>,
+  vigentCostsByOp: Map<string, OperationCostRow[]>,
+  allocsByOp: Map<string, AllocJoin[]>,
+): Map<string, OperationCostBreakdown> {
+  const out = new Map<string, OperationCostBreakdown>();
   for (const opId of opIds) {
     const op = finByOp.get(opId);
     const finance = op ? breakdownFinanceForRecurring(op) : undefined;
@@ -174,7 +181,7 @@ async function loadMarginBreakdownsByOp(
       opId,
       computeBreakdown(
         opId,
-        costsByOp.get(opId) ?? [],
+        vigentCostsByOp.get(opId) ?? [],
         allocsByOp.get(opId) ?? [],
         finance,
       ),
@@ -378,11 +385,17 @@ export async function loadEnrichedClientFinancialSummaries(
     for (const op of ops) finByOp.set(op.id, op);
   }
 
-  const allocsByOp = await loadAllocationJoinsByOp(opIds, supabase, asOfDate);
-  const [breakdowns, upcomingByOp] = await Promise.all([
-    loadMarginBreakdownsByOp(opIds, finByOp, allocsByOp, supabase, asOfDate),
+  const [allocsByOp, vigentCostsByOp, upcomingByOp] = await Promise.all([
+    loadAllocationJoinsByOp(opIds, supabase, asOfDate),
+    loadVigentOperationCostsByOp(opIds, finByOp, supabase, asOfDate),
     loadUpcomingCostsByOp(opIds, finByOp, supabase, asOfDate),
   ]);
+  const breakdowns = buildMarginBreakdownsByOp(
+    opIds,
+    finByOp,
+    vigentCostsByOp,
+    allocsByOp,
+  );
 
   const out = new Map<string, EnrichedClientFinancialSummary>();
   for (const clientId of uniqueIds) {

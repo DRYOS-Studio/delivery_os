@@ -1,15 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { taskOpenHref, taskPanelCloseHref } from "@/lib/tasks/tasks-view";
+import {
+  operationTaskOpenHref,
+  operationTaskPanelCloseHref,
+  operationVisaoPanelQuery,
+  taskOpenHref,
+  taskPanelCloseHref,
+} from "@/lib/tasks/tasks-view";
 
-const base = { id: "dd000000-0000-4000-8000-000000000003", operationId: "op", frenteId: "f", areaId: null };
+const taskId = "dd000000-0000-4000-8000-000000000003";
 describe("abertura de tarefa — painel com URL estável", () => {
   it("design abre painel em /tasks preservando filtros", () => {
-    expect(taskOpenHref({ ...base, taskKind: "design" }, "view=kanban&assignee=all")).toBe(`/tasks?view=kanban&assignee=all&task=${base.id}`);
+    expect(taskOpenHref({ id: taskId }, "view=kanban&assignee=all")).toBe(
+      `/tasks?view=kanban&assignee=all&task=${taskId}`,
+    );
   });
-  it("geral mantém o fluxo atual de edição", () => {
-    expect(taskOpenHref({ ...base, taskKind: "general" }, "view=kanban")).toBe("/operations/op/frentes/f/tasks/dd000000-0000-4000-8000-000000000003/edit");
+  it("geral abre painel em /tasks preservando filtros", () => {
+    expect(taskOpenHref({ id: taskId }, "view=kanban")).toBe(
+      `/tasks?view=kanban&task=${taskId}`,
+    );
   });
   it("fechar remove só o task", () => {
     expect(taskPanelCloseHref("view=kanban&task=x&filter=open")).toBe("/tasks?view=kanban&filter=open");
+  });
+});
+
+describe("painel de tarefa na Operação", () => {
+  const opId = "aa000000-0000-4000-8000-000000000001";
+  const taskId = "dd000000-0000-4000-8000-000000000003";
+
+  it("abre painel na visão geral", () => {
+    const q = operationVisaoPanelQuery("visao");
+    expect(operationTaskOpenHref(taskId, opId, q)).toBe(
+      `/operations/${opId}?tab=visao&task=${taskId}`,
+    );
+  });
+
+  it("fechar mantém tab=visao na operação", () => {
+    expect(
+      operationTaskPanelCloseHref(opId, `tab=visao&task=${taskId}`),
+    ).toBe(`/operations/${opId}?tab=visao`);
   });
 });

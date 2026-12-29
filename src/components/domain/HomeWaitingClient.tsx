@@ -7,12 +7,16 @@ type Props = {
   tasks: CrossFrenteTaskRow[];
   totalCount: number;
   stalledLabelByTaskId: Record<string, string>;
+  today: string;
+  isAdmin: boolean;
 };
 
 export function HomeWaitingClient({
   tasks,
   totalCount,
   stalledLabelByTaskId,
+  today,
+  isAdmin,
 }: Props) {
   if (totalCount === 0) {
     return null;
@@ -27,7 +31,11 @@ export function HomeWaitingClient({
           Aguardando cliente ({totalCount})
         </h2>
         <Link
-          href="/tasks?filter=open"
+          href={
+            isAdmin
+              ? "/tasks?filter=open&waiting=open&assignee=all&filters=open"
+              : "/tasks?filter=open&waiting=open&filters=open"
+          }
           className="font-mono text-xs text-oak hover:underline shrink-0"
         >
           Ver em Tarefas
@@ -42,6 +50,7 @@ export function HomeWaitingClient({
                 key={t.id}
                 task={t}
                 asListItem
+                today={today}
                 {...(stalledLabel ? { stalledLabel } : {})}
               />
             );

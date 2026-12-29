@@ -1,8 +1,11 @@
 import { createServer } from "@/lib/db/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { getFinancialSettings } from "@/lib/db/queries/financial-settings";
-import { listAccountsPayable } from "@/lib/db/queries/accounts-payable";
+import { financialSettingsForLoader } from "@/lib/db/queries/financial-settings-for-loader";
+import {
+  listAccountsPayable,
+  type AccountPayableRow,
+} from "@/lib/db/queries/accounts-payable";
 import {
   computeRealCashFlowSummary,
   type RealCashFlowSummary,
@@ -27,9 +30,15 @@ function clientNameFromChargeEmbed(
 export async function loadRealCashFlowSummary(
   asOf: string = calendarDateLocalToday(),
   client?: Db,
+  accountsPayablePrefetched?: AccountPayableRow[],
 ): Promise<RealCashFlowSummary & { asOf: string }> {
   const supabase = client ?? (await createServer());
-  const settings = await getFinancialSettings(supabase);
+  const settings = await financialSettingsForLoader(client);
+
+  const payablesPromise =
+    accountsPayablePrefetched !== undefined
+      ? Promise.resolve(accountsPayablePrefetched)
+      : listAccountsPayable({}, supabase);
 
   const [
     chargesRes,
@@ -54,7 +63,7 @@ export async function loadRealCashFlowSummary(
         client_charges(paid_at, status)`,
       ),
     supabase.from("operation_financials").select("operation_id, tax_rate_pct"),
-    listAccountsPayable({}, supabase),
+    payablesPromise,
     supabase
       .from("operation_costs")
       .select(

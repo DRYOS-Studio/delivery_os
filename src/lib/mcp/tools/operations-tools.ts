@@ -8,6 +8,7 @@ import {
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
+import { isOperationContractGateError } from "@/lib/client-intake/contract-gate";
 import { z } from "zod";
 
 const OP_LIST_ADMIN =
@@ -147,7 +148,7 @@ const createOpArgs = operationSchema;
 export async function mcpCreateOperation(
   ctx: McpHandlerContext,
   args: Record<string, unknown>,
-): Promise<McpToolResult<{ id: string }>> {
+): Promise<McpToolResult<{ id: string; linked_contract_ids?: string[] }>> {
   const denied = await mcpRequireAdmin(ctx);
   if (denied) return denied;
   const parsed = createOpArgs.safeParse(args);
@@ -159,7 +160,12 @@ export async function mcpCreateOperation(
     .insert(operationInsert(parsed.data))
     .select("id")
     .single();
-  if (error) return { ok: false, message: error.message };
+  if (error) {
+    if (isOperationContractGateError(error.message)) {
+      return { ok: false, message: error.message };
+    }
+    return { ok: false, message: error.message };
+  }
   if (!data) return { ok: false, message: "Falha ao criar." };
   const { error: finErr } = await ctx.supabase
     .from("operation_financials")
@@ -167,7 +173,17 @@ export async function mcpCreateOperation(
       onConflict: "operation_id",
     });
   if (finErr) return { ok: false, message: finErr.message };
-  return { ok: true, data };
+
+  const { data: linked } = await ctx.supabase
+    .from("client_contracts")
+    .select("id")
+    .eq("operation_id", data.id);
+  const linkedIds = (linked ?? []).map((r) => r.id);
+
+  return {
+    ok: true,
+    data: linkedIds.length > 0 ? { id: data.id, linked_contract_ids: linkedIds } : { id: data.id },
+  };
 }
 
 export async function mcpUpdateOperation(
@@ -188,7 +204,12 @@ export async function mcpUpdateOperation(
     .from("operations")
     .update(insertShape)
     .eq("id", opId);
-  if (error) return { ok: false, message: error.message };
+  if (error) {
+    if (isOperationContractGateError(error.message)) {
+      return { ok: false, message: error.message };
+    }
+    return { ok: false, message: error.message };
+  }
   const { error: finErr } = await ctx.supabase
     .from("operation_financials")
     .upsert(operationFinancialInsert(opId, parsed.data), {

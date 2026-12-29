@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const clientContractStatusSchema = z.enum([
   "rascunho",
+  "aguardando_assinatura",
   "em_teste",
   "vigente",
   "encerrada",

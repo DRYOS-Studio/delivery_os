@@ -1,7 +1,7 @@
 import { listAdminPayables } from "@/lib/db/queries/admin-finance-payables";
 import { listAdminReceivables } from "@/lib/db/queries/admin-finance-receivables";
 import {
-  getFinancialSettings,
+  getFinancialSettingsWithClient,
   upsertFinancialSettings,
 } from "@/lib/db/queries/financial-settings";
 import { financialSettingsSchema } from "@/lib/validators/financial-settings";
@@ -61,7 +61,7 @@ export async function mcpGetFinancialSettings(
   if (denied) return denied;
   try {
     const supabase = ctx.supabase ?? (await createServer());
-    const row = await getFinancialSettings(supabase);
+    const row = await getFinancialSettingsWithClient(supabase);
     return {
       ok: true,
       data: {

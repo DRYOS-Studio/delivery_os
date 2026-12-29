@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -28,10 +29,9 @@ function mapRow(r: Database["public"]["Tables"]["financial_settings"]["Row"]): F
   };
 }
 
-export async function getFinancialSettings(
-  supabase?: SupabaseClient<Database>,
+async function fetchFinancialSettings(
+  db: SupabaseClient<Database>,
 ): Promise<FinancialSettingsRow> {
-  const db = supabase ?? (await createServer());
   const { data, error } = await db
     .from("financial_settings")
     .select(
@@ -51,6 +51,19 @@ export async function getFinancialSettings(
     };
   }
   return mapRow(data);
+}
+
+/** Por requisição RSC (sem argumento) — deduplica leituras no financeiro/overview. */
+export const getFinancialSettings = cache(async (): Promise<FinancialSettingsRow> => {
+  const db = await createServer();
+  return fetchFinancialSettings(db);
+});
+
+/** Cliente Supabase explícito (MCP, jobs) — fora do cache por request. */
+export async function getFinancialSettingsWithClient(
+  supabase: SupabaseClient<Database>,
+): Promise<FinancialSettingsRow> {
+  return fetchFinancialSettings(supabase);
 }
 
 export async function upsertFinancialSettings(

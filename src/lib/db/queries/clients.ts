@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getProfile } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import {
@@ -98,7 +99,7 @@ export async function listClients(
   });
 }
 
-export async function getClient(id: string): Promise<ClientDetail | null> {
+async function getClientUncached(id: string): Promise<ClientDetail | null> {
   const supabase = await createServer();
   const { data, error } = await supabase
     .from("clients")
@@ -111,6 +112,8 @@ export async function getClient(id: string): Promise<ClientDetail | null> {
   const sensitive = await getClientSensitiveContacts(id);
   return mergeClientRows(data, sensitive);
 }
+
+export const getClient = cache(getClientUncached);
 
 export async function countActiveClients(): Promise<number> {
   const supabase = await createServer();

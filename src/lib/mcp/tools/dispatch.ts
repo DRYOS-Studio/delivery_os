@@ -69,6 +69,7 @@ import {
   mcpUpdateClientContract,
   mcpUploadClientContract,
 } from "@/lib/mcp/tools/contracts-tools";
+import { mcpGetClientIntakeStatus } from "@/lib/mcp/tools/intake-tools";
 import {
   mcpCancelClientCharge,
   mcpCreateClientCharge,
@@ -405,6 +406,10 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "approve_client_registration_invitation": {
       const r = await mcpApproveClientRegistrationInvitation(ctx, args);
+      return flattenResult(r);
+    }
+    case "get_client_intake_status": {
+      const r = await mcpGetClientIntakeStatus(ctx, args);
       return flattenResult(r);
     }
     case "list_repository_links": {

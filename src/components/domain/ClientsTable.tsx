@@ -3,12 +3,11 @@ import { Button } from "@/components/ui/Button";
 import { ClickableTableBodyRow } from "@/components/ui/ClickableTableBodyRow";
 import { MobileListItem } from "@/components/ui/MobileListItem";
 import { Pill } from "@/components/ui/Pill";
-import { ClientFinancialCompact } from "@/components/domain/ClientFinancialOverview";
-import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
 import {
-  formatRecurringMarginListLabel,
-  recurringMarginPillVariant,
-} from "@/lib/client-financial/recurring-margin-display";
+  ClientFinancialCompact,
+  RecurringMarginListIndicators,
+} from "@/components/domain/ClientFinancialOverview";
+import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
 import type { ClientListItem } from "@/lib/db/queries/clients";
 import { formatMoneyBR } from "@/lib/utils/money";
 import {
@@ -138,15 +137,9 @@ export function ClientsTable({
                       )}
                     </Td>
                     <Td className="font-mono text-xs text-ink">
-                      <Pill
-                        variant={recurringMarginPillVariant(
-                          financialByClientId.get(c.id)!.recurringMargin,
-                        )}
-                      >
-                        {formatRecurringMarginListLabel(
-                          financialByClientId.get(c.id)!.recurringMargin,
-                        )}
-                      </Pill>
+                      <RecurringMarginListIndicators
+                        margin={financialByClientId.get(c.id)!.recurringMargin}
+                      />
                       {financialByClientId.get(c.id)?.contractMrrMismatch ? (
                         <span
                           className="text-warning ml-1"

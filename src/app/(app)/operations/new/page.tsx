@@ -3,7 +3,9 @@ import { OperationForm } from "@/components/domain/OperationForm";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { getProfile } from "@/lib/auth/server";
+import { createServer } from "@/lib/db/client";
 import { listClients } from "@/lib/db/queries/clients";
+import { listClientIdsBlockedForOperationCreate } from "@/lib/db/queries/client-intake-gate";
 import { listDiagnosticsForSelect } from "@/lib/db/queries/diagnostics";
 
 type SearchParams = Promise<{ clientId?: string; returnTo?: string }>;
@@ -19,9 +21,11 @@ export default async function Page({
       ? returnTo
       : undefined;
 
-  const [clients, diagnosticsByClient] = await Promise.all([
+  const supabase = await createServer();
+  const [clients, diagnosticsByClient, blockedClientIds] = await Promise.all([
     listClients(),
     listDiagnosticsForSelect(),
+    listClientIdsBlockedForOperationCreate(supabase),
   ]);
   const profile = await getProfile();
   const isAdmin = profile?.role === "admin";
@@ -64,6 +68,7 @@ export default async function Page({
         isAdmin={isAdmin}
         {...(defaultClientId ? { defaultClientId } : {})}
         {...(safeReturnTo ? { returnTo: safeReturnTo } : {})}
+        blockedClientIds={blockedClientIds}
       />
     </>
   );

@@ -2,10 +2,10 @@ import { notFound, redirect } from "next/navigation";
 import { clientHubPathFromLegacyTab } from "@/lib/utils/client-hub-tabs";
 import { ClientFinancialOverview } from "@/components/domain/ClientFinancialOverview";
 import { ClientJourneyPanel } from "@/components/domain/ClientJourneyPanel";
-import { ClientSummarySection } from "@/components/domain/ClientSummarySection";
+import { ClientOperationsListSection } from "@/components/domain/ClientOperationsListSection";
 import { getProfile } from "@/lib/auth/server";
 import { getEnrichedClientFinancialSummary } from "@/lib/client-financial/load-enriched-client-financial-summaries";
-import { getClient, getClientSummary } from "@/lib/db/queries/clients";
+import { getClient } from "@/lib/db/queries/clients";
 import { getActiveOperations } from "@/lib/db/queries/operations";
 import { logRouteError } from "@/lib/utils/log-route-error";
 
@@ -43,12 +43,10 @@ export default async function ClientVisaoPage({
   }
   const isAdmin = profile?.role === "admin";
   let operations;
-  let summary;
   let financial;
   try {
-    [operations, summary, financial] = await Promise.all([
+    [operations, financial] = await Promise.all([
       getActiveOperations({ clientId: id, scope: "visivel" }),
-      getClientSummary(id),
       isAdmin
         ? getEnrichedClientFinancialSummary(id, { includeCac: true })
         : Promise.resolve(null),
@@ -75,7 +73,7 @@ export default async function ClientVisaoPage({
           </p>
         </div>
       )}
-      <ClientSummarySection summary={summary} />
+      <ClientOperationsListSection operations={operations} />
     </div>
   );
 }

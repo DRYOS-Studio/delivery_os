@@ -88,6 +88,11 @@ export async function applyTaskTemplateToFrente(
   input: ApplyTaskTemplateInput,
   templateItems: ItemRow[],
 ): Promise<ActionResult<{ createdTaskIds: string[] }>> {
+  if (!input.base_date) {
+    return err("Data base (D0) obrigatória.", "validation_failed");
+  }
+  const baseDate = input.base_date;
+
   const itemIds = new Set(templateItems.map((i) => i.id));
   for (const row of input.items) {
     if (!itemIds.has(row.item_id)) {
@@ -107,7 +112,7 @@ export async function applyTaskTemplateToFrente(
   }
 
   const previewById = new Map(
-    buildApplyPreview(templateItems, input.client_label ?? "", input.base_date).map(
+    buildApplyPreview(templateItems, input.client_label ?? "", baseDate).map(
       (p) => [p.itemId, p],
     ),
   );

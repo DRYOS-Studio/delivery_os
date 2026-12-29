@@ -8,9 +8,10 @@ type SectionProps = {
   title: string;
   tasks: CrossFrenteTaskRow[];
   emptyLine: string;
+  today: string;
 };
 
-function QueueSection({ title, tasks, emptyLine }: SectionProps) {
+function QueueSection({ title, tasks, emptyLine, today }: SectionProps) {
   const visible = topLevelTasksInList(tasks);
   return (
     <div className="mb-5 last:mb-0">
@@ -23,7 +24,7 @@ function QueueSection({ title, tasks, emptyLine }: SectionProps) {
         <div className="bg-card border border-line rounded shadow-sm overflow-hidden">
           <ul>
             {visible.map((t) => (
-              <MyTaskListItem key={t.id} task={t} asListItem />
+              <MyTaskListItem key={t.id} task={t} asListItem today={today} />
             ))}
           </ul>
         </div>
@@ -35,9 +36,10 @@ function QueueSection({ title, tasks, emptyLine }: SectionProps) {
 type Props = {
   queue: HomeQueueSections;
   missingPersonLink: boolean;
+  today: string;
 };
 
-export function HomeMyQueue({ queue, missingPersonLink }: Props) {
+export function HomeMyQueue({ queue, missingPersonLink, today }: Props) {
   const anyTasks =
     queue.overdue.length + queue.today.length + queue.inProgress.length > 0;
 
@@ -70,16 +72,19 @@ export function HomeMyQueue({ queue, missingPersonLink }: Props) {
             title="Atrasadas"
             tasks={queue.overdue}
             emptyLine="Nada atrasado hoje."
+            today={today}
           />
           <QueueSection
             title="Hoje"
             tasks={queue.today}
             emptyLine="Nenhuma tarefa vence hoje."
+            today={today}
           />
           <QueueSection
             title="Em andamento"
             tasks={queue.inProgress}
             emptyLine="Nenhuma em execução ou bloqueada."
+            today={today}
           />
         </>
       )}

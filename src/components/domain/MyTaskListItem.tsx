@@ -1,16 +1,27 @@
+"use client";
+
 import { CornerDownRight } from "lucide-react";
 import Link from "next/link";
-import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
+import { StatusLineControl } from "@/components/domain/StatusLineControl";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
+import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
 import type { CrossFrenteTaskRow } from "@/lib/db/queries/tasks";
+import {
+  dueBadge,
+  type DueBadgeTone,
+} from "@/lib/tasks/due-badge";
 import { taskOpenHref } from "@/lib/tasks/tasks-view";
 import { assigneeDisplayName } from "@/lib/utils/task-assignees";
 
 type Props = {
   task: CrossFrenteTaskRow;
   showAssignee?: boolean;
-  /** Query atual do /tasks: Design abre a bancada em painel mantendo filtros. */
+  /** Query atual do /tasks: abre painel mantendo filtros. */
   currentQuery?: string;
+  /** Quando definido, substitui `taskOpenHref` (ex.: painel na página da Operação). */
+  resolveOpenHref?: (task: { id: string }) => string;
+  /** AAAA-MM-DD (São Paulo) calculado no servidor — mesmo critério do Kanban. */
+  today: string;
   isSubtask?: boolean;
   subtasks?: { done: number; total: number };
   stalledLabel?: string;
@@ -18,21 +29,11 @@ type Props = {
   asListItem?: boolean;
 };
 
-function dueDatePill(
-  dueDate: string | null,
-  status: CrossFrenteTaskRow["status"],
-): { text: string; variant: PillVariant } | null {
-  if (!dueDate) return null;
-  if (status === "done") return null;
-  const due = new Date(`${dueDate}T23:59:59`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diffDays = Math.floor((due.getTime() - today.getTime()) / 86_400_000);
-  if (diffDays < 0)
-    return { text: `Atrasada ${Math.abs(diffDays)}d`, variant: "critical" };
-  if (diffDays === 0) return { text: "Hoje", variant: "warning" };
-  if (diffDays <= 3) return { text: `Em ${diffDays}d`, variant: "oak" };
-  return { text: formatShortDate(dueDate), variant: "neutral" };
+function toneToPill(tone: DueBadgeTone): PillVariant {
+  if (tone === "critical") return "critical";
+  if (tone === "warning") return "warning";
+  if (tone === "muted") return "neutral";
+  return "neutral";
 }
 
 function formatShortDate(iso: string): string {
@@ -40,18 +41,20 @@ function formatShortDate(iso: string): string {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-export function MyTaskListItem({
+function TaskListItemBody({
   task,
-  showAssignee = false,
-  currentQuery = "",
-  isSubtask = false,
+  showAssignee,
+  currentQuery,
+  resolveOpenHref,
+  today,
+  isSubtask,
   subtasks,
   stalledLabel,
-  asListItem = true,
-}: Props) {
-  const duePill = dueDatePill(task.dueDate, task.status);
+}: Omit<Props, "asListItem">) {
+  const catalog = useTaskStatusCatalog();
+  const badge = dueBadge(task.dueDate, task.status, today, catalog);
   const showSemPrazo =
-    task.status !== "done" && task.dueDate === null && duePill === null;
+    task.status !== "done" && task.dueDate === null && badge.tone === "muted";
   const titleStyle =
     task.status === "done" ? "line-through text-mute" : "text-ink";
   const assigneeLabel = showAssignee
@@ -62,18 +65,15 @@ export function MyTaskListItem({
   const startLabel = task.startDate
     ? `início ${formatShortDate(task.startDate)}`
     : null;
-  // Tarefa de área não tem Frente → edita pela rota de área.
-  const editHref = taskOpenHref(task, currentQuery);
+  const openHref = resolveOpenHref
+    ? resolveOpenHref(task)
+    : taskOpenHref(task, currentQuery ?? "");
   const contextLabel = task.area?.name ?? task.frenteName ?? "—";
 
-  const rowCn = `flex items-start gap-3 px-4 py-3 border-b border-line last:border-b-0 ${
-    isSubtask ? "bg-surface/40 md:pl-10" : ""
-  }`;
-
-  const body = (
+  return (
     <>
       <div className="shrink-0 pt-0.5">
-        <StatusCycleButton
+        <StatusLineControl
           taskId={task.id}
           taskTitle={task.title}
           currentStatus={task.status}
@@ -91,8 +91,8 @@ export function MyTaskListItem({
           {task.taskKind === "design" && <Pill variant="sage">Design</Pill>}
           {task.area && <Pill variant="oak">{task.area.name}</Pill>}
           <Link
-            href={editHref}
-            scroll={task.taskKind !== "design"}
+            href={openHref}
+            scroll={false}
             className={`font-medium ${titleStyle} hover:underline truncate`}
           >
             {task.title}
@@ -113,11 +113,40 @@ export function MyTaskListItem({
         {stalledLabel && <Pill variant="warning">{stalledLabel}</Pill>}
         {showSemPrazo ? (
           <Pill variant="neutral">Sem prazo</Pill>
-        ) : duePill ? (
-          <Pill variant={duePill.variant}>{duePill.text}</Pill>
+        ) : badge.tone !== "muted" || task.dueDate ? (
+          <Pill variant={toneToPill(badge.tone)}>{badge.label}</Pill>
         ) : null}
       </div>
     </>
+  );
+}
+
+export function MyTaskListItem({
+  task,
+  showAssignee = false,
+  currentQuery = "",
+  resolveOpenHref,
+  today,
+  isSubtask = false,
+  subtasks,
+  stalledLabel,
+  asListItem = true,
+}: Props) {
+  const rowCn = `flex items-start gap-3 px-4 py-3 border-b border-line last:border-b-0 ${
+    isSubtask ? "bg-surface/40 md:pl-10" : ""
+  }`;
+
+  const body = (
+    <TaskListItemBody
+      task={task}
+      showAssignee={showAssignee}
+      currentQuery={currentQuery}
+      {...(resolveOpenHref ? { resolveOpenHref } : {})}
+      today={today}
+      isSubtask={isSubtask}
+      {...(subtasks ? { subtasks } : {})}
+      {...(stalledLabel ? { stalledLabel } : {})}
+    />
   );
 
   if (!asListItem) {

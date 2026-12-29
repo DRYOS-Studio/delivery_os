@@ -20,9 +20,14 @@ describe("Home / — gate financeiro admin", () => {
     expect(page).not.toContain("loadDreCompetenceSummary");
     expect(page).not.toContain("getDashboardSummary");
     expect(page).toMatch(/isAdmin\s*\?/);
-    expect(page).toContain("HomeFinanceKpis");
+    expect(page).toContain("HomeFinanceKpisSection");
+    const sections = readFileSync(
+      join(root, "src/components/domain/HomeTodaySections.tsx"),
+      "utf8",
+    );
     expect(finance).toContain("loadRealCashFlowSummary");
-    expect(finance).toContain("loadDreCompetenceSummary");
+    expect(sections).toContain("HomeFinanceKpisSection");
+    expect(sections).toContain("loadRealCashFlowSummary");
   });
 
   it("loadHomeTodayTasks diferencia aguardando cliente admin vs membro", () => {
@@ -31,7 +36,8 @@ describe("Home / — gate financeiro admin", () => {
       "utf8",
     );
     expect(homeToday).toMatch(/if\s*\(\s*options\.isAdmin\s*\)/);
-    expect(homeToday).toContain('listTasks("open", undefined)');
+    expect(homeToday).toContain("listOpenWaitingClientTasksForHome");
+    expect(homeToday).toContain("countOpenWaitingClientTasks");
     expect(homeToday).toContain("assigneeForQueue");
   });
 });

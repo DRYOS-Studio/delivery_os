@@ -8,6 +8,7 @@ import { TasksListInlineCreateProvider } from "@/components/domain/TasksListInli
 import { TasksToolbar } from "@/components/domain/TasksToolbar";
 import { TasksViewSwitcher } from "@/components/domain/TasksViewSwitcher";
 import { DesignWorkbench } from "@/components/domain/design-workbench/DesignWorkbench";
+import { TaskGeneralPanel } from "@/components/domain/TaskGeneralPanel";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { requireProfile } from "@/lib/auth/server";
@@ -32,10 +33,12 @@ import {
   calendarDateInTimeZone,
 } from "@/lib/tasks/due-badge";
 import {
+  hasTaskListScope,
   parseTaskListScopeParams,
   resolveTaskListScope,
 } from "@/lib/tasks/task-list-scope";
 import { resolveTasksPageAssignee } from "@/lib/tasks/tasks-page-assignee";
+import { loadTaskGeneralPanelForRow } from "@/lib/tasks/load-task-panel";
 import {
   TASKS_VIEW_COOKIE,
   kanbanDoneSinceIso,
@@ -43,6 +46,7 @@ import {
   resolveTasksView,
   taskPanelCloseHref,
 } from "@/lib/tasks/tasks-view";
+import { parseTasksUiFlags } from "@/lib/tasks/tasks-ui-params";
 
 type SearchParams = Promise<{
   filter?: string;
@@ -53,6 +57,8 @@ type SearchParams = Promise<{
   view?: string;
   task?: string;
   pendencia?: string | string[];
+  waiting?: string;
+  filters?: string;
 }>;
 
 function parseFilter(raw: string | undefined): TaskListFilter {
@@ -74,39 +80,47 @@ export default async function Page({
     profile.personId,
   );
 
-  const scopeOptions = await listTaskScopeFilterOptions();
-  const scope = resolveTaskListScope(
-    parseTaskListScopeParams(raw),
-    scopeOptions,
-  );
+  const parsedScope = parseTaskListScopeParams(raw);
+  const scopeParamsInUrl = hasTaskListScope(parsedScope);
+  const scopeOptionsPromise = listTaskScopeFilterOptions();
+
+  let scope = parsedScope;
+  if (scopeParamsInUrl) {
+    const scopeOptionsEarly = await scopeOptionsPromise;
+    scope = resolveTaskListScope(parsedScope, scopeOptionsEarly);
+  } else {
+    scope = {};
+  }
 
   const cookieStore = await cookies();
   const view = resolveTasksView(
     raw.view,
     cookieStore.get(TASKS_VIEW_COOKIE)?.value,
   );
-  // "Hoje" em São Paulo, no servidor: o Vercel roda em UTC e o cliente
-  // hidrata com o mesmo valor (prop), sem divergência SSR/cliente.
   const today = calendarDateInTimeZone(new Date(), TASKS_TIME_ZONE);
   const pendency = parseTaskPendencyParams(raw.pendencia);
+  const uiFlags = parseTasksUiFlags(raw);
+  const usesPendencyListTotal = pendency.length > 0;
 
-  // Painel da bancada sobre a mesma lista/kanban: dados buscados no servidor,
-  // filtros preservados na URL (`?task=`); `/tasks/<id>` é o acesso direto.
   const panelId = parseTaskPanelId(raw.task);
   const currentQuery = new URLSearchParams(
     Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string"),
   ).toString();
-  const inlineAssigneeOperationId =
-    scope.operationId ??
-    (scope.frenteId
-      ? scopeOptions.frentes.find((f) => f.id === scope.frenteId)?.operationId
-      : undefined);
+  const inlineAssigneeOperationId = scope.operationId;
 
-  const [tasks, kanban, counts, listTotal, persons, assigneeOptions, panelTask] =
-    await Promise.all([
+  const [
+    tasks,
+    kanban,
+    counts,
+    listTotalExtra,
+    persons,
+    assigneeOptions,
+    panelTask,
+    scopeOptions,
+  ] = await Promise.all([
     view === "lista"
       ? listTasks(filter, effectiveAssignee, scope, pendency)
-      : [],
+      : Promise.resolve([]),
     view === "kanban"
       ? listKanbanTasks(
           effectiveAssignee,
@@ -114,24 +128,39 @@ export default async function Page({
           kanbanDoneSinceIso(today),
           pendency,
         )
-      : null,
+      : Promise.resolve(null),
     countTasks(effectiveAssignee, scope),
-    countListTasks(filter, effectiveAssignee, scope, pendency),
+    usesPendencyListTotal
+      ? countListTasks(filter, effectiveAssignee, scope, pendency)
+      : Promise.resolve(null),
     listInternalPersons(),
     view === "lista"
       ? listTaskAssigneeOptions(inlineAssigneeOperationId)
       : Promise.resolve([]),
     panelId ? getTask(panelId) : Promise.resolve(null),
+    scopeOptionsPromise,
   ]);
-  const panel = panelTask?.taskKind === "design" && panelTask.design ? panelTask : null;
+
+  const listTotal = usesPendencyListTotal
+    ? (listTotalExtra ?? 0)
+    : counts[filter];
+
+  const resolvedScope = scopeParamsInUrl
+    ? resolveTaskListScope(parsedScope, scopeOptions)
+    : scope;
+
+  const designPanel =
+    panelTask?.taskKind === "design" && panelTask.design ? panelTask : null;
+  const generalPanel =
+    panelTask && panelTask.taskKind !== "design"
+      ? await loadTaskGeneralPanelForRow(panelTask)
+      : null;
   const closeHref = taskPanelCloseHref(currentQuery);
 
   const listPresentation =
-    view === "lista" && tasks.length > 0
+    view === "lista"
       ? await buildTasksListPresentation(tasks, filter, today)
-      : view === "lista"
-        ? await buildTasksListPresentation([], filter, today)
-        : null;
+      : null;
 
   const subtitle = `${counts.open} ${counts.open === 1 ? "tarefa aberta" : "tarefas abertas"}`;
 
@@ -159,13 +188,16 @@ export default async function Page({
           persons={persons}
           selectedAssignee={selectedAssignee}
           myPersonId={profile.personId}
-          scope={scope}
+          scope={resolvedScope}
           scopeOptions={scopeOptions}
           activePendency={pendency}
           listTotal={listTotal}
           currentQuery={currentQuery}
           presentation={listPresentation}
           assigneeOptions={assigneeOptions}
+          today={today}
+          expandWaitingClient={uiFlags.expandWaitingClient}
+          expandAdvancedFilters={uiFlags.expandAdvancedFilters}
         />
       ) : null}
       {view === "kanban" && kanban ? (
@@ -176,10 +208,11 @@ export default async function Page({
             persons={persons}
             selectedAssignee={selectedAssignee}
             myPersonId={profile.personId}
-            scope={scope}
+            scope={resolvedScope}
             scopeOptions={scopeOptions}
             activePendency={pendency}
             showStatusTabs={false}
+            initialAdvancedOpen={uiFlags.expandAdvancedFilters}
           />
           <TasksKanban
             tasks={kanban.tasks}
@@ -191,15 +224,45 @@ export default async function Page({
         </section>
       ) : null}
       {panelId ? (
-        <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label="Bancada de design">
-          <Link href={closeHref} scroll={false} aria-label="Fechar bancada" className="absolute inset-0 bg-ink/30" />
+        <div
+          className="fixed inset-0 z-40 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Detalhe da tarefa"
+        >
+          <Link
+            href={closeHref}
+            scroll={false}
+            aria-label="Fechar painel"
+            className="absolute inset-0 bg-ink/30"
+          />
           <div className="relative h-full w-full max-w-[min(100vw,72rem)] overflow-y-auto bg-bg border-l border-line shadow-lg p-4 md:p-7">
-            {panel ? (
-              <DesignWorkbench task={panel} currentUserId={profile.user.id} isAdmin={profile.role === "admin"} closeHref={closeHref} />
+            {designPanel ? (
+              <DesignWorkbench
+                task={designPanel}
+                currentUserId={profile.user.id}
+                isAdmin={profile.role === "admin"}
+                closeHref={closeHref}
+              />
+            ) : generalPanel ? (
+              <TaskGeneralPanel
+                task={generalPanel.task}
+                assigneeOptions={generalPanel.assigneeOptions}
+                subtasks={generalPanel.subtasks}
+                comments={generalPanel.comments}
+                commentFiles={generalPanel.commentFiles}
+                currentUserId={profile.user.id}
+                isAdmin={profile.role === "admin"}
+                closeHref={closeHref}
+              />
             ) : (
               <div className="space-y-2">
-                <p className="text-sm text-mute">Tarefa de design não encontrada ou sem acesso.</p>
-                <Link href={closeHref} scroll={false} className="text-xs text-oak underline">Fechar</Link>
+                <p className="text-sm text-mute">
+                  Tarefa não encontrada ou sem acesso.
+                </p>
+                <Link href={closeHref} scroll={false} className="text-xs text-oak underline">
+                  Fechar
+                </Link>
               </div>
             )}
           </div>
