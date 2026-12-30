@@ -624,6 +624,12 @@ RLS: `operation_costs_scoped_*` (`can_see_operation`). Auditoria: `activity_even
 
 ---
 
+### `delivery_system_settings` — flags globais do Delivery (viradas de regra)
+
+KV interno versionado por migration. Chave `partner_commission_rules_v2`: `{ "activated_at": "<ISO UTC>" }` após RPC `activate_partner_commission_rules_v2`. Leitura usada pelo app para 10% de referência vs 6% legado. Migration `20261230130000_partner_commission_rules_v2.sql`. RLS: admin SELECT; service role ALL.
+
+---
+
 ### `briefings` — briefing vivo 1:1 com Operation
 
 Documento estruturado com versionamento append-only. Conteúdo vive em `briefing_versions`.
