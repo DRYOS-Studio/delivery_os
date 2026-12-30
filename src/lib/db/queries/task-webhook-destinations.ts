@@ -14,6 +14,16 @@ export type TaskWebhookDestinationRow = {
   updated_at: string;
 };
 
+export type TaskWebhookEnqueueErrorRow = {
+  id: string;
+  context: string;
+  task_id: string | null;
+  comment_id: string | null;
+  sqlstate: string | null;
+  message: string;
+  created_at: string;
+};
+
 export type TaskWebhookDeliveryRow = {
   id: string;
   destination_id: string;
@@ -55,4 +65,19 @@ export async function listRecentTaskWebhookDeliveries(
     .limit(limit);
   if (error) throw new Error(error.message);
   return (data ?? []) as TaskWebhookDeliveryRow[];
+}
+
+export async function listRecentTaskWebhookEnqueueErrors(
+  limit = 25,
+): Promise<TaskWebhookEnqueueErrorRow[]> {
+  const supabase = await createServer();
+  const { data, error } = await supabase
+    .from("task_webhook_enqueue_errors")
+    .select(
+      "id, context, task_id, comment_id, sqlstate, message, created_at",
+    )
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as TaskWebhookEnqueueErrorRow[];
 }

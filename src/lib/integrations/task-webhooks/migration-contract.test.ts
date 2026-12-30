@@ -52,6 +52,19 @@ describe("migration 20261230150000 task webhook outbound", () => {
     expect(sql).toContain("RAISE WARNING 'task_webhook_enqueue");
   });
 
+  it("hotfix 170000 usa profiles.name no actor snapshot", () => {
+    const hotfix = readFileSync(
+      join(
+        process.cwd(),
+        "supabase/migrations/20261230170000_fix_task_webhook_actor_name.sql",
+      ),
+      "utf8",
+    );
+    expect(hotfix).toContain("SELECT p.name INTO v_display");
+    expect(hotfix).toContain("task_webhook_enqueue_errors");
+    expect(hotfix).toContain("task_webhook_log_enqueue_error");
+  });
+
   it("REVOKE explícito de anon/authenticated em funções sensíveis", () => {
     expect(sql).toMatch(
       /REVOKE ALL ON FUNCTION public\.task_webhook_actor_snapshot\(\) FROM anon, authenticated/,

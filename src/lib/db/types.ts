@@ -3819,6 +3819,51 @@ export type Database = {
           },
         ]
       }
+      task_webhook_enqueue_errors: {
+        Row: {
+          comment_id: string | null
+          context: string
+          created_at: string
+          id: string
+          message: string
+          sqlstate: string | null
+          task_id: string | null
+        }
+        Insert: {
+          comment_id?: string | null
+          context: string
+          created_at?: string
+          id?: string
+          message: string
+          sqlstate?: string | null
+          task_id?: string | null
+        }
+        Update: {
+          comment_id?: string | null
+          context?: string
+          created_at?: string
+          id?: string
+          message?: string
+          sqlstate?: string | null
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_task_webhook_enqueue_errors_comment"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "task_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_task_webhook_enqueue_errors_task"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_checklist_items: {
         Row: {
           created_at: string
