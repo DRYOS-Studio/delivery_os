@@ -4,6 +4,7 @@ import { FrentesAttentionSection } from "@/components/domain/FrentesAttentionSec
 import { HomeCriticalOperations } from "@/components/domain/HomeCriticalOperations";
 import { HomeFinanceKpisDisplay } from "@/components/domain/HomeFinanceKpis";
 import { HomeMyQueue } from "@/components/domain/HomeMyQueue";
+import { HomeGoogleAgendaSection } from "@/components/domain/HomeGoogleAgendaSection";
 import { HomeWaitingClient } from "@/components/domain/HomeWaitingClient";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +21,7 @@ import {
   homeTodayYmd,
 } from "@/lib/home/home-greeting";
 import { homeActionSubtitle } from "@/lib/home/home-queue";
+import { loadGoogleCalendarAgenda } from "@/lib/google-calendar/load-agenda";
 
 const NAME_OVERRIDES: Record<string, string> = {
   "rafaelemeth@gmail.com": "Rafael",
@@ -120,16 +122,18 @@ export async function HomeTodayBody({
   personId: string | null;
 }) {
   const today = homeTodayYmd();
-  const [taskData, operations, attentionFrentes, staleFrenteCount] =
+  const [taskData, operations, attentionFrentes, staleFrenteCount, googleAgenda] =
     await Promise.all([
       loadHomeTodayTasks(isAdmin, personId),
       getActiveOperations({ deliveryOnly: true }),
       listFrentesNeedingAttention(),
       countHomeStaleFrentes(),
+      loadGoogleCalendarAgenda(today),
     ]);
 
   return (
     <div className="mt-8 max-w-3xl flex flex-col">
+      <HomeGoogleAgendaSection agenda={googleAgenda} />
       <HomeMyQueue
         queue={taskData.queue}
         missingPersonLink={taskData.missingPersonLink}
