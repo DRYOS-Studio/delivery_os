@@ -2,6 +2,7 @@ import { LogOut } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
 import { getProfile } from "@/lib/auth/server";
 import { SidebarNav } from "@/components/layout/SidebarNav";
+import { DryosBrandMark } from "@/components/brand/DryosBrandMark";
 import { FinancialPrivacyToggle } from "@/components/financial-privacy/FinancialPrivacyToggle";
 import { SidebarSearchTrigger } from "@/components/layout/SidebarSearchTrigger";
 import { Avatar } from "@/components/ui/Avatar";
@@ -40,9 +41,7 @@ export async function Sidebar() {
   return (
     <aside className="h-full w-full bg-surface border-r border-line p-5 flex flex-col overflow-y-auto">
       <div className="flex items-center gap-2 mb-7">
-        <div className="w-8 h-8 rounded-sm bg-ink text-bg flex items-center justify-center font-display font-semibold text-sm shrink-0">
-          D
-        </div>
+        <DryosBrandMark />
         <div className="flex flex-col leading-tight min-w-0">
           <span className="font-display text-base text-ink font-semibold">
             DRYOS

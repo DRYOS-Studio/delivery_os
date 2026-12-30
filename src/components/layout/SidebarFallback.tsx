@@ -1,3 +1,4 @@
+import { DryosBrandMark } from "@/components/brand/DryosBrandMark";
 import { SidebarNav } from "@/components/layout/SidebarNav";
 import { SidebarSearchTrigger } from "@/components/layout/SidebarSearchTrigger";
 
@@ -6,9 +7,7 @@ export function SidebarFallback(): React.JSX.Element {
   return (
     <aside className="h-full w-full bg-surface border-r border-line p-5 flex flex-col overflow-y-auto">
       <div className="flex items-center gap-2 mb-7">
-        <div className="w-8 h-8 rounded-sm bg-ink text-bg flex items-center justify-center font-display font-semibold text-sm">
-          D
-        </div>
+        <DryosBrandMark />
         <div className="flex flex-col leading-tight">
           <span className="font-display text-base text-ink font-semibold">
             DRYOS
