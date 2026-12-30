@@ -122,6 +122,15 @@ export async function POST(req: NextRequest) {
         if (hit !== null) return jsonRpcResult(id ?? null, toolText(hit));
       }
 
+      if (
+        mcpCtx?.tokenId &&
+        typeof (supabase as { rpc?: unknown }).rpc === "function"
+      ) {
+        await supabase.rpc("set_task_webhook_actor_context", {
+          p_mcp_token_id: mcpCtx.tokenId,
+        });
+      }
+
       let out: unknown;
       try {
         out = await dispatchMcpTool({
