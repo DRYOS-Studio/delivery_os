@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { measureFloatingNaturalSize } from "@/lib/a11y/measure-floating-natural-size";
 import {
   computeFloatingMenuPosition,
   isAnchorVisibleInViewport,
@@ -62,14 +63,11 @@ export function PortalFloatingSurface({
       onDismiss("anchor-hidden");
       return;
     }
-    const floatingRect = surface.getBoundingClientRect();
+    const { width, height } = measureFloatingNaturalSize(surface);
     setPlacement(
       computeFloatingMenuPosition({
         anchor: anchorRect,
-        floating: {
-          width: floatingRect.width,
-          height: floatingRect.height,
-        },
+        floating: { width, height },
         viewport: {
           width: window.innerWidth,
           height: window.innerHeight,

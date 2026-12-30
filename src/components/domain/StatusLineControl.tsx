@@ -7,11 +7,14 @@ import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { PortalFloatingSurface } from "@/components/ui/PortalFloatingSurface";
 import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
 import {
+  findAdjacentTaskListRow,
   focusEnabledButtonIn,
   focusReasonableListNeighbor,
+  shouldRestoreFocusToStatusControl,
 } from "@/lib/a11y/focus-neighbor";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
+import { displayStatusFromProp } from "@/lib/tasks/status-line-display-sync";
 import { listStatusPickOptions } from "@/lib/tasks/list-status-picks";
 import {
   menuKeyAction,
@@ -48,6 +51,7 @@ export function StatusLineControl({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const rowContextRef = useRef<HTMLElement | null>(null);
+  const neighborRowRef = useRef<HTMLElement | null>(null);
   const restoreFocusAfterPendingRef = useRef(false);
   const [displayStatus, setDisplayStatus] = useState<TaskStatus>(currentStatus);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -55,31 +59,56 @@ export function StatusLineControl({
   const [inlineError, setInlineError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!pending) setDisplayStatus(currentStatus);
-  }, [currentStatus, pending]);
+    setDisplayStatus(displayStatusFromProp(currentStatus));
+  }, [currentStatus]);
 
   const showMenu = statusLineShowsPickMenu(displayStatus, catalog, taskKind);
   const picks = listStatusPickOptions(displayStatus, catalog, taskKind);
 
-  const focusControlInContainer = useCallback(() => {
+  const tryRestoreFocusToControl = useCallback(() => {
+    if (!shouldRestoreFocusToStatusControl(containerRef.current)) return;
     if (focusEnabledButtonIn(containerRef.current)) return;
-    focusReasonableListNeighbor(rowContextRef.current);
+    focusReasonableListNeighbor(
+      rowContextRef.current,
+      neighborRowRef.current,
+      { preventScroll: true },
+    );
   }, []);
 
   useEffect(() => {
     if (pending || !restoreFocusAfterPendingRef.current) return;
     restoreFocusAfterPendingRef.current = false;
-    requestAnimationFrame(() => focusControlInContainer());
-  }, [pending, showMenu, displayStatus, focusControlInContainer]);
+    requestAnimationFrame(() => tryRestoreFocusToControl());
+  }, [pending, showMenu, displayStatus, tryRestoreFocusToControl]);
+
+  useEffect(() => {
+    return () => {
+      if (!restoreFocusAfterPendingRef.current) return;
+      const container = containerRef.current;
+      if (!shouldRestoreFocusToStatusControl(container)) return;
+      focusReasonableListNeighbor(
+        rowContextRef.current,
+        neighborRowRef.current,
+        { preventScroll: true },
+      );
+    };
+  }, []);
 
   const dismissMenu = useCallback(
     (reason: MenuDismissReason) => {
+      const focusInMenu = menuRef.current?.contains(document.activeElement);
       setMenuOpen(false);
-      if (shouldRestoreFocusAfterMenuDismiss(reason)) {
-        requestAnimationFrame(() => focusControlInContainer());
+      if (reason === "anchor-hidden") {
+        if (focusInMenu) {
+          triggerRef.current?.focus({ preventScroll: true });
+        }
+        return;
       }
+      if (!shouldRestoreFocusAfterMenuDismiss(reason)) return;
+      if (!shouldRestoreFocusToStatusControl(containerRef.current)) return;
+      requestAnimationFrame(() => tryRestoreFocusToControl());
     },
-    [focusControlInContainer],
+    [tryRestoreFocusToControl],
   );
 
   const focusMenuItem = useCallback((index: number) => {
@@ -97,8 +126,10 @@ export function StatusLineControl({
 
   async function pickStatus(next: TaskStatus) {
     if (pending) return;
-    rowContextRef.current =
-      containerRef.current?.closest("li, [data-task-row]") ?? null;
+    const rowEl = containerRef.current?.closest("li, [data-task-row]");
+    const row = rowEl instanceof HTMLElement ? rowEl : null;
+    rowContextRef.current = row;
+    neighborRowRef.current = row ? findAdjacentTaskListRow(row) : null;
     restoreFocusAfterPendingRef.current = true;
     setMenuOpen(false);
     setInlineError(null);
@@ -120,6 +151,7 @@ export function StatusLineControl({
       router.refresh();
       return;
     }
+    restoreFocusAfterPendingRef.current = true;
     setDisplayStatus(resolveStatusAfterCycleAttempt(previous, next, false));
     setInlineError(
       listStatusCycleErrorMessage(
@@ -165,7 +197,11 @@ export function StatusLineControl({
   }
 
   return (
-    <div ref={containerRef} className="flex flex-col items-center gap-1">
+    <div
+      ref={containerRef}
+      data-status-line-control
+      className="flex flex-col items-center gap-1"
+    >
       {showMenu ? (
         <>
           <button
