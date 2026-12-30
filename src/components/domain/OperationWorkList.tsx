@@ -49,10 +49,15 @@ export function OperationWorkList({
   }
 
   return (
-    <section className="mb-7" aria-labelledby="operation-work-heading">
+    <section
+      className="mb-7"
+      aria-labelledby="operation-work-heading"
+      data-task-list-region
+    >
       <div className="flex items-baseline justify-between gap-3 mb-4">
         <h2
           id="operation-work-heading"
+          tabIndex={-1}
           className="font-display text-lg text-ink font-semibold"
         >
           Trabalho em aberto

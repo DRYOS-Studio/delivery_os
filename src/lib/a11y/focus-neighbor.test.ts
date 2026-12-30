@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   findAdjacentTaskListRow,
   findFocusTargetInTaskRow,
+  focusPageStatusFallback,
   focusReasonableListNeighbor,
   isExcludedTaskListFocusTarget,
   isTaskListSectionRow,
-  shouldRestoreFocusToStatusControl,
 } from "@/lib/a11y/focus-neighbor";
+import { shouldRestoreFocusToStatusControl } from "@/lib/a11y/status-line-focus-policy";
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+});
 
 describe("shouldRestoreFocusToStatusControl", () => {
   it("restaura quando o foco está no body", () => {
@@ -25,6 +30,23 @@ describe("shouldRestoreFocusToStatusControl", () => {
     document.body.append(container);
     btn.focus();
     expect(shouldRestoreFocusToStatusControl(container, btn)).toBe(true);
+  });
+
+  it("trata menu em portal como parte do controle", () => {
+    const container = document.createElement("div");
+    const trigger = document.createElement("button");
+    container.append(trigger);
+    const portal = document.createElement("div");
+    const item = document.createElement("button");
+    portal.append(item);
+    document.body.append(container, portal);
+    item.focus();
+    expect(shouldRestoreFocusToStatusControl(container, item, portal)).toBe(
+      true,
+    );
+    expect(shouldRestoreFocusToStatusControl(container, item, null)).toBe(
+      false,
+    );
   });
 
   it("não restaura se o usuário focou outro campo", () => {
@@ -88,5 +110,21 @@ describe("findAdjacentTaskListRow", () => {
     const ok = focusReasonableListNeighbor(removed, neighbor);
     expect(ok).toBe(true);
     expect(document.activeElement?.id).toBe("neighbor-status");
+  });
+
+  it("fallback foca outro controle de status na página", () => {
+    const section = document.createElement("section");
+    const own = document.createElement("div");
+    own.setAttribute("data-status-line-control", "");
+    const other = document.createElement("div");
+    other.setAttribute("data-status-line-control", "");
+    const btn = document.createElement("button");
+    btn.id = "page-fallback";
+    other.append(btn);
+    section.append(own, other);
+    document.body.append(section);
+    const ok = focusPageStatusFallback(section, own);
+    expect(ok).toBe(true);
+    expect(btn).toBe(document.activeElement);
   });
 });

@@ -82,16 +82,35 @@ export function findFocusTargetInTaskRow(row: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Restaura foco só se estiver perdido (body) ou ainda dentro do controle da linha.
+ * Quando a seção some: outro controle de status na página ou cabeçalho focável da lista.
  */
-export function shouldRestoreFocusToStatusControl(
-  container: HTMLElement | null,
-  activeElement: Element | null = typeof document !== "undefined"
-    ? document.activeElement
-    : null,
+export function focusPageStatusFallback(
+  fromRow: HTMLElement | null,
+  ownControl: HTMLElement | null,
+  focusOptions?: FocusOptions,
 ): boolean {
-  if (!activeElement || activeElement === document.body) return true;
-  if (container?.contains(activeElement)) return true;
+  const fromControl =
+    ownControl ?? fromRow?.querySelector("[data-status-line-control]");
+  if (fromControl instanceof HTMLElement) {
+    const controls = document.querySelectorAll("[data-status-line-control]");
+    for (const node of controls) {
+      if (!(node instanceof HTMLElement)) continue;
+      if (node === fromControl || fromControl.contains(node)) continue;
+      if (focusEnabledButtonIn(node, focusOptions)) return true;
+    }
+  }
+
+  const section =
+    fromRow?.closest("section") ??
+    fromRow?.closest("[data-task-list-region]") ??
+    null;
+  const heading = section?.querySelector<HTMLElement>(
+    'h2[tabindex="-1"]',
+  );
+  if (heading && !isExcludedTaskListFocusTarget(heading)) {
+    heading.focus(focusOptions);
+    return true;
+  }
   return false;
 }
 
@@ -102,15 +121,19 @@ export function shouldRestoreFocusToStatusControl(
 export function focusReasonableListNeighbor(
   row: HTMLElement | null,
   prefetchedNeighbor: HTMLElement | null = null,
+  ownControl: HTMLElement | null = null,
   focusOptions?: FocusOptions,
 ): boolean {
   const neighbor =
     prefetchedNeighbor?.isConnected === true
       ? prefetchedNeighbor
       : findAdjacentTaskListRow(row);
-  if (!neighbor) return false;
-  const target = findFocusTargetInTaskRow(neighbor);
-  if (!target) return false;
-  target.focus(focusOptions);
-  return true;
+  if (neighbor) {
+    const target = findFocusTargetInTaskRow(neighbor);
+    if (target) {
+      target.focus(focusOptions);
+      return true;
+    }
+  }
+  return focusPageStatusFallback(row, ownControl, focusOptions);
 }

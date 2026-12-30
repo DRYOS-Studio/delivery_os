@@ -24,8 +24,10 @@ describe("measureFloatingNaturalSize", () => {
       configurable: true,
       get: () => 176,
     });
+    surface.scrollTop = 24;
     const natural = measureFloatingNaturalSize(surface);
     expect(natural.height).toBe(128);
     expect(natural.width).toBe(176);
+    expect(surface.scrollTop).toBe(24);
   });
 });

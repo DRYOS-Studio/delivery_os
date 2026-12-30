@@ -6,19 +6,19 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { PortalFloatingSurface } from "@/components/ui/PortalFloatingSurface";
 import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
+import { findAdjacentTaskListRow } from "@/lib/a11y/focus-neighbor";
 import {
-  findAdjacentTaskListRow,
-  focusEnabledButtonIn,
-  focusReasonableListNeighbor,
+  focusStatusLineTrigger,
+  shouldRestoreFocusOnMenuDismiss,
   shouldRestoreFocusToStatusControl,
-} from "@/lib/a11y/focus-neighbor";
+} from "@/lib/a11y/status-line-focus-policy";
+import { tryRestoreStatusLineFocus } from "@/lib/a11y/status-line-focus-restore";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
 import { displayStatusFromProp } from "@/lib/tasks/status-line-display-sync";
 import { listStatusPickOptions } from "@/lib/tasks/list-status-picks";
 import {
   menuKeyAction,
-  shouldRestoreFocusAfterMenuDismiss,
   type MenuDismissReason,
 } from "@/lib/tasks/status-line-menu-keyboard";
 import { statusLineShowsPickMenu } from "@/lib/tasks/status-line-ui-mode";
@@ -65,50 +65,77 @@ export function StatusLineControl({
   const showMenu = statusLineShowsPickMenu(displayStatus, catalog, taskKind);
   const picks = listStatusPickOptions(displayStatus, catalog, taskKind);
 
-  const tryRestoreFocusToControl = useCallback(() => {
-    if (!shouldRestoreFocusToStatusControl(containerRef.current)) return;
-    if (focusEnabledButtonIn(containerRef.current)) return;
-    focusReasonableListNeighbor(
-      rowContextRef.current,
-      neighborRowRef.current,
-      { preventScroll: true },
-    );
-  }, []);
+  const runFocusRestore = useCallback(
+    (activeElement?: Element | null): boolean => {
+      const active =
+        activeElement ??
+        (typeof document !== "undefined" ? document.activeElement : null);
+      if (
+        !shouldRestoreFocusToStatusControl(
+          containerRef.current,
+          active,
+          menuRef.current,
+        )
+      ) {
+        restoreFocusAfterPendingRef.current = false;
+        return false;
+      }
+      const restored = tryRestoreStatusLineFocus({
+        container: containerRef.current,
+        menuRoot: menuRef.current,
+        trigger: triggerRef.current,
+        row: rowContextRef.current,
+        neighborRow: neighborRowRef.current,
+        activeElement: active,
+      });
+      if (restored) restoreFocusAfterPendingRef.current = false;
+      return restored;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (pending || !restoreFocusAfterPendingRef.current) return;
-    restoreFocusAfterPendingRef.current = false;
-    requestAnimationFrame(() => tryRestoreFocusToControl());
-  }, [pending, showMenu, displayStatus, tryRestoreFocusToControl]);
+    requestAnimationFrame(() => {
+      if (!runFocusRestore()) {
+        // Mantém a intenção até a linha desmontar ou o usuário focar outro elemento.
+      }
+    });
+  }, [pending, showMenu, displayStatus, runFocusRestore]);
 
   useEffect(() => {
     return () => {
       if (!restoreFocusAfterPendingRef.current) return;
-      const container = containerRef.current;
-      if (!shouldRestoreFocusToStatusControl(container)) return;
-      focusReasonableListNeighbor(
-        rowContextRef.current,
-        neighborRowRef.current,
-        { preventScroll: true },
-      );
+      runFocusRestore();
     };
-  }, []);
+  }, [runFocusRestore]);
 
   const dismissMenu = useCallback(
     (reason: MenuDismissReason) => {
-      const focusInMenu = menuRef.current?.contains(document.activeElement);
+      const active = document.activeElement;
+      const menuRoot = menuRef.current;
+      const focusInMenu = menuRoot?.contains(active) ?? false;
+      const restore =
+        reason === "anchor-hidden"
+          ? focusInMenu
+          : shouldRestoreFocusOnMenuDismiss(
+              reason,
+              active,
+              containerRef.current,
+              menuRoot,
+            );
+
       setMenuOpen(false);
-      if (reason === "anchor-hidden") {
-        if (focusInMenu) {
-          triggerRef.current?.focus({ preventScroll: true });
-        }
-        return;
-      }
-      if (!shouldRestoreFocusAfterMenuDismiss(reason)) return;
-      if (!shouldRestoreFocusToStatusControl(containerRef.current)) return;
-      requestAnimationFrame(() => tryRestoreFocusToControl());
+
+      if (!restore) return;
+
+      requestAnimationFrame(() => {
+        focusStatusLineTrigger(containerRef.current, triggerRef.current, {
+          preventScroll: true,
+        });
+      });
     },
-    [tryRestoreFocusToControl],
+    [],
   );
 
   const focusMenuItem = useCallback((index: number) => {
