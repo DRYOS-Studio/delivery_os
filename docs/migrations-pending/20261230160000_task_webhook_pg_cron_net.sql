@@ -1,5 +1,5 @@
 -- Aplicar manualmente no Supabase **após** merge + migration 20261230150000.
--- Rede de segurança: pg_cron chama o dispatcher a cada 2 minutos via pg_net.
+-- Rede de segurança: pg_cron chama o dispatcher a cada 10 minutos via pg_net.
 -- Idempotente: remove o job anterior pelo nome antes de agendar.
 
 -- Pré-requisitos (Dashboard → Database → Extensions): pg_cron, pg_net, vault.
@@ -47,7 +47,7 @@ BEGIN
     );
   $cmd$, v_app_url);
 
-  PERFORM cron.schedule(v_job_name, '*/2 * * * *', v_sql);
+  PERFORM cron.schedule(v_job_name, '*/10 * * * *', v_sql);
 END;
 $deliveryos$;
 

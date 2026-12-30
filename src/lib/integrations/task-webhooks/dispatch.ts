@@ -5,7 +5,7 @@ import {
   buildTaskWebhookPayload,
   parseActorSnapshot,
 } from "@/lib/integrations/task-webhooks/payload";
-import { signTaskWebhookBody } from "@/lib/integrations/task-webhooks/signature";
+import { buildTaskWebhookPostHeaders } from "@/lib/integrations/task-webhooks/signature";
 
 const TASK_SELECT = `
   id, title, status, due_date, operation_id, frente_id, area_id,
@@ -94,7 +94,12 @@ async function deliverOne(
   const payload = buildTaskWebhookPayload(payloadInput);
 
   const body = JSON.stringify(payload);
-  const signature = signTaskWebhookBody(body, row.signing_secret);
+  const headers = buildTaskWebhookPostHeaders({
+    body,
+    signingSecret: row.signing_secret,
+    eventType: row.event_type,
+    deliveryId: row.outbox_id,
+  });
 
   let httpStatus: number | null = null;
   let responseExcerpt = "";
@@ -104,12 +109,7 @@ async function deliverOne(
   try {
     const res = await fetch(row.target_url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-DeliveryOS-Signature": signature,
-        "X-DeliveryOS-Event": row.event_type,
-        "X-DeliveryOS-Delivery-Id": row.outbox_id,
-      },
+      headers,
       body,
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
