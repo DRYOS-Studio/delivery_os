@@ -2,8 +2,9 @@
 
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import {
+  financialPrivacySubmitLockFormProps,
   interceptFinancialPrivacyFormSubmit,
-  withFinancialPrivacySubmitPendingClear,
+  runFinancialPrivacySubmitWithPendingClear,
 } from "@/lib/financial-privacy/form-submit";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
@@ -70,13 +71,13 @@ export function AdminFinancialSettingsPanel({
       )}
       <form
         ref={formRef}
-        action={onSubmit}
+        {...financialPrivacySubmitLockFormProps()}
         className="grid gap-3 max-w-md"
         onSubmit={(e) => {
           if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
           const form = e.currentTarget;
-          withFinancialPrivacySubmitPendingClear(form, () =>
+          runFinancialPrivacySubmitWithPendingClear(form, () =>
             onSubmit(new FormData(formRef.current ?? undefined)),
           );
         }}

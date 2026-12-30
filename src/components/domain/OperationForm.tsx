@@ -14,6 +14,10 @@ import {
 import type { OperationDetail } from "@/lib/db/queries/operations";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import {
+  bindFinancialPrivacyFormHandleSubmit,
+  financialPrivacySubmitLockFormProps,
+} from "@/lib/financial-privacy/form-submit";
+import {
   CATALOG_GROUP_LABELS,
   CATALOG_OFFER_GROUPS,
 } from "@/lib/catalog/catalog-offer";
@@ -256,7 +260,8 @@ export function OperationForm(props: Props): React.JSX.Element {
 
   return (
     <form
-      onSubmit={handleSubmit(onSubmit)}
+      {...financialPrivacySubmitLockFormProps()}
+      onSubmit={bindFinancialPrivacyFormHandleSubmit(handleSubmit, onSubmit)}
       className="space-y-4 max-w-2xl"
     >
       {generalError && (

@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import {
+  bindFinancialPrivacyFormHandleSubmit,
+  financialPrivacySubmitLockFormProps,
+} from "@/lib/financial-privacy/form-submit";
 import { Button } from "@/components/ui/Button";
 import {
   createAllocationAction,
@@ -170,7 +174,11 @@ export function AllocationForm(props: Props): React.JSX.Element {
   const cancelHref = `/operations/${props.operationId}/frentes/${props.frenteId}/edit`;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 max-w-2xl">
+    <form
+      {...financialPrivacySubmitLockFormProps()}
+      onSubmit={bindFinancialPrivacyFormHandleSubmit(handleSubmit, onSubmit)}
+      className="space-y-4 max-w-2xl"
+    >
       {generalError && (
         <div className="bg-critical-bg border border-critical text-critical text-sm rounded px-3 py-2">
           {generalError}

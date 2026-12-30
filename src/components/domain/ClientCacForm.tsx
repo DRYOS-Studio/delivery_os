@@ -9,6 +9,10 @@ import {
 } from "@/lib/actions/client-acquisition-costs";
 import type { ClientAcquisitionCostRow } from "@/lib/db/queries/client-acquisition-costs";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import {
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 import { Button } from "@/components/ui/Button";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import {
@@ -72,7 +76,17 @@ export function ClientCacForm(props: Props): React.JSX.Element {
           {error}
         </p>
       )}
-      <form action={onSubmit} className="grid gap-3">
+      <form
+        {...financialPrivacySubmitLockFormProps()}
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          runFinancialPrivacySubmitWithPendingClear(form, () =>
+            onSubmit(new FormData(form)),
+          );
+        }}
+      >
         <Field label="Data" htmlFor="spent_on" required>
           <input
             id="spent_on"

@@ -36,8 +36,9 @@ import { formatDateBR } from "@/lib/utils/date";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import {
+  financialPrivacySubmitLockFormProps,
   interceptFinancialPrivacyFormSubmit,
-  withFinancialPrivacySubmitPendingClear,
+  runFinancialPrivacySubmitWithPendingClear,
 } from "@/lib/financial-privacy/form-submit";
 
 type Props = {
@@ -219,12 +220,13 @@ export function ClientChargesSection({
       </div>
       {showCreate && (
         <form
+          {...financialPrivacySubmitLockFormProps()}
           className="mb-6 grid gap-3 max-w-lg border border-line rounded p-4 bg-cream-paper"
           onSubmit={(e) => {
             if (!interceptFinancialPrivacyFormSubmit(e)) return;
             e.preventDefault();
             const form = e.currentTarget;
-            withFinancialPrivacySubmitPendingClear(form, async () => {
+            runFinancialPrivacySubmitWithPendingClear(form, async () => {
               setError(null);
               setBusy("create");
               const res = await createClientChargeAction(
@@ -602,10 +604,14 @@ function ClientChargeRowItem({
 
       {canMarkPaid && payFormOpen && (
         <form
+          {...financialPrivacySubmitLockFormProps()}
           className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end border border-line rounded p-3 bg-cream-paper/60"
           onSubmit={(e) => {
             e.preventDefault();
-            onMarkPaid(e.currentTarget);
+            const form = e.currentTarget;
+            runFinancialPrivacySubmitWithPendingClear(form, () =>
+              onMarkPaid(form),
+            );
           }}
         >
           <label className="text-xs text-mute">

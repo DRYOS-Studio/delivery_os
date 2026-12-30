@@ -12,6 +12,10 @@ import {
 import type { PartnerReferralLink } from "@/lib/db/queries/referral-partners";
 import { Card } from "@/components/ui/Card";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import {
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 
 type ClientPick = { id: string; name: string };
 
@@ -108,8 +112,7 @@ export function AdminPartnerDetailControls({
     router.refresh();
   }
 
-  async function onPayout(e: React.FormEvent) {
-    e.preventDefault();
+  async function onPayout(form: HTMLFormElement) {
     setBusy(true);
     const fd = new FormData();
     fd.set("partner_id", partnerId);
@@ -283,7 +286,16 @@ export function AdminPartnerDetailControls({
           despesa de comissão do recebimento — o portal ignora duplicata por cliente quando há
           despesa de recebimento.
         </p>
-        <form onSubmit={onPayout} className="grid gap-3 sm:grid-cols-2">
+        <form
+          {...financialPrivacySubmitLockFormProps()}
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            runFinancialPrivacySubmitWithPendingClear(e.currentTarget, () =>
+              onPayout(e.currentTarget),
+            );
+          }}
+        >
           <select
             className="border border-line rounded px-3 py-2 text-sm"
             value={payoutClientId}

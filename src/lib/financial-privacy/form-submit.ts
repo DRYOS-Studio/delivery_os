@@ -1,3 +1,11 @@
+import type { BaseSyntheticEvent, FormEvent } from "react";
+import type {
+  FieldValues,
+  SubmitErrorHandler,
+  SubmitHandler,
+  UseFormHandleSubmit,
+} from "react-hook-form";
+
 /** Atributo no input visível quando o texto não pôde ser parseado. */
 export const FINANCIAL_PRIVACY_INVALID_ATTR = "data-financial-privacy-invalid";
 
@@ -5,6 +13,20 @@ export const FINANCIAL_PRIVACY_VALIDATE_EVENT = "financial-privacy-validate";
 
 export const FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR =
   "data-financial-privacy-submit-pending";
+
+/** Forms com este atributo participam do bloqueio de submit duplicado no guard. */
+export const FINANCIAL_PRIVACY_SUBMIT_LOCK_ATTR =
+  "data-financial-privacy-submit-lock";
+
+export function financialPrivacySubmitLockFormProps(): Record<string, string> {
+  return { [FINANCIAL_PRIVACY_SUBMIT_LOCK_ATTR]: "true" };
+}
+
+export function formHasFinancialPrivacySubmitLock(
+  form: HTMLFormElement,
+): boolean {
+  return form.getAttribute(FINANCIAL_PRIVACY_SUBMIT_LOCK_ATTR) === "true";
+}
 
 function isEnabledFinancialPrivacyControl(el: Element): boolean {
   return (
@@ -64,22 +86,69 @@ export function clearFinancialPrivacyFormSubmitPending(
   form.removeAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR);
 }
 
-export function withFinancialPrivacySubmitPendingClear(
+export async function withFinancialPrivacySubmitPendingClear(
+  form: HTMLFormElement,
+  work: () => void | Promise<void>,
+): Promise<void> {
+  try {
+    await work();
+  } finally {
+    clearFinancialPrivacyFormSubmitPending(form);
+  }
+}
+
+export function runFinancialPrivacySubmitWithPendingClear(
   form: HTMLFormElement,
   work: () => void | Promise<void>,
 ): void {
-  void Promise.resolve(work()).finally(() => {
-    clearFinancialPrivacyFormSubmitPending(form);
-  });
+  void withFinancialPrivacySubmitPendingClear(form, work);
 }
 
 export function interceptFinancialPrivacyFormSubmit(
-  e: React.FormEvent<HTMLFormElement>,
+  e: FormEvent<HTMLFormElement>,
 ): boolean {
-  if (!validateFinancialPrivacyFieldsInForm(e.currentTarget)) {
-    clearFinancialPrivacyFormSubmitPending(e.currentTarget);
+  const form = e.currentTarget;
+  if (!validateFinancialPrivacyFieldsInForm(form)) {
+    if (formHasFinancialPrivacySubmitLock(form)) {
+      clearFinancialPrivacyFormSubmitPending(form);
+    }
     e.preventDefault();
     return false;
   }
   return true;
+}
+
+export function bindFinancialPrivacyFormHandleSubmit<
+  TFieldValues extends FieldValues,
+  TTransformedValues extends FieldValues = TFieldValues,
+>(
+  handleSubmit: UseFormHandleSubmit<TFieldValues, TTransformedValues>,
+  onValid: SubmitHandler<TTransformedValues>,
+  onInvalid?: SubmitErrorHandler<TFieldValues>,
+): (e: FormEvent<HTMLFormElement>) => void {
+  return (e) => {
+    const form = e.currentTarget;
+    void withFinancialPrivacySubmitPendingClear(form, async () => {
+      await handleSubmit(onValid, onInvalid)(e);
+    });
+  };
+}
+
+export function bindFinancialPrivacyBaseSyntheticSubmit<
+  TFieldValues extends FieldValues,
+  TTransformedValues extends FieldValues = TFieldValues,
+>(
+  handleSubmit: UseFormHandleSubmit<TFieldValues, TTransformedValues>,
+  onValid: SubmitHandler<TTransformedValues>,
+  onInvalid?: SubmitErrorHandler<TFieldValues>,
+): (e?: BaseSyntheticEvent) => Promise<void> {
+  return (e) => {
+    const form = e?.currentTarget;
+    if (!(form instanceof HTMLFormElement)) {
+      return handleSubmit(onValid, onInvalid)(e);
+    }
+    return withFinancialPrivacySubmitPendingClear(form, async () => {
+      await handleSubmit(onValid, onInvalid)(e);
+    });
+  };
 }

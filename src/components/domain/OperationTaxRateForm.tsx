@@ -6,8 +6,9 @@ import { useRef, useState } from "react";
 import { updateOperationTaxRateAction } from "@/lib/actions/operation-tax-rate";
 import { FinancialPrivacyPercentInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import {
+  financialPrivacySubmitLockFormProps,
   interceptFinancialPrivacyFormSubmit,
-  withFinancialPrivacySubmitPendingClear,
+  runFinancialPrivacySubmitWithPendingClear,
 } from "@/lib/financial-privacy/form-submit";
 import { Button } from "@/components/ui/Button";
 
@@ -66,13 +67,13 @@ export function OperationTaxRateForm({
       )}
       <form
         ref={formRef}
-        action={onSubmit}
+        {...financialPrivacySubmitLockFormProps()}
         className="grid gap-3"
         onSubmit={(e) => {
           if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
           const form = e.currentTarget;
-          withFinancialPrivacySubmitPendingClear(form, () =>
+          runFinancialPrivacySubmitWithPendingClear(form, () =>
             onSubmit(new FormData(formRef.current ?? undefined)),
           );
         }}

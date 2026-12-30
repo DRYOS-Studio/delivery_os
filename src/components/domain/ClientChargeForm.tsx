@@ -19,7 +19,8 @@ import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import {
   interceptFinancialPrivacyFormSubmit,
   validateFinancialPrivacyControl,
-  withFinancialPrivacySubmitPendingClear,
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
 } from "@/lib/financial-privacy/form-submit";
 import { canSetChargeBillingStatus } from "@/lib/utils/client-charge-rules";
 
@@ -96,12 +97,13 @@ export function ClientChargeForm({
         </p>
       )}
       <form
+        {...financialPrivacySubmitLockFormProps()}
         className="grid gap-3"
         onSubmit={(e) => {
           if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
           const form = e.currentTarget;
-          withFinancialPrivacySubmitPendingClear(form, () =>
+          runFinancialPrivacySubmitWithPendingClear(form, () =>
             onSubmit(new FormData(form)),
           );
         }}

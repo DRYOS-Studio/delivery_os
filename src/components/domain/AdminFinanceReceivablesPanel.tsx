@@ -20,6 +20,10 @@ import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
+import {
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 
 const TYPE_LABEL: Record<AdminReceivableRow["chargeType"], string> = {
   mensalidade: "Mensalidade",
@@ -211,13 +215,13 @@ export function AdminFinanceReceivablesPanel({
                     {r.effectiveStatus !== "paga" &&
                       r.effectiveStatus !== "cancelada" && (
                         <form
+                          {...financialPrivacySubmitLockFormProps()}
                           className="flex flex-col gap-1"
                           onSubmit={(e) => {
                             e.preventDefault();
-                            void onMarkPaid(
-                              r.id,
-                              r.clientId,
-                              e.currentTarget,
+                            const form = e.currentTarget;
+                            runFinancialPrivacySubmitWithPendingClear(form, () =>
+                              onMarkPaid(r.id, r.clientId, form),
                             );
                           }}
                         >

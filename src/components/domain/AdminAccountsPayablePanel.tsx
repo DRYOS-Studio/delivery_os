@@ -15,6 +15,10 @@ import {
 import type { AccountPayableRow } from "@/lib/db/queries/accounts-payable";
 import { formatDateBR } from "@/lib/utils/date";
 import { Button } from "@/components/ui/Button";
+import {
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 import { Pill } from "@/components/ui/Pill";
 
 const CATEGORY_LABEL: Record<AccountPayableRow["category"], string> = {
@@ -155,17 +159,21 @@ export function AdminAccountsPayablePanel({
 
       {showCreate && (
         <form
+          {...financialPrivacySubmitLockFormProps()}
           className="bg-card border border-line rounded p-4 grid gap-3 max-w-lg"
           onSubmit={(e) => {
             e.preventDefault();
-            const fd = new FormData(e.currentTarget);
-            void run("create", async () => {
-              const res = await createAccountPayableAction(fd);
-              if (res.ok) {
-                setCreateAmount(null);
-                setShowCreate(false);
-              }
-              return res;
+            const form = e.currentTarget;
+            runFinancialPrivacySubmitWithPendingClear(form, async () => {
+              const fd = new FormData(form);
+              await run("create", async () => {
+                const res = await createAccountPayableAction(fd);
+                if (res.ok) {
+                  setCreateAmount(null);
+                  setShowCreate(false);
+                }
+                return res;
+              });
             });
           }}
         >

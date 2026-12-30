@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import {
   FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR,
   formHasFinancialPrivacyFields,
+  formHasFinancialPrivacySubmitLock,
   validateFinancialPrivacyFieldsInForm,
 } from "@/lib/financial-privacy/form-submit";
 
@@ -14,7 +15,11 @@ export function FinancialPrivacyFormGuard(): null {
       const target = e.target;
       if (!(target instanceof HTMLFormElement)) return;
       if (!formHasFinancialPrivacyFields(target)) return;
-      if (target.getAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR) === "true") {
+      const submitLock = formHasFinancialPrivacySubmitLock(target);
+      if (
+        submitLock &&
+        target.getAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR) === "true"
+      ) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
@@ -24,7 +29,9 @@ export function FinancialPrivacyFormGuard(): null {
         e.stopImmediatePropagation();
         return;
       }
-      target.setAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR, "true");
+      if (submitLock) {
+        target.setAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR, "true");
+      }
     };
     document.addEventListener("submit", onSubmitCapture, true);
     return () => document.removeEventListener("submit", onSubmitCapture, true);
