@@ -7,15 +7,28 @@ import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { PortalFloatingSurface } from "@/components/ui/PortalFloatingSurface";
 import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
 import {
-  focusEnabledButtonIn,
-  focusReasonableListNeighbor,
+  findAdjacentTaskListRow,
+  focusAfterStatusLineUnmount,
 } from "@/lib/a11y/focus-neighbor";
+import {
+  focusStatusLineTrigger,
+  shouldRestoreFocusOnMenuDismiss,
+  shouldRestoreFocusToStatusControl,
+} from "@/lib/a11y/status-line-focus-policy";
+import { tryRestoreStatusLineFocus } from "@/lib/a11y/status-line-focus-restore";
+import {
+  createUnmountHandoff,
+  discardUnmountHandoffIfUserLeft,
+  shouldHandoffFocusOnUnmount,
+  STATUS_LINE_HANDOFF_STABLE_MS,
+  type StatusLineUnmountHandoff,
+} from "@/lib/a11y/status-line-unmount-handoff";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
+import { displayStatusFromProp } from "@/lib/tasks/status-line-display-sync";
 import { listStatusPickOptions } from "@/lib/tasks/list-status-picks";
 import {
   menuKeyAction,
-  shouldRestoreFocusAfterMenuDismiss,
   type MenuDismissReason,
 } from "@/lib/tasks/status-line-menu-keyboard";
 import { statusLineShowsPickMenu } from "@/lib/tasks/status-line-ui-mode";
@@ -48,38 +61,148 @@ export function StatusLineControl({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const rowContextRef = useRef<HTMLElement | null>(null);
+  const neighborRowRef = useRef<HTMLElement | null>(null);
+  const sectionRegionRef = useRef<HTMLElement | null>(null);
   const restoreFocusAfterPendingRef = useRef(false);
+  const unmountHandoffRef = useRef<StatusLineUnmountHandoff | null>(null);
   const [displayStatus, setDisplayStatus] = useState<TaskStatus>(currentStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!pending) setDisplayStatus(currentStatus);
-  }, [currentStatus, pending]);
+    setDisplayStatus(displayStatusFromProp(currentStatus));
+  }, [currentStatus]);
 
   const showMenu = statusLineShowsPickMenu(displayStatus, catalog, taskKind);
   const picks = listStatusPickOptions(displayStatus, catalog, taskKind);
 
-  const focusControlInContainer = useCallback(() => {
-    if (focusEnabledButtonIn(containerRef.current)) return;
-    focusReasonableListNeighbor(rowContextRef.current);
-  }, []);
+  const runFocusRestore = useCallback(
+    (activeElement?: Element | null): boolean => {
+      const active =
+        activeElement ??
+        (typeof document !== "undefined" ? document.activeElement : null);
+      if (
+        !shouldRestoreFocusToStatusControl(
+          containerRef.current,
+          active,
+          menuRef.current,
+        )
+      ) {
+        restoreFocusAfterPendingRef.current = false;
+        discardUnmountHandoffIfUserLeft(
+          unmountHandoffRef.current,
+          containerRef.current,
+          menuRef.current,
+          active,
+        );
+        return false;
+      }
+      const restored = tryRestoreStatusLineFocus({
+        container: containerRef.current,
+        menuRoot: menuRef.current,
+        trigger: triggerRef.current,
+        row: rowContextRef.current,
+        neighborRow: neighborRowRef.current,
+        sectionRegion: sectionRegionRef.current,
+        activeElement: active,
+      });
+      if (restored) {
+        restoreFocusAfterPendingRef.current = false;
+      }
+      return restored;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (pending || !restoreFocusAfterPendingRef.current) return;
-    restoreFocusAfterPendingRef.current = false;
-    requestAnimationFrame(() => focusControlInContainer());
-  }, [pending, showMenu, displayStatus, focusControlInContainer]);
+    requestAnimationFrame(() => {
+      runFocusRestore();
+    });
+  }, [pending, showMenu, displayStatus, runFocusRestore]);
+
+  useEffect(() => {
+    if (pending) return;
+    const handoff = unmountHandoffRef.current;
+    const row = rowContextRef.current;
+    if (!handoff?.armed || !row?.isConnected) return;
+    const timeoutId = window.setTimeout(() => {
+      const current = unmountHandoffRef.current;
+      if (current?.armed && row.isConnected) {
+        current.armed = false;
+      }
+    }, STATUS_LINE_HANDOFF_STABLE_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [pending, currentStatus]);
+
+  useEffect(() => {
+    function onFocusIn(e: FocusEvent) {
+      const target = e.target instanceof Element ? e.target : null;
+      discardUnmountHandoffIfUserLeft(
+        unmountHandoffRef.current,
+        containerRef.current,
+        menuRef.current,
+        target,
+      );
+    }
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      const handoff = unmountHandoffRef.current;
+      const container = containerRef.current;
+      const menuRoot = menuRef.current;
+      if (
+        !shouldHandoffFocusOnUnmount(
+          handoff,
+          container,
+          menuRoot,
+          document.activeElement,
+        )
+      ) {
+        return;
+      }
+      focusAfterStatusLineUnmount(
+        {
+          neighborRow: handoff.neighborRow,
+          row: handoff.row,
+          sectionRegion: handoff.sectionRegion,
+        },
+        { preventScroll: true },
+      );
+      handoff.armed = false;
+    };
+  }, []);
 
   const dismissMenu = useCallback(
     (reason: MenuDismissReason) => {
+      const active = document.activeElement;
+      const menuRoot = menuRef.current;
+      const focusInMenu = menuRoot?.contains(active) ?? false;
+      const restore =
+        reason === "anchor-hidden"
+          ? focusInMenu
+          : shouldRestoreFocusOnMenuDismiss(
+              reason,
+              active,
+              containerRef.current,
+              menuRoot,
+            );
+
       setMenuOpen(false);
-      if (shouldRestoreFocusAfterMenuDismiss(reason)) {
-        requestAnimationFrame(() => focusControlInContainer());
-      }
+
+      if (!restore) return;
+
+      requestAnimationFrame(() => {
+        focusStatusLineTrigger(containerRef.current, triggerRef.current, {
+          preventScroll: true,
+        });
+      });
     },
-    [focusControlInContainer],
+    [],
   );
 
   const focusMenuItem = useCallback((index: number) => {
@@ -97,8 +220,18 @@ export function StatusLineControl({
 
   async function pickStatus(next: TaskStatus) {
     if (pending) return;
-    rowContextRef.current =
-      containerRef.current?.closest("li, [data-task-row]") ?? null;
+    const rowEl = containerRef.current?.closest("li, [data-task-row]");
+    const row = rowEl instanceof HTMLElement ? rowEl : null;
+    rowContextRef.current = row;
+    neighborRowRef.current = row ? findAdjacentTaskListRow(row) : null;
+    sectionRegionRef.current =
+      row?.closest("[data-task-list-region]") instanceof HTMLElement
+        ? (row.closest("[data-task-list-region]") as HTMLElement)
+        : null;
+    unmountHandoffRef.current = createUnmountHandoff({
+      row,
+      neighborRow: neighborRowRef.current,
+    });
     restoreFocusAfterPendingRef.current = true;
     setMenuOpen(false);
     setInlineError(null);
@@ -120,6 +253,8 @@ export function StatusLineControl({
       router.refresh();
       return;
     }
+    unmountHandoffRef.current = null;
+    restoreFocusAfterPendingRef.current = true;
     setDisplayStatus(resolveStatusAfterCycleAttempt(previous, next, false));
     setInlineError(
       listStatusCycleErrorMessage(
@@ -165,7 +300,11 @@ export function StatusLineControl({
   }
 
   return (
-    <div ref={containerRef} className="flex flex-col items-center gap-1">
+    <div
+      ref={containerRef}
+      data-status-line-control
+      className="flex flex-col items-center gap-1"
+    >
       {showMenu ? (
         <>
           <button
