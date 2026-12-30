@@ -8,7 +8,10 @@ import {
   formatRecurringMarginProjectedListHint,
   recurringMarginPillVariant,
 } from "@/lib/client-financial/recurring-margin-display";
-import type { RecurringMarginResult } from "@/lib/client-financial/recurring-margin";
+import {
+  RECURRING_MARGIN_ALERT_THRESHOLD_PCT,
+  type RecurringMarginResult,
+} from "@/lib/client-financial/recurring-margin";
 
 function asListMarginResult(
   margin: RecurringMarginListDisplay,
@@ -74,7 +77,9 @@ export function RecurringMarginListIndicators({
     <span className="inline-flex flex-wrap items-center gap-1">
       <Pill variant={recurringMarginPillVariant(asResult)}>{pillText}</Pill>
       {projectedHint ? (
-        <span title="Margem projetada abaixo de 55%">
+        <span
+          title={`Margem projetada abaixo de ${RECURRING_MARGIN_ALERT_THRESHOLD_PCT}%`}
+        >
           <Pill variant="warning">{projectedHint}</Pill>
         </span>
       ) : null}

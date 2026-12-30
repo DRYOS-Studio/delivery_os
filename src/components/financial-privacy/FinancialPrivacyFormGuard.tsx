@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { validateFinancialPrivacyFieldsInForm } from "@/lib/financial-privacy/form-submit";
+import {
+  FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR,
+  formHasFinancialPrivacyFields,
+  validateFinancialPrivacyFieldsInForm,
+} from "@/lib/financial-privacy/form-submit";
 
 /** Bloqueia submit em capture phase; campos validam via evento síncrono no DOM. */
 export function FinancialPrivacyFormGuard(): null {
@@ -9,10 +13,18 @@ export function FinancialPrivacyFormGuard(): null {
     const onSubmitCapture = (e: Event): void => {
       const target = e.target;
       if (!(target instanceof HTMLFormElement)) return;
+      if (!formHasFinancialPrivacyFields(target)) return;
+      if (target.getAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR) === "true") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (!validateFinancialPrivacyFieldsInForm(target)) {
         e.preventDefault();
         e.stopImmediatePropagation();
+        return;
       }
+      target.setAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR, "true");
     };
     document.addEventListener("submit", onSubmitCapture, true);
     return () => document.removeEventListener("submit", onSubmitCapture, true);

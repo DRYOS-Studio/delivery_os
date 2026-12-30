@@ -1,7 +1,10 @@
 "use client";
 
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
-import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
+import {
+  interceptFinancialPrivacyFormSubmit,
+  withFinancialPrivacySubmitPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -72,7 +75,10 @@ export function AdminFinancialSettingsPanel({
         onSubmit={(e) => {
           if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
-          void onSubmit(new FormData(formRef.current ?? undefined));
+          const form = e.currentTarget;
+          withFinancialPrivacySubmitPendingClear(form, () =>
+            onSubmit(new FormData(formRef.current ?? undefined)),
+          );
         }}
       >
         <label className="text-sm text-ink grid gap-1">

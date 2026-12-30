@@ -35,7 +35,10 @@ import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
-import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
+import {
+  interceptFinancialPrivacyFormSubmit,
+  withFinancialPrivacySubmitPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 
 type Props = {
   clientId: string;
@@ -206,7 +209,7 @@ export function ClientChargesSection({
           onClick={() => {
             setShowCreate((v) => {
               const next = !v;
-              if (!next) setCreateAmount(null);
+              setCreateAmount(null);
               return next;
             });
           }}
@@ -217,22 +220,25 @@ export function ClientChargesSection({
       {showCreate && (
         <form
           className="mb-6 grid gap-3 max-w-lg border border-line rounded p-4 bg-cream-paper"
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             if (!interceptFinancialPrivacyFormSubmit(e)) return;
             e.preventDefault();
-            setError(null);
-            setBusy("create");
-            const res = await createClientChargeAction(
-              clientId,
-              new FormData(e.currentTarget),
-            );
-            setBusy(null);
-            if (!res.ok) setError(res.error);
-            else {
-              setShowCreate(false);
-              setCreateAmount(null);
-              router.refresh();
-            }
+            const form = e.currentTarget;
+            withFinancialPrivacySubmitPendingClear(form, async () => {
+              setError(null);
+              setBusy("create");
+              const res = await createClientChargeAction(
+                clientId,
+                new FormData(form),
+              );
+              setBusy(null);
+              if (!res.ok) setError(res.error);
+              else {
+                setShowCreate(false);
+                setCreateAmount(null);
+                router.refresh();
+              }
+            });
           }}
         >
           <label className="text-xs text-mute">

@@ -23,7 +23,10 @@ import {
 import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
 import { partnerCommissionReferenceTaxPctForActivated } from "@/lib/utils/partner-commission-rules";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
-import { validateFinancialPrivacyFieldsInForm } from "@/lib/financial-privacy/form-submit";
+import {
+  validateFinancialPrivacyFieldsInForm,
+  withFinancialPrivacySubmitPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 import {
   FinancialPrivacyMoneyInput,
   FinancialPrivacyPercentInput,
@@ -214,8 +217,11 @@ export function CostForm(props: Props): React.JSX.Element {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!validateFinancialPrivacyFieldsInForm(e.currentTarget)) return;
-        void handleSubmit(onSubmit)(e);
+        const form = e.currentTarget;
+        if (!validateFinancialPrivacyFieldsInForm(form)) return;
+        withFinancialPrivacySubmitPendingClear(form, () =>
+          handleSubmit(onSubmit)(e),
+        );
       }}
       className="space-y-4 max-w-2xl"
     >

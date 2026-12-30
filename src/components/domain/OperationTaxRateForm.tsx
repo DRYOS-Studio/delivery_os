@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { updateOperationTaxRateAction } from "@/lib/actions/operation-tax-rate";
 import { FinancialPrivacyPercentInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
-import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
+import {
+  interceptFinancialPrivacyFormSubmit,
+  withFinancialPrivacySubmitPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 import { Button } from "@/components/ui/Button";
 
 const inputCn =
@@ -68,7 +71,10 @@ export function OperationTaxRateForm({
         onSubmit={(e) => {
           if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
-          void onSubmit(new FormData(formRef.current ?? undefined));
+          const form = e.currentTarget;
+          withFinancialPrivacySubmitPendingClear(form, () =>
+            onSubmit(new FormData(formRef.current ?? undefined)),
+          );
         }}
       >
         <label className="text-sm text-ink" htmlFor="tax_rate_pct">

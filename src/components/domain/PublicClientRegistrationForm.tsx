@@ -34,7 +34,11 @@ import {
 } from "@/lib/validators/client-registration-wizard";
 import { ClientCustomFieldInputs } from "@/components/domain/ClientCustomFieldInputs";
 import { validateCustomFieldMap } from "@/lib/client-custom-fields/value";
-import { validateFinancialPrivacyFieldsInForm } from "@/lib/financial-privacy/form-submit";
+import {
+  clearFinancialPrivacyFormSubmitPending,
+  validateFinancialPrivacyFieldsInForm,
+  withFinancialPrivacySubmitPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 import type { ClientCustomFieldDefinitionRow } from "@/lib/validators/client-custom-field";
 
 type Props = {
@@ -260,7 +264,22 @@ export function PublicClientRegistrationForm({
 
       <form
         ref={formRef}
-        onSubmit={handleSubmit(onSubmit, onInvalid)}
+        onSubmit={handleSubmit(
+          (data) => {
+            const formEl = formRef.current;
+            if (formEl) {
+              withFinancialPrivacySubmitPendingClear(formEl, () => onSubmit(data));
+            } else {
+              void onSubmit(data);
+            }
+          },
+          (errors) => {
+            if (formRef.current) {
+              clearFinancialPrivacyFormSubmitPending(formRef.current);
+            }
+            onInvalid(errors);
+          },
+        )}
         className="space-y-4 pb-4 max-w-full"
       >
         {currentStep === "qualification" && personType === "pf" && (
