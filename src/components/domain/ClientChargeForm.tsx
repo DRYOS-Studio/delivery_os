@@ -16,7 +16,10 @@ import {
   FinancialPrivacyPercentInput,
 } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
-import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
+import {
+  interceptFinancialPrivacyFormSubmit,
+  validateFinancialPrivacyFieldsInForm,
+} from "@/lib/financial-privacy/form-submit";
 import { canSetChargeBillingStatus } from "@/lib/utils/client-charge-rules";
 
 const inputCn =
@@ -132,7 +135,16 @@ export function ClientChargeForm({
             name="discount_kind"
             className={inputCn}
             value={kind}
-            onChange={(e) => setKind(e.target.value as ClientChargeDiscountKind)}
+            onChange={(e) => {
+              const nextKind = e.target.value as ClientChargeDiscountKind;
+              if (nextKind === kind) return;
+              const formEl = e.currentTarget.closest("form");
+              if (formEl && !validateFinancialPrivacyFieldsInForm(formEl)) {
+                e.target.value = kind;
+                return;
+              }
+              setKind(nextKind);
+            }}
             disabled={busy}
           >
             <option value="none">Sem desconto</option>

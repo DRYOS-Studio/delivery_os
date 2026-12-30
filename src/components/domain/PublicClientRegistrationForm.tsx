@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type FieldErrors,
   type UseFormRegister,
@@ -34,6 +34,7 @@ import {
 } from "@/lib/validators/client-registration-wizard";
 import { ClientCustomFieldInputs } from "@/components/domain/ClientCustomFieldInputs";
 import { validateCustomFieldMap } from "@/lib/client-custom-fields/value";
+import { validateFinancialPrivacyFieldsInForm } from "@/lib/financial-privacy/form-submit";
 import type { ClientCustomFieldDefinitionRow } from "@/lib/validators/client-custom-field";
 
 type Props = {
@@ -64,6 +65,7 @@ export function PublicClientRegistrationForm({
   const [submitted, setSubmitted] = useState(false);
   const [personType, setPersonType] = useState<"pf" | "pj" | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const form = useForm<
     RegistrationFormInput,
@@ -149,6 +151,11 @@ export function PublicClientRegistrationForm({
       const validated = validateCustomFieldMap(registrationCustomFields, raw ?? {});
       if (!validated.ok) {
         setGeneralError(validated.error);
+        return;
+      }
+      const formEl = formRef.current;
+      if (formEl && !validateFinancialPrivacyFieldsInForm(formEl)) {
+        setGeneralError("Revise os campos de valor destacados abaixo.");
         return;
       }
     } else {
@@ -252,6 +259,7 @@ export function PublicClientRegistrationForm({
       )}
 
       <form
+        ref={formRef}
         onSubmit={handleSubmit(onSubmit, onInvalid)}
         className="space-y-4 pb-4 max-w-full"
       >
