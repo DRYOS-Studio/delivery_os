@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { type ActionResult, err, ok } from "@/lib/actions/_types";
 import { requireUserAction } from "@/lib/auth/server";
-import { createServer } from "@/lib/db/client";
 import { getMeeting } from "@/lib/db/queries/meetings";
 import { syncMeetingWithGoogleCalendar } from "@/lib/google-calendar/sync-meeting";
 
@@ -18,13 +17,16 @@ export async function retryMeetingGoogleCalendarSyncAction(
   if (!meeting) return err("Reunião não encontrada.", "not_found");
 
   const sendInvites =
-    options?.sendInvites ?? meeting.google_calendar_send_invites ?? true;
+    options?.sendInvites ?? meeting.google_calendar_send_invites ?? false;
 
   const attendeeIds = meeting.attendees.map((a) => a.id);
   const mode = meeting.google_event_id ? "update" : "create";
+  const creatorUserId =
+    meeting.google_calendar_creator_user_id ?? userResult.data.id;
 
   await syncMeetingWithGoogleCalendar({
     meetingId,
+    creatorUserId,
     mode,
     sendInvites,
     attendeeIds,

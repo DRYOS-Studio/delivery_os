@@ -1,12 +1,15 @@
 import { ProfileDisplayNameForm } from "@/components/domain/ProfileDisplayNameForm";
+import { ProfileGoogleCalendarSection } from "@/components/domain/ProfileGoogleCalendarSection";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { requireProfile } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
+import { getGoogleCalendarConnectionPublicForCurrentUser } from "@/lib/db/queries/google-calendar-integration";
 import {
   pickProfileDisplayName,
   resolveProfileDisplayNames,
 } from "@/lib/db/queries/profile-display-names";
+import { googleOAuthConfigured } from "@/lib/google-calendar/config";
 
 export default async function ProfilePage(): Promise<React.JSX.Element> {
   const profile = await requireProfile("/profile");
@@ -21,6 +24,8 @@ export default async function ProfilePage(): Promise<React.JSX.Element> {
   const names = await resolveProfileDisplayNames([profile.user.id]);
   const resolvedLabel = pickProfileDisplayName(names, profile.user.id);
   const email = profile.user.email ?? null;
+  const googleCalendarConnection =
+    await getGoogleCalendarConnectionPublicForCurrentUser();
 
   return (
     <>
@@ -38,6 +43,10 @@ export default async function ProfilePage(): Promise<React.JSX.Element> {
           canEdit
         />
       </Card>
+      <ProfileGoogleCalendarSection
+        configured={googleOAuthConfigured()}
+        connection={googleCalendarConnection}
+      />
     </>
   );
 }

@@ -1,16 +1,22 @@
+import { decodeJwt } from "jose";
 import { SignJWT, jwtVerify } from "jose";
 import {
-  GOOGLE_CALENDAR_SCOPE,
   GOOGLE_OAUTH_AUTH_URL,
+  GOOGLE_OAUTH_REVOKE_URL,
   GOOGLE_OAUTH_TOKEN_URL,
   googleOAuthRedirectUri,
+  googleOAuthScopeString,
 } from "@/lib/google-calendar/config";
+import { sanitizeOAuthReturnPath } from "@/lib/google-calendar/safe-return-path";
 
 const OAUTH_STATE_COOKIE = "google_calendar_oauth_state";
 const STATE_TTL_SEC = 600;
 
 function oauthStateSecret(): Uint8Array {
   const key = process.env.GOOGLE_OAUTH_STATE_SECRET?.trim();
+  if (process.env.NODE_ENV === "production" && !key) {
+    throw new Error("GOOGLE_OAUTH_STATE_SECRET é obrigatório em produção.");
+  }
   if (key) return new TextEncoder().encode(key);
   const fallback = process.env.SUPABASE_SECRET_KEY?.trim();
   if (!fallback) {
@@ -27,7 +33,8 @@ export type GoogleOAuthStatePayload = {
 export async function signGoogleOAuthState(
   payload: GoogleOAuthStatePayload,
 ): Promise<string> {
-  return new SignJWT({ ...payload })
+  const returnTo = sanitizeOAuthReturnPath(payload.returnTo);
+  return new SignJWT({ userId: payload.userId, returnTo })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${STATE_TTL_SEC}s`)
@@ -40,8 +47,9 @@ export async function verifyGoogleOAuthState(
   try {
     const { payload } = await jwtVerify(token, oauthStateSecret());
     const userId = typeof payload.userId === "string" ? payload.userId : "";
-    const returnTo =
-      typeof payload.returnTo === "string" ? payload.returnTo : "/admin";
+    const returnTo = sanitizeOAuthReturnPath(
+      typeof payload.returnTo === "string" ? payload.returnTo : undefined,
+    );
     if (!userId) return null;
     return { userId, returnTo };
   } catch {
@@ -58,7 +66,7 @@ export function buildGoogleAuthorizationUrl(state: string): string {
     client_id: clientId,
     redirect_uri: googleOAuthRedirectUri(),
     response_type: "code",
-    scope: GOOGLE_CALENDAR_SCOPE,
+    scope: googleOAuthScopeString(),
     access_type: "offline",
     prompt: "consent",
     state,
@@ -74,6 +82,7 @@ export type GoogleTokenResponse = {
   refresh_token?: string;
   scope?: string;
   token_type?: string;
+  id_token?: string;
 };
 
 export async function exchangeGoogleAuthCode(
@@ -98,7 +107,9 @@ export async function exchangeGoogleAuthCode(
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`Google token exchange falhou: ${res.status} ${text.slice(0, 200)}`);
+    throw new Error(
+      `Google token exchange falhou: ${res.status} ${text.slice(0, 200)}`,
+    );
   }
   return (await res.json()) as GoogleTokenResponse;
 }
@@ -129,21 +140,39 @@ export async function refreshGoogleAccessToken(
   return (await res.json()) as GoogleTokenResponse;
 }
 
-export async function fetchGoogleUserEmail(
-  accessToken: string,
+export function parseGoogleEmailFromIdToken(idToken: string): string {
+  const claims = decodeJwt(idToken);
+  const email =
+    (typeof claims.email === "string" ? claims.email : "") ||
+    (typeof claims.sub === "string" ? claims.sub : "");
+  if (!email.trim() || !email.includes("@")) {
+    throw new Error("id_token Google sem e-mail.");
+  }
+  return email.trim();
+}
+
+export async function resolveGoogleAccountEmailFromTokenResponse(
+  tokens: GoogleTokenResponse,
 ): Promise<string> {
-  const res = await fetch(
-    "https://www.googleapis.com/oauth2/v2/userinfo",
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    },
+  if (tokens.id_token?.trim()) {
+    return parseGoogleEmailFromIdToken(tokens.id_token.trim());
+  }
+  throw new Error(
+    "Resposta OAuth sem id_token; reconecte com escopos openid e email.",
   );
-  if (!res.ok) {
-    throw new Error(`Falha ao obter perfil Google: ${res.status}`);
+}
+
+export async function revokeGoogleOAuthToken(token: string): Promise<void> {
+  const body = new URLSearchParams({ token });
+  const res = await fetch(GOOGLE_OAUTH_REVOKE_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  if (!res.ok && res.status !== 400) {
+    const text = await res.text();
+    throw new Error(
+      `Google revoke falhou: ${res.status} ${text.slice(0, 200)}`,
+    );
   }
-  const data = (await res.json()) as { email?: string };
-  if (!data.email?.trim()) {
-    throw new Error("Conta Google sem e-mail.");
-  }
-  return data.email.trim();
 }

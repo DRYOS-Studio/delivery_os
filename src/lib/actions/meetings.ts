@@ -5,7 +5,7 @@ import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction, requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getMeeting } from "@/lib/db/queries/meetings";
-import { syncMeetingWithGoogleCalendar } from "@/lib/google-calendar/sync-meeting";
+import { triggerMeetingGoogleCalendarSync } from "@/lib/google-calendar/sync-meeting";
 import { syncAutoTasksForMeeting } from "@/lib/meetings/meeting-next-step-tasks";
 import {
   formDataToMeetingFormInput,
@@ -154,16 +154,13 @@ export async function createMeetingAction(
     ];
   }
 
-  try {
-    await syncMeetingWithGoogleCalendar({
-      meetingId: meeting.id,
-      mode: "create",
-      sendInvites: data.google_calendar_send_invites,
-      attendeeIds: data.attendee_ids,
-    });
-  } catch {
-    /* syncMeetingWithGoogleCalendar já marca pending e loga */
-  }
+  await triggerMeetingGoogleCalendarSync({
+    creatorUserId: userResult.data.id,
+    meetingId: meeting.id,
+    mode: "create",
+    sendInvites: data.google_calendar_send_invites,
+    attendeeIds: data.attendee_ids,
+  });
 
   revalidatePath(`/operations/${operationId}`);
   return ok({
@@ -388,16 +385,14 @@ export async function updateMeetingAction(
   const ins = await insertAttendees(meetingId, data.attendee_ids);
   if (!ins.ok) return ins;
 
-  try {
-    await syncMeetingWithGoogleCalendar({
-      meetingId,
-      mode: current.google_event_id ? "update" : "create",
-      sendInvites: data.google_calendar_send_invites,
-      attendeeIds: data.attendee_ids,
-    });
-  } catch {
-    /* syncMeetingWithGoogleCalendar já marca pending e loga */
-  }
+  await triggerMeetingGoogleCalendarSync({
+    creatorUserId:
+      current.google_calendar_creator_user_id ?? userResult.data.id,
+    meetingId,
+    mode: current.google_event_id ? "update" : "create",
+    sendInvites: data.google_calendar_send_invites,
+    attendeeIds: data.attendee_ids,
+  });
 
   revalidatePath(`/operations/${current.operation_id}`);
   return ok({
@@ -419,19 +414,24 @@ export async function deleteMeetingAction(
   const current = await getMeeting(meetingId);
   if (!current) return err("Reunião não encontrada.", "not_found");
 
-  const sendInvites = current.google_calendar_send_invites ?? true;
+  const sendInvites = current.google_calendar_send_invites ?? false;
   const attendeeIds = current.attendees.map((a) => a.id);
+  const creatorUserId =
+    current.google_calendar_creator_user_id ?? userResult.data.id;
 
   if (current.google_event_id) {
-    try {
-      await syncMeetingWithGoogleCalendar({
-        meetingId,
-        mode: "cancel",
-        sendInvites,
-        attendeeIds,
-      });
-    } catch {
-      /* best-effort; reunião ainda será removida no Delivery */
+    const cancel = await triggerMeetingGoogleCalendarSync({
+      creatorUserId,
+      meetingId,
+      mode: "cancel",
+      sendInvites,
+      attendeeIds,
+    });
+    if (!cancel.ok) {
+      return err(
+        `Não foi possível cancelar o evento no Google Calendar: ${cancel.error}`,
+        "state_conflict",
+      );
     }
   }
 

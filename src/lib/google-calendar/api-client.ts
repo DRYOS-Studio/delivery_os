@@ -3,6 +3,7 @@ import {
   GOOGLE_CALENDAR_API_BASE,
   GOOGLE_CALENDAR_TIMEZONE,
 } from "@/lib/google-calendar/config";
+import { meetingIdToGoogleEventId } from "@/lib/google-calendar/google-event-id";
 
 export type GoogleCalendarEventInput = {
   summary: string;
@@ -45,6 +46,10 @@ function sendUpdatesParam(sendInvites: boolean): string {
   return sendInvites ? "all" : "none";
 }
 
+function apiError(prefix: string, res: Response, text: string): Error {
+  return new Error(`${prefix}: ${res.status} ${text.slice(0, 300)}`);
+}
+
 export class GoogleCalendarApiClient {
   constructor(
     private readonly accessToken: string,
@@ -74,24 +79,30 @@ export class GoogleCalendarApiClient {
 
   async createEvent(
     input: GoogleCalendarEventInput,
+    opts?: { googleEventId?: string; addMeet?: boolean },
   ): Promise<GoogleCalendarEventResult> {
-    const body = this.buildEventBody(input);
+    const addMeet = opts?.addMeet ?? true;
+    const body = this.buildEventBody(input, { addMeet });
+    if (opts?.googleEventId) {
+      body.id = opts.googleEventId;
+    }
+    const searchParams: Record<string, string> = {
+      sendUpdates: sendUpdatesParam(input.sendInvites),
+    };
+    if (addMeet) {
+      searchParams.conferenceDataVersion = "1";
+    }
     const res = await this.request(
       `/calendars/${encodeURIComponent(this.calendarId)}/events`,
       {
         method: "POST",
-        searchParams: {
-          conferenceDataVersion: "1",
-          sendUpdates: sendUpdatesParam(input.sendInvites),
-        },
+        searchParams,
         body: JSON.stringify(body),
       },
     );
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(
-        `Google create event: ${res.status} ${text.slice(0, 300)}`,
-      );
+      throw apiError("Google create event", res, text);
     }
     const data = (await res.json()) as GoogleEventResponse;
     if (!data.id) throw new Error("Google create event sem id.");
@@ -105,24 +116,27 @@ export class GoogleCalendarApiClient {
   async updateEvent(
     eventId: string,
     input: GoogleCalendarEventInput,
+    opts?: { addMeet?: boolean },
   ): Promise<GoogleCalendarEventResult> {
-    const body = this.buildEventBody(input);
+    const addMeet = opts?.addMeet ?? false;
+    const body = this.buildEventBody(input, { addMeet });
+    const searchParams: Record<string, string> = {
+      sendUpdates: sendUpdatesParam(input.sendInvites),
+    };
+    if (addMeet) {
+      searchParams.conferenceDataVersion = "1";
+    }
     const res = await this.request(
       `/calendars/${encodeURIComponent(this.calendarId)}/events/${encodeURIComponent(eventId)}`,
       {
         method: "PATCH",
-        searchParams: {
-          conferenceDataVersion: "1",
-          sendUpdates: sendUpdatesParam(input.sendInvites),
-        },
+        searchParams,
         body: JSON.stringify(body),
       },
     );
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(
-        `Google update event: ${res.status} ${text.slice(0, 300)}`,
-      );
+      throw apiError("Google update event", res, text);
     }
     const data = (await res.json()) as GoogleEventResponse;
     if (!data.id) throw new Error("Google update event sem id.");
@@ -131,6 +145,39 @@ export class GoogleCalendarApiClient {
       htmlLink: data.htmlLink ?? null,
       meetLink: meetLinkFromEvent(data),
     };
+  }
+
+  /**
+   * Insert idempotente: ID determinístico derivado do meetingId evita duplicatas em retry/concorrência.
+   */
+  async upsertMeetingEvent(
+    meetingId: string,
+    input: GoogleCalendarEventInput,
+    opts: {
+      existingGoogleEventId: string | null;
+      existingMeetLink: string | null;
+    },
+  ): Promise<GoogleCalendarEventResult> {
+    const deterministicId = meetingIdToGoogleEventId(meetingId);
+    const eventId = opts.existingGoogleEventId ?? deterministicId;
+    const needsMeet = !opts.existingMeetLink?.trim();
+
+    if (opts.existingGoogleEventId) {
+      return this.updateEvent(eventId, input, { addMeet: needsMeet });
+    }
+
+    try {
+      return await this.createEvent(input, {
+        googleEventId: deterministicId,
+        addMeet: true,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "";
+      if (message.includes("409")) {
+        return this.updateEvent(deterministicId, input, { addMeet: needsMeet });
+      }
+      throw e;
+    }
   }
 
   async cancelEvent(eventId: string, sendInvites: boolean): Promise<void> {
@@ -144,9 +191,7 @@ export class GoogleCalendarApiClient {
     if (res.status === 404 || res.status === 410) return;
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(
-        `Google cancel event: ${res.status} ${text.slice(0, 300)}`,
-      );
+      throw apiError("Google cancel event", res, text);
     }
   }
 
@@ -179,9 +224,7 @@ export class GoogleCalendarApiClient {
     );
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(
-        `Google list events: ${res.status} ${text.slice(0, 300)}`,
-      );
+      throw apiError("Google list events", res, text);
     }
     const data = (await res.json()) as {
       items?: GoogleEventResponse[];
@@ -190,9 +233,11 @@ export class GoogleCalendarApiClient {
       .filter((e) => e.id && (e.summary ?? e.start))
       .map((e) => {
         const startIso =
-          e.start?.dateTime ?? (e.start?.date ? `${e.start.date}T00:00:00Z` : "");
+          e.start?.dateTime ??
+          (e.start?.date ? `${e.start.date}T00:00:00Z` : "");
         const endIso =
-          e.end?.dateTime ?? (e.end?.date ? `${e.end.date}T00:00:00Z` : startIso);
+          e.end?.dateTime ??
+          (e.end?.date ? `${e.end.date}T00:00:00Z` : startIso);
         return {
           id: e.id!,
           summary: (e.summary ?? "(Sem título)").slice(0, 300),
@@ -211,9 +256,7 @@ export class GoogleCalendarApiClient {
     const res = await this.request("/users/me/calendarList", { method: "GET" });
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(
-        `Google list calendars: ${res.status} ${text.slice(0, 300)}`,
-      );
+      throw apiError("Google list calendars", res, text);
     }
     const data = (await res.json()) as {
       items?: { id?: string; summary?: string; primary?: boolean }[];
@@ -229,12 +272,14 @@ export class GoogleCalendarApiClient {
       }));
   }
 
-  private buildEventBody(input: GoogleCalendarEventInput): Record<string, unknown> {
-    const requestId = randomUUID();
+  private buildEventBody(
+    input: GoogleCalendarEventInput,
+    opts: { addMeet: boolean },
+  ): Record<string, unknown> {
     const attendees = input.attendeeEmails
       .filter((e) => e.includes("@"))
       .map((email) => ({ email }));
-    return {
+    const body: Record<string, unknown> = {
       summary: input.summary,
       description: input.description,
       start: {
@@ -246,12 +291,15 @@ export class GoogleCalendarApiClient {
         timeZone: GOOGLE_CALENDAR_TIMEZONE,
       },
       attendees,
-      conferenceData: {
+    };
+    if (opts.addMeet) {
+      body.conferenceData = {
         createRequest: {
-          requestId,
+          requestId: randomUUID(),
           conferenceSolutionKey: { type: "hangoutsMeet" },
         },
-      },
-    };
+      };
+    }
+    return body;
   }
 }

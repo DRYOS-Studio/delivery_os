@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/db/types";
+import { triggerMeetingGoogleCalendarSync } from "@/lib/google-calendar/sync-meeting";
 import { syncAutoTasksForMeeting } from "@/lib/meetings/meeting-next-step-tasks";
 import { briefingSchema } from "@/lib/validators/briefing";
 import { decisionSchema } from "@/lib/validators/decision";
@@ -189,6 +190,13 @@ export async function mcpCreateMeeting(
     if (nsErr) return { ok: false, message: nsErr.message };
   }
   const sync = await syncAutoTasksForMeeting(ctx.supabase, data.id);
+  await triggerMeetingGoogleCalendarSync({
+    creatorUserId: ctx.callerUserId,
+    meetingId: data.id,
+    mode: "create",
+    sendInvites: false,
+    attendeeIds: attendee_ids,
+  });
   return {
     ok: true,
     data: {

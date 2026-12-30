@@ -1,13 +1,15 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createServer } from "@/lib/db/client";
-import { upsertGoogleCalendarConnection } from "@/lib/db/queries/google-calendar-integration";
+import { upsertGoogleCalendarConnectionForUser } from "@/lib/db/queries/google-calendar-integration";
+import { googleOAuthScopeString } from "@/lib/google-calendar/config";
 import {
   exchangeGoogleAuthCode,
-  fetchGoogleUserEmail,
   OAUTH_STATE_COOKIE,
+  resolveGoogleAccountEmailFromTokenResponse,
   verifyGoogleOAuthState,
 } from "@/lib/google-calendar/oauth";
+import { sanitizeOAuthReturnPath } from "@/lib/google-calendar/safe-return-path";
 import { logRouteError } from "@/lib/utils/log-route-error";
 
 export async function GET(request: Request): Promise<NextResponse> {
@@ -20,7 +22,10 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   const failRedirect = (reason: string) =>
     NextResponse.redirect(
-      new URL(`/admin?google_calendar=${encodeURIComponent(reason)}`, request.url),
+      new URL(
+        `/profile?google_calendar=${encodeURIComponent(reason)}`,
+        request.url,
+      ),
     );
 
   if (!code || !stateParam || !stateCookie || stateParam !== stateCookie) {
@@ -44,24 +49,26 @@ export async function GET(request: Request): Promise<NextResponse> {
     if (!tokens.refresh_token) {
       return failRedirect("sem_refresh_token");
     }
-    const email = await fetchGoogleUserEmail(tokens.access_token);
+    const email = await resolveGoogleAccountEmailFromTokenResponse(tokens);
     const expiresAt = new Date(
       Date.now() + tokens.expires_in * 1000,
     ).toISOString();
-    await upsertGoogleCalendarConnection({
+    await upsertGoogleCalendarConnectionForUser({
+      userId: payload.userId,
       accountEmail: email,
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token,
       expiresAtIso: expiresAt,
-      connectedByUserId: payload.userId,
       calendarId: "primary",
       calendarSummary: "primary",
     });
-    const dest = payload.returnTo.startsWith("/")
-      ? payload.returnTo
-      : "/admin";
+    const dest = sanitizeOAuthReturnPath(payload.returnTo, "/profile");
     const redirectUrl = new URL(dest, request.url);
     redirectUrl.searchParams.set("google_calendar", "connected");
+    redirectUrl.searchParams.set(
+      "google_calendar_scopes",
+      googleOAuthScopeString(),
+    );
     return NextResponse.redirect(redirectUrl);
   } catch (e) {
     logRouteError(route, e, { phase: "callback" });

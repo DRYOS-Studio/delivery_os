@@ -686,7 +686,8 @@ Registro temporal ligado à Operação. Visibility própria (Inv. 05).
 | `google_meet_link` | text | link Google Meet gerado |
 | `google_calendar_sync_status` | enum | `synced` \| `pending` \| `failed` \| `skipped` |
 | `google_calendar_sync_error` | text | último erro de sync (truncado) |
-| `google_calendar_send_invites` | boolean default true | controla `sendUpdates` na API Google |
+| `google_calendar_send_invites` | boolean default false | controla `sendUpdates` na API Google |
+| `google_calendar_creator_user_id` | uuid → auth.users SET NULL | calendário do criador após primeira sync |
 | `created_at`, `updated_at` | timestamptz | |
 
 Trigger `set_meetings_updated_at` + index `idx_meetings_operation_scheduled` (operation_id, scheduled_at DESC).
@@ -855,19 +856,19 @@ SLA prometido vive em `operations.response_hours/resolution_hours`. Breach calcu
 | `ntfy_last_message_id` | text | idempotência / rastreio ntfy |
 | `created_at`, `updated_at` | timestamptz | |
 
-### `google_calendar_connections` — OAuth Calendar (singleton org)
+### `google_calendar_connections` — OAuth Calendar (por usuário)
 
 | Coluna | Tipo | Notas |
 |---|---|---|
-| `singleton_key` | text UNIQUE default `dryos` | uma conexão por instância |
+| `user_id` | uuid PK → auth.users CASCADE | uma linha por usuário autenticado |
 | `account_email` | text NOT NULL | e-mail da conta Google conectada |
 | `calendar_id` | text NOT NULL default `primary` | calendário alvo dos eventos |
 | `calendar_summary` | text | nome legível do calendário |
 | `access_token_ciphertext`, `refresh_token_ciphertext` | text | OAuth cifrado (VAULT_ENCRYPTION_KEY) |
 | `token_expires_at` | timestamptz | refresh antes do expiry |
-| `connected_by` | uuid → auth.users | admin que conectou |
+| `scopes` | text | escopos OAuth concedidos |
 
-RLS: somente `is_admin()`.
+RLS: `user_id = auth.uid()` (FOR ALL). Leitura de ciphertext só server-side (sync do criador via service role).
 
 ---
 

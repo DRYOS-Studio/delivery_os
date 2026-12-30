@@ -1,12 +1,14 @@
-import { createAdmin } from "@/lib/db/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdmin, createServer } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
-import {
-  GOOGLE_CALENDAR_SINGLETON_KEY,
-} from "@/lib/google-calendar/config";
+import { googleOAuthScopeString } from "@/lib/google-calendar/config";
 import {
   decryptCredentialSecret,
   encryptCredentialSecret,
 } from "@/lib/vault/credential-crypto";
+
+const PUBLIC_COLUMNS =
+  "account_email, calendar_id, calendar_summary, token_expires_at" as const;
 
 export type GoogleCalendarConnectionPublic = {
   connected: boolean;
@@ -17,6 +19,7 @@ export type GoogleCalendarConnectionPublic = {
 };
 
 export type GoogleCalendarTokens = {
+  userId: string;
   accessToken: string;
   refreshToken: string;
   calendarId: string;
@@ -37,6 +40,7 @@ function decryptTokens(row: ConnectionRow): GoogleCalendarTokens {
     row.refresh_token_key_version,
   );
   return {
+    userId: row.user_id,
     accessToken,
     refreshToken,
     calendarId: row.calendar_id,
@@ -45,37 +49,14 @@ function decryptTokens(row: ConnectionRow): GoogleCalendarTokens {
   };
 }
 
-async function loadConnectionRow(): Promise<ConnectionRow | null> {
-  const admin = createAdmin();
-  const { data, error } = await admin
+/** Metadados da conexão do usuário logado (sem tokens). */
+export async function getGoogleCalendarConnectionPublicForCurrentUser(): Promise<GoogleCalendarConnectionPublic> {
+  const supabase = await createServer();
+  const { data, error } = await supabase
     .from("google_calendar_connections")
-    .select("*")
-    .eq("singleton_key", GOOGLE_CALENDAR_SINGLETON_KEY)
+    .select(PUBLIC_COLUMNS)
     .maybeSingle();
-  if (error) throw new Error(`google_calendar_connections: ${error.message}`);
-  return data;
-}
-
-export async function getGoogleCalendarConnectionPublic(): Promise<GoogleCalendarConnectionPublic> {
-  try {
-    const row = await loadConnectionRow();
-    if (!row) {
-      return {
-        connected: false,
-        accountEmail: null,
-        calendarId: null,
-        calendarSummary: null,
-        tokenExpiresAt: null,
-      };
-    }
-    return {
-      connected: true,
-      accountEmail: row.account_email,
-      calendarId: row.calendar_id,
-      calendarSummary: row.calendar_summary,
-      tokenExpiresAt: row.token_expires_at,
-    };
-  } catch {
+  if (error || !data) {
     return {
       connected: false,
       accountEmail: null,
@@ -84,33 +65,66 @@ export async function getGoogleCalendarConnectionPublic(): Promise<GoogleCalenda
       tokenExpiresAt: null,
     };
   }
+  return {
+    connected: true,
+    accountEmail: data.account_email,
+    calendarId: data.calendar_id,
+    calendarSummary: data.calendar_summary,
+    tokenExpiresAt: data.token_expires_at,
+  };
 }
 
-export async function loadGoogleCalendarTokens(): Promise<GoogleCalendarTokens | null> {
-  const row = await loadConnectionRow();
-  if (!row) return null;
+/** Tokens do usuário logado (RLS). Uso: agenda Home e APIs autenticadas como ele. */
+export async function loadGoogleCalendarTokensForCurrentUser(): Promise<GoogleCalendarTokens | null> {
+  const supabase = await createServer();
+  const { data, error } = await supabase
+    .from("google_calendar_connections")
+    .select("*")
+    .maybeSingle();
+  if (error || !data) return null;
   try {
-    return decryptTokens(row);
+    return decryptTokens(data);
   } catch {
     return null;
   }
 }
 
-export async function upsertGoogleCalendarConnection(input: {
+/**
+ * Tokens do criador da reunião — só para sync server-side (não lista agenda de terceiros).
+ * Usa service role apenas para ler ciphertext por user_id; nunca expõe ao client.
+ */
+export async function loadGoogleCalendarTokensForUserId(
+  userId: string,
+): Promise<GoogleCalendarTokens | null> {
+  const admin = createAdmin();
+  const { data, error } = await admin
+    .from("google_calendar_connections")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  try {
+    return decryptTokens(data);
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertGoogleCalendarConnectionForUser(input: {
+  userId: string;
   accountEmail: string;
   accessToken: string;
   refreshToken: string;
   expiresAtIso: string;
-  connectedByUserId: string;
   calendarId?: string;
   calendarSummary?: string | null;
 }): Promise<void> {
   const accessEnc = encryptCredentialSecret(input.accessToken);
   const refreshEnc = encryptCredentialSecret(input.refreshToken);
-  const admin = createAdmin();
-  const { error } = await admin.from("google_calendar_connections").upsert(
+  const supabase = await createServer();
+  const { error } = await supabase.from("google_calendar_connections").upsert(
     {
-      singleton_key: GOOGLE_CALENDAR_SINGLETON_KEY,
+      user_id: input.userId,
       account_email: input.accountEmail,
       calendar_id: input.calendarId ?? "primary",
       calendar_summary: input.calendarSummary ?? null,
@@ -119,50 +133,85 @@ export async function upsertGoogleCalendarConnection(input: {
       refresh_token_ciphertext: refreshEnc.ciphertext,
       refresh_token_key_version: refreshEnc.keyVersion,
       token_expires_at: input.expiresAtIso,
-      connected_by: input.connectedByUserId,
+      scopes: googleOAuthScopeString(),
     },
-    { onConflict: "singleton_key" },
+    { onConflict: "user_id" },
   );
-  if (error) throw new Error(`upsertGoogleCalendarConnection: ${error.message}`);
+  if (error) throw new Error(`upsertGoogleCalendarConnectionForUser: ${error.message}`);
 }
 
-export async function updateGoogleCalendarAccessToken(input: {
+export async function updateGoogleCalendarAccessTokenForUser(input: {
+  userId: string;
   accessToken: string;
   expiresAtIso: string;
 }): Promise<void> {
   const enc = encryptCredentialSecret(input.accessToken);
-  const admin = createAdmin();
-  const { error } = await admin
+  const supabase = await createServer();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user || auth.user.id !== input.userId) {
+    const admin = createAdmin();
+    const { error } = await admin
+      .from("google_calendar_connections")
+      .update({
+        access_token_ciphertext: enc.ciphertext,
+        access_token_key_version: enc.keyVersion,
+        token_expires_at: input.expiresAtIso,
+      })
+      .eq("user_id", input.userId);
+    if (error) throw new Error(`updateGoogleCalendarAccessTokenForUser: ${error.message}`);
+    return;
+  }
+  const { error } = await supabase
     .from("google_calendar_connections")
     .update({
       access_token_ciphertext: enc.ciphertext,
       access_token_key_version: enc.keyVersion,
       token_expires_at: input.expiresAtIso,
     })
-    .eq("singleton_key", GOOGLE_CALENDAR_SINGLETON_KEY);
-  if (error) throw new Error(`updateGoogleCalendarAccessToken: ${error.message}`);
+    .eq("user_id", input.userId);
+  if (error) throw new Error(`updateGoogleCalendarAccessTokenForUser: ${error.message}`);
 }
 
-export async function setGoogleCalendarTarget(input: {
+export async function setGoogleCalendarTargetForCurrentUser(input: {
   calendarId: string;
   calendarSummary: string | null;
 }): Promise<void> {
-  const admin = createAdmin();
-  const { error } = await admin
+  const supabase = await createServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("setGoogleCalendarTargetForCurrentUser: sem sessão");
+  const { error } = await supabase
     .from("google_calendar_connections")
     .update({
       calendar_id: input.calendarId,
       calendar_summary: input.calendarSummary,
     })
-    .eq("singleton_key", GOOGLE_CALENDAR_SINGLETON_KEY);
-  if (error) throw new Error(`setGoogleCalendarTarget: ${error.message}`);
+    .eq("user_id", user.id);
+  if (error) throw new Error(`setGoogleCalendarTargetForCurrentUser: ${error.message}`);
 }
 
-export async function disconnectGoogleCalendarConnection(): Promise<void> {
-  const admin = createAdmin();
-  const { error } = await admin
+export async function deleteGoogleCalendarConnectionForCurrentUser(): Promise<GoogleCalendarTokens | null> {
+  const tokens = await loadGoogleCalendarTokensForCurrentUser();
+  const supabase = await createServer();
+  const { error } = await supabase
     .from("google_calendar_connections")
     .delete()
-    .eq("singleton_key", GOOGLE_CALENDAR_SINGLETON_KEY);
-  if (error) throw new Error(`disconnectGoogleCalendarConnection: ${error.message}`);
+    .neq("user_id", "00000000-0000-0000-0000-000000000000");
+  if (error) throw new Error(`deleteGoogleCalendarConnectionForCurrentUser: ${error.message}`);
+  return tokens;
+}
+
+/** Testa se o cliente consegue ler linha de outro user_id (deve falhar via RLS). */
+export async function tryLoadOtherUserConnectionPublic(
+  supabase: SupabaseClient<Database>,
+  otherUserId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("google_calendar_connections")
+    .select(PUBLIC_COLUMNS)
+    .eq("user_id", otherUserId)
+    .maybeSingle();
+  if (error) return false;
+  return data !== null;
 }

@@ -5,10 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/google-calendar/config", () => ({
   googleOAuthConfigured: () => true,
-  GOOGLE_CALENDAR_SINGLETON_KEY: "dryos",
 }));
 
-const createEvent = vi.fn().mockResolvedValue({
+const upsertMeetingEvent = vi.fn().mockResolvedValue({
   id: "evt1",
   htmlLink: "https://calendar.google.com/event?eid=evt1",
   meetLink: "https://meet.google.com/abc-defg-hij",
@@ -28,11 +27,11 @@ vi.mock("@/lib/db/client", () => ({
                     title: "Kickoff",
                     scheduled_at: "2026-12-03T15:00:00.000Z",
                     ended_at: null,
-                    notes: null,
-                    kind: "general",
                     operation_id: "op1",
                     google_event_id: null,
+                    google_meet_link: null,
                     google_calendar_send_invites: true,
+                    google_calendar_creator_user_id: null,
                   },
                   error: null,
                 }),
@@ -68,46 +67,26 @@ vi.mock("@/lib/db/client", () => ({
           }),
         };
       }
-      if (table === "operations") {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: () =>
-                Promise.resolve({
-                  data: { name: "Core", client: { name: "Cliente" } },
-                  error: null,
-                }),
-            }),
-          }),
-        };
-      }
-      if (table === "meeting_agenda_items") {
-        return {
-          select: () => ({
-            eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
-          }),
-        };
-      }
       return {};
     },
   }),
 }));
 
 vi.mock("@/lib/google-calendar/token-access", () => ({
-  getValidGoogleCalendarAccessToken: () =>
+  getValidGoogleCalendarAccessTokenForUserId: () =>
     Promise.resolve({ accessToken: "at", calendarId: "primary" }),
 }));
 
 vi.mock("@/lib/google-calendar/api-client", () => ({
   GoogleCalendarApiClient: class {
-    createEvent = createEvent;
+    upsertMeetingEvent = upsertMeetingEvent;
   },
 }));
 
 vi.mock("@/lib/utils/log-route-error", () => ({ logRouteError: vi.fn() }));
 
 describe("convite do Google Calendar inclui participante externo", () => {
-  beforeEach(() => createEvent.mockClear());
+  beforeEach(() => upsertMeetingEvent.mockClear());
 
   it("busca o e-mail do cliente em person_external_contacts", async () => {
     const { syncMeetingWithGoogleCalendar } = await import(
@@ -115,12 +94,13 @@ describe("convite do Google Calendar inclui participante externo", () => {
     );
     await syncMeetingWithGoogleCalendar({
       meetingId: "m1",
+      creatorUserId: "user-1",
       mode: "create",
       sendInvites: true,
       attendeeIds: ["p-int", "p-ext"],
     });
-    expect(createEvent).toHaveBeenCalledTimes(1);
-    expect(createEvent.mock.calls[0]?.[0].attendeeEmails).toEqual([
+    expect(upsertMeetingEvent).toHaveBeenCalledTimes(1);
+    expect(upsertMeetingEvent.mock.calls[0]?.[1].attendeeEmails).toEqual([
       "rafael@dryos.studio",
       "cliente@exemplo.com.br",
     ]);

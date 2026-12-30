@@ -77,7 +77,7 @@ export const meetingFormFieldsSchema = z.object({
     .default(true),
   google_calendar_send_invites: z
     .preprocess((v) => v === true || v === "1" || v === "on", z.boolean())
-    .default(true),
+    .default(false),
 });
 
 export const meetingFormSchema = meetingFormFieldsSchema.refine(
@@ -122,7 +122,7 @@ export const meetingFormClientSchema = meetingFormFieldsSchema
     agenda_items: z.array(agendaItemLineClientSchema).default([]),
     next_steps: z.array(nextStepLineClientSchema).default([]),
     auto_create_tasks_from_next_steps: z.boolean().default(true),
-    google_calendar_send_invites: z.boolean().default(true),
+    google_calendar_send_invites: z.boolean().default(false),
   })
   .refine(meetingScheduledEndedRefine.check, {
     message: meetingScheduledEndedRefine.message,
@@ -234,7 +234,7 @@ export function formDataToMeetingFormInput(formData: FormData) {
       autoRaw === "1" || autoRaw === "on" || autoRaw === "true",
     google_calendar_send_invites: (() => {
       const raw = (
-        (formData.get("google_calendar_send_invites") as string | null) ?? "1"
+        (formData.get("google_calendar_send_invites") as string | null) ?? ""
       ).trim();
       return raw === "1" || raw === "on" || raw === "true";
     })(),

@@ -1,5 +1,25 @@
-export const GOOGLE_CALENDAR_SCOPE =
-  "https://www.googleapis.com/auth/calendar.events";
+/**
+ * Escopos mínimos para: conectar, escolher calendário (calendarList),
+ * ler eventos próprios na agenda Home (events list no calendário escolhido)
+ * e criar/atualizar/cancelar eventos de reunião (+ Meet via conferenceData).
+ *
+ * - openid + email: identidade na callback (id_token), sem userinfo.
+ * - calendar.events: CRUD de eventos no calendário do usuário.
+ * - calendar.calendarlist.readonly: picker de calendário de destino.
+ */
+export const GOOGLE_OAUTH_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+] as const;
+
+export function googleOAuthScopeString(): string {
+  return GOOGLE_OAUTH_SCOPES.join(" ");
+}
+
+/** @deprecated use googleOAuthScopeString — mantido para imports legados em testes. */
+export const GOOGLE_CALENDAR_SCOPE = googleOAuthScopeString();
 
 export const GOOGLE_CALENDAR_TIMEZONE = "America/Sao_Paulo";
 
@@ -8,10 +28,10 @@ export const GOOGLE_OAUTH_AUTH_URL =
 
 export const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
 
+export const GOOGLE_OAUTH_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+
 export const GOOGLE_CALENDAR_API_BASE =
   "https://www.googleapis.com/calendar/v3";
-
-export const GOOGLE_CALENDAR_SINGLETON_KEY = "dryos";
 
 export function googleOAuthConfigured(): boolean {
   return (

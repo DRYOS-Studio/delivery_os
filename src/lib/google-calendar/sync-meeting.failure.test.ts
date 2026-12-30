@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/google-calendar/config", () => ({
   googleOAuthConfigured: () => true,
-  GOOGLE_CALENDAR_SINGLETON_KEY: "dryos",
 }));
 
 const markUpdate = vi.fn().mockResolvedValue(undefined);
@@ -21,11 +20,11 @@ vi.mock("@/lib/db/client", () => ({
                     title: "Reunião",
                     scheduled_at: "2026-11-26T15:00:00.000Z",
                     ended_at: null,
-                    notes: null,
-                    kind: "general",
                     operation_id: "op1",
                     google_event_id: null,
-                    google_calendar_send_invites: true,
+                    google_meet_link: null,
+                    google_calendar_send_invites: false,
+                    google_calendar_creator_user_id: null,
                   },
                   error: null,
                 }),
@@ -46,44 +45,19 @@ vi.mock("@/lib/db/client", () => ({
           }),
         };
       }
-      if (table === "operations") {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: () =>
-                Promise.resolve({
-                  data: {
-                    name: "Core",
-                    client: { name: "Cliente" },
-                  },
-                  error: null,
-                }),
-            }),
-          }),
-        };
-      }
-      if (table === "meeting_agenda_items") {
-        return {
-          select: () => ({
-            eq: () => ({
-              order: () => Promise.resolve({ data: [], error: null }),
-            }),
-          }),
-        };
-      }
       return {};
     },
   }),
 }));
 
 vi.mock("@/lib/google-calendar/token-access", () => ({
-  getValidGoogleCalendarAccessToken: () =>
+  getValidGoogleCalendarAccessTokenForUserId: () =>
     Promise.resolve({ accessToken: "at", calendarId: "primary" }),
 }));
 
 vi.mock("@/lib/google-calendar/api-client", () => ({
   GoogleCalendarApiClient: class {
-    createEvent = vi.fn().mockRejectedValue(new Error("Google indisponível"));
+    upsertMeetingEvent = vi.fn().mockRejectedValue(new Error("Google indisponível"));
   },
 }));
 
@@ -96,22 +70,26 @@ describe("syncMeetingWithGoogleCalendar failure path", () => {
     markUpdate.mockClear();
   });
 
-  it("marca sync pendente sem propagar erro", async () => {
+  it("marca sync failed sem propagar erro", async () => {
     const { syncMeetingWithGoogleCalendar } = await import(
       "@/lib/google-calendar/sync-meeting"
     );
-    await expect(
-      syncMeetingWithGoogleCalendar({
-        meetingId: "m1",
-        mode: "create",
-        sendInvites: true,
-        attendeeIds: [],
-      }),
-    ).resolves.toBeUndefined();
+    const result = await syncMeetingWithGoogleCalendar({
+      meetingId: "m1",
+      creatorUserId: "user-1",
+      mode: "create",
+      sendInvites: false,
+      attendeeIds: [],
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe("failed");
+    }
 
     expect(markUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        google_calendar_sync_status: "pending",
+        google_calendar_sync_status: "failed",
         google_calendar_sync_error: expect.stringContaining("Google"),
       }),
     );

@@ -1,7 +1,7 @@
-import { getGoogleCalendarConnectionPublic } from "@/lib/db/queries/google-calendar-integration";
+import { getGoogleCalendarConnectionPublicForCurrentUser } from "@/lib/db/queries/google-calendar-integration";
 import { GoogleCalendarApiClient } from "@/lib/google-calendar/api-client";
 import { GOOGLE_CALENDAR_TIMEZONE } from "@/lib/google-calendar/config";
-import { getValidGoogleCalendarAccessToken } from "@/lib/google-calendar/token-access";
+import { getValidGoogleCalendarAccessTokenForCurrentUser } from "@/lib/google-calendar/token-access";
 import { logRouteError } from "@/lib/utils/log-route-error";
 
 export type GoogleAgendaItem = {
@@ -32,17 +32,17 @@ function ymdBoundsUtc(ymd: string, daysAhead: number): {
   };
 }
 
-/** Lê eventos do calendário organizacional (server-only; não expõe tokens). */
+/** Agenda na Home: somente calendário do usuário logado. */
 export async function loadGoogleCalendarAgenda(
   todayYmd: string,
   daysAhead = 7,
 ): Promise<GoogleAgendaLoad> {
   try {
-    const connection = await getGoogleCalendarConnectionPublic();
+    const connection = await getGoogleCalendarConnectionPublicForCurrentUser();
     if (!connection.connected) {
       return { kind: "disconnected" };
     }
-    const auth = await getValidGoogleCalendarAccessToken();
+    const auth = await getValidGoogleCalendarAccessTokenForCurrentUser();
     if (!auth) {
       return { kind: "disconnected" };
     }

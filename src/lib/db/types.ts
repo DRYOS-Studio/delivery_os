@@ -2129,15 +2129,13 @@ export type Database = {
           account_email: string
           calendar_id: string
           calendar_summary: string | null
-          connected_by: string | null
           created_at: string
-          id: string
           refresh_token_ciphertext: string
           refresh_token_key_version: number
           scopes: string
-          singleton_key: string
           token_expires_at: string
           updated_at: string
+          user_id: string
         }
         Insert: {
           access_token_ciphertext: string
@@ -2145,15 +2143,13 @@ export type Database = {
           account_email: string
           calendar_id?: string
           calendar_summary?: string | null
-          connected_by?: string | null
           created_at?: string
-          id?: string
           refresh_token_ciphertext: string
           refresh_token_key_version?: number
           scopes?: string
-          singleton_key?: string
           token_expires_at: string
           updated_at?: string
+          user_id: string
         }
         Update: {
           access_token_ciphertext?: string
@@ -2161,15 +2157,13 @@ export type Database = {
           account_email?: string
           calendar_id?: string
           calendar_summary?: string | null
-          connected_by?: string | null
           created_at?: string
-          id?: string
           refresh_token_ciphertext?: string
           refresh_token_key_version?: number
           scopes?: string
-          singleton_key?: string
           token_expires_at?: string
           updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -2178,6 +2172,7 @@ export type Database = {
           auto_create_tasks_from_next_steps: boolean
           created_at: string
           ended_at: string | null
+          google_calendar_creator_user_id: string | null
           google_calendar_send_invites: boolean
           google_calendar_sync_error: string | null
           google_calendar_sync_status:
@@ -2202,6 +2197,7 @@ export type Database = {
           auto_create_tasks_from_next_steps?: boolean
           created_at?: string
           ended_at?: string | null
+          google_calendar_creator_user_id?: string | null
           google_calendar_send_invites?: boolean
           google_calendar_sync_error?: string | null
           google_calendar_sync_status?:
@@ -2226,6 +2222,7 @@ export type Database = {
           auto_create_tasks_from_next_steps?: boolean
           created_at?: string
           ended_at?: string | null
+          google_calendar_creator_user_id?: string | null
           google_calendar_send_invites?: boolean
           google_calendar_sync_error?: string | null
           google_calendar_sync_status?:

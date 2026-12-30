@@ -6,22 +6,16 @@ import {
 } from "@/lib/google-calendar/build-event";
 
 describe("buildMeetingCalendarDescription", () => {
-  it("inclui contexto sem valores financeiros", () => {
+  it("só link Delivery e Meet, sem notas de reunião", () => {
     const desc = buildMeetingCalendarDescription({
-      title: "Kickoff",
-      scheduledAt: "2026-11-26T15:00:00.000Z",
-      endedAt: null,
-      notes: "MRR R$ 10.000\nAnotação segura",
-      kind: "onboarding",
-      clientName: "Richaeny",
-      operationName: "Core",
-      operationId: "881c0252-a269-4296-8af3-d235b3c78efc",
-      agendaTitles: ["Apresentação"],
+      deliveryMeetingUrl:
+        "https://app.dryos.studio/operations/op1/meetings/m1",
+      meetLink: "https://meet.google.com/abc-defg-hij",
     });
-    expect(desc).toContain("Richaeny");
-    expect(desc).toContain("Onboarding");
+    expect(desc).toContain("DRYOS Studio");
+    expect(desc).toContain("meet.google.com");
+    expect(desc).not.toContain("Notas");
     expect(desc).not.toMatch(/MRR/i);
-    expect(desc).toContain("Anotação segura");
   });
 });
 
@@ -64,14 +58,17 @@ describe("GoogleCalendarApiClient", () => {
     global.fetch = fetchMock;
 
     const client = new GoogleCalendarApiClient("token", "primary");
-    const result = await client.createEvent({
-      summary: "Teste",
-      description: "Corpo",
-      startIso: "2026-11-26T15:00:00.000Z",
-      endIso: "2026-11-26T16:00:00.000Z",
-      attendeeEmails: ["a@dryos.studio"],
-      sendInvites: true,
-    });
+    const result = await client.createEvent(
+      {
+        summary: "Teste",
+        description: "Corpo",
+        startIso: "2026-11-26T15:00:00.000Z",
+        endIso: "2026-11-26T16:00:00.000Z",
+        attendeeEmails: ["a@dryos.studio"],
+        sendInvites: true,
+      },
+      { addMeet: true },
+    );
 
     expect(result.id).toBe("evt1");
     expect(result.meetLink).toContain("meet.google.com");
@@ -84,7 +81,7 @@ describe("GoogleCalendarApiClient", () => {
     );
   });
 
-  it("updateEvent usa sendUpdates=none quando convites desligados", async () => {
+  it("updateEvent não envia conferenceDataVersion por padrão", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({ id: "evt2", htmlLink: "https://calendar.google.com" }),
@@ -94,18 +91,53 @@ describe("GoogleCalendarApiClient", () => {
     global.fetch = fetchMock;
 
     const client = new GoogleCalendarApiClient("token", "primary");
-    await client.updateEvent("evt2", {
-      summary: "Atualizado",
-      description: "",
-      startIso: "2026-11-26T15:00:00.000Z",
-      endIso: "2026-11-26T16:00:00.000Z",
-      attendeeEmails: [],
-      sendInvites: false,
-    });
+    await client.updateEvent(
+      "evt2",
+      {
+        summary: "Atualizado",
+        description: "",
+        startIso: "2026-11-26T15:00:00.000Z",
+        endIso: "2026-11-26T16:00:00.000Z",
+        attendeeEmails: [],
+        sendInvites: false,
+      },
+      { addMeet: false },
+    );
 
     const calledUrl = String(fetchMock.mock.calls[0]?.[0]);
+    expect(calledUrl).not.toContain("conferenceDataVersion");
     expect(calledUrl).toContain("sendUpdates=none");
-    expect(calledUrl).toContain("/events/evt2");
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.conferenceData).toBeUndefined();
+  });
+
+  it("upsertMeetingEvent usa id determinístico no insert", async () => {
+    const meetingId = "881c0252-a269-4296-8af3-d235b3c78efc";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "881c0252a26942968af3d235b3c78efc",
+          htmlLink: "https://calendar.google.com",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    global.fetch = fetchMock;
+    const client = new GoogleCalendarApiClient("token", "primary");
+    await client.upsertMeetingEvent(
+      meetingId,
+      {
+        summary: "X",
+        description: "d",
+        startIso: "2026-11-26T15:00:00.000Z",
+        endIso: "2026-11-26T16:00:00.000Z",
+        attendeeEmails: [],
+        sendInvites: false,
+      },
+      { existingGoogleEventId: null, existingMeetLink: null },
+    );
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.id).toBe("881c0252a26942968af3d235b3c78efc");
   });
 
   it("listEvents pede singleEvents e orderBy startTime", async () => {

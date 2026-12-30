@@ -111,7 +111,7 @@ export function MeetingForm(props: Props): React.JSX.Element {
         auto_create_tasks_from_next_steps:
           props.initialData.auto_create_tasks_from_next_steps ?? true,
         google_calendar_send_invites:
-          props.initialData.google_calendar_send_invites ?? true,
+          props.initialData.google_calendar_send_invites ?? false,
       }
     : {
         title:
@@ -134,7 +134,7 @@ export function MeetingForm(props: Props): React.JSX.Element {
           { description: "", due_date: "", assignee_person_id: "", frente_id: "" },
         ],
         auto_create_tasks_from_next_steps: true,
-        google_calendar_send_invites: true,
+        google_calendar_send_invites: false,
       };
 
   const {
