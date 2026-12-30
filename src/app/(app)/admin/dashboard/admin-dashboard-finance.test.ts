@@ -37,6 +37,7 @@ describe("DashboardFinanceSection", () => {
           projected30dBalance: -100,
           projected30dIn: 0,
           projected30dOut: 0,
+          competenceMonthProjection: null,
           upcomingEvents: [],
         },
         dre: {

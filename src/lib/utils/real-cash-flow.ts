@@ -1,9 +1,12 @@
 import { addCalendarDays } from "@/lib/utils/calendar-date";
+import {
+  collectCommissionEventsInInclusiveRange,
+  collectCommissionUpcomingEvents,
+} from "@/lib/utils/commission-cash-flow-events";
 import { clientChargeNetDue } from "@/lib/utils/client-charge-amount";
 import { resolveNetReceived } from "@/lib/utils/client-charge-settlement";
 import { computeDasAmountForCompetenceYm } from "@/lib/utils/das-competence-amount";
 import {
-  collectCommissionUpcomingEvents,
   commissionRowsForCashFlow,
   projectedWindowEnd,
   type CommissionCostForCharge,
@@ -11,8 +14,10 @@ import {
   type PaidChargeForCommission,
 } from "@/lib/utils/commission-cash-flow-events";
 import {
+  competenceMonthFromYm,
   competenceYmFromDate,
   dasDueDateForPaymentMonth,
+  lastDayOfYm,
 } from "@/lib/utils/competence-month";
 import type { AccountPayableRow } from "@/lib/db/queries/accounts-payable";
 
@@ -72,6 +77,23 @@ export type RealCashFlowInput = {
   operationFinancials: CashFlowTaxFinancialInput[];
   commissionProjection?: CashFlowCommissionProjectionInput;
   asOf: string;
+  /** Mês civil (YYYY-MM) da projeção de caixa na visão financeiro; ausente mantém janela +30 dias. */
+  projectionCompetenceYm?: string;
+};
+
+export type CompetenceMonthProjection = {
+  competenceYm: string;
+  windowStart: string;
+  windowEnd: string;
+  /**
+   * Caixa acumulado real ao fim do dia anterior ao 1º dia da competência:
+   * saldo inicial configurado + entradas liquidadas − saídas pagas com data ≤ esse dia
+   * (sem saídas previstas; mesma regra de `balance`, recortada no tempo).
+   */
+  startBalance: number;
+  totalIn: number;
+  totalOut: number;
+  endBalance: number;
 };
 
 export type RealCashFlowSummary = {
@@ -83,6 +105,7 @@ export type RealCashFlowSummary = {
   projected30dOut: number;
   projected30dBalance: number;
   upcomingEvents: CashFlowUpcomingEvent[];
+  competenceMonthProjection: CompetenceMonthProjection | null;
 };
 
 export type CashFlowUpcomingEvent = {
@@ -93,6 +116,8 @@ export type CashFlowUpcomingEvent = {
   kind: "charge" | "disbursement" | "payable" | "das" | "commission";
   /** Identidade estável para deduplicar (ex.: id do repasse). */
   sourceKey?: string;
+  /** Cobrança em aberto com vencimento antes de `asOf` (só visão por competência atual/futura). */
+  overdue?: boolean;
 };
 
 export type CashFlowUpcomingEventWithBalance = CashFlowUpcomingEvent & {
@@ -257,6 +282,40 @@ export function estimatedDasCashOutflows(
   return rows;
 }
 
+/** Caixa acumulado real até `throughDate` (inclusive), sem saídas previstas. */
+export function computeCashBalanceThrough(
+  input: RealCashFlowInput,
+  throughDate: string,
+): number {
+  const startDate = input.initialCashDate ?? "1970-01-01";
+  let cashIn = 0;
+  let cashOut = 0;
+
+  for (const ch of input.charges) {
+    const evt = chargeCashEventDate(ch);
+    const amount = chargeCashIn(ch);
+    if (!evt || amount === null) continue;
+    if (evt < startDate || evt > throughDate) continue;
+    cashIn += amount;
+  }
+
+  for (const d of input.disbursements) {
+    const out = disbursementOut(d);
+    if (!out || out.projected) continue;
+    if (out.date < startDate || out.date > throughDate) continue;
+    cashOut += out.amount;
+  }
+
+  for (const p of input.accountsPayable) {
+    const out = payableOut(p);
+    if (!out || out.projected) continue;
+    if (out.date < startDate || out.date > throughDate) continue;
+    cashOut += out.amount;
+  }
+
+  return roundMoney(input.initialCashBalance + cashIn - cashOut);
+}
+
 export function computeRealCashFlowSummary(
   input: RealCashFlowInput,
 ): RealCashFlowSummary {
@@ -312,8 +371,35 @@ export function computeRealCashFlowSummary(
     balance: Math.round(balance * 100) / 100,
   };
 
+  if (input.projectionCompetenceYm) {
+    const competence = computeProjectedCompetenceMonthWindow(
+      input,
+      input.projectionCompetenceYm,
+    );
+    return {
+      ...base,
+      projected30dIn: competence.totalIn,
+      projected30dOut: competence.totalOut,
+      projected30dBalance: competence.endBalance,
+      upcomingEvents: competence.events,
+      competenceMonthProjection: {
+        competenceYm: competence.competenceYm,
+        windowStart: competence.windowStart,
+        windowEnd: competence.windowEnd,
+        startBalance: competence.startBalance,
+        totalIn: competence.totalIn,
+        totalOut: competence.totalOut,
+        endBalance: competence.endBalance,
+      },
+    };
+  }
+
   const projection = computeProjected30dWindow(input, base.balance);
-  return { ...base, ...projection };
+  return {
+    ...base,
+    ...projection,
+    competenceMonthProjection: null,
+  };
 }
 
 function isInOpenWindow(
@@ -405,6 +491,243 @@ function projectedPayableFlows(
     };
   }
   return null;
+}
+
+function isInInclusiveRange(date: string, start: string, end: string): boolean {
+  return date >= start && date <= end;
+}
+
+function includeOverdueReceivablesInCompetence(
+  competenceYm: string,
+  asOf: string,
+): boolean {
+  return competenceYm >= competenceYmFromDate(asOf);
+}
+
+function competenceChargeEvents(
+  ch: CashFlowChargeInput,
+  windowStart: string,
+  windowEnd: string,
+  asOf: string,
+  includeOverdue: boolean,
+): CashFlowUpcomingEvent[] {
+  if (ch.status === "cancelada") return [];
+  const netDue = clientChargeNetDue(ch.amount, ch.discount_amount);
+  const paid = ch.paid_amount ?? 0;
+  const events: CashFlowUpcomingEvent[] = [];
+
+  if (paid > 0) {
+    const evtDate = ch.settled_at ?? ch.paid_at ?? ch.due_date;
+    if (isInInclusiveRange(evtDate, windowStart, windowEnd)) {
+      const amount =
+        resolveNetReceived(ch.paid_amount, ch.gateway_fee, ch.net_received) ??
+        paid;
+      events.push({
+        date: evtDate,
+        amount,
+        direction: "in",
+        label: chargeProjectionLabel(ch.client_name, "Liquidação de cobrança"),
+        kind: "charge",
+      });
+    }
+  }
+
+  const open = Math.max(0, netDue - paid);
+  if (open <= 0) return events;
+
+  const due = ch.due_date;
+  const overdue = due < asOf;
+  if (isInInclusiveRange(due, windowStart, windowEnd)) {
+    events.push({
+      date: due,
+      amount: open,
+      direction: "in",
+      label: chargeProjectionLabel(ch.client_name, "Cobrança prevista"),
+      kind: "charge",
+      ...(overdue ? { overdue: true } : {}),
+    });
+    return events;
+  }
+
+  if (includeOverdue && overdue) {
+    events.push({
+      date: due,
+      amount: open,
+      direction: "in",
+      label: chargeProjectionLabel(ch.client_name, "Cobrança em atraso"),
+      kind: "charge",
+      overdue: true,
+    });
+  }
+  return events;
+}
+
+function competencePayableFlow(
+  p: CashFlowPayableInput,
+  windowStart: string,
+  windowEnd: string,
+  input: RealCashFlowInput,
+): CashFlowUpcomingEvent | null {
+  if (p.status === "cancelada") return null;
+
+  if (p.status === "paga" && p.paidAt && (p.paidAmount ?? 0) > 0) {
+    if (!isInInclusiveRange(p.paidAt, windowStart, windowEnd)) return null;
+    return {
+      date: p.paidAt,
+      amount: p.paidAmount ?? p.amount,
+      direction: "out",
+      label: p.description ?? "Conta paga",
+      kind: p.kind === "tax_das" ? "das" : "payable",
+    };
+  }
+
+  if (p.status === "prevista") {
+    if (!isInInclusiveRange(p.dueDate, windowStart, windowEnd)) return null;
+    let amount = p.amount;
+    if (p.kind === "tax_das" && p.autoGenerated) {
+      const compYm = competenceYmFromDate(p.competenceMonth);
+      const recomputed = computeDasAmountForCompetenceYm(
+        input.charges.map((ch) => ({
+          operation_id: ch.operation_id,
+          status: ch.status,
+          competence: ch.competence,
+          amount: ch.amount,
+          discount_amount: ch.discount_amount,
+        })),
+        input.operationFinancials,
+        compYm,
+      );
+      if (recomputed > 0) amount = recomputed;
+    }
+    return {
+      date: p.dueDate,
+      amount,
+      direction: "out",
+      label: p.description ?? "Conta a pagar",
+      kind: p.kind === "tax_das" ? "das" : "payable",
+    };
+  }
+  return null;
+}
+
+type CompetenceProjectionComputed = CompetenceMonthProjection & {
+  events: CashFlowUpcomingEvent[];
+};
+
+export function computeProjectedCompetenceMonthWindow(
+  input: RealCashFlowInput,
+  competenceYm: string,
+): CompetenceProjectionComputed {
+  const windowStart = competenceMonthFromYm(competenceYm);
+  const windowEnd = lastDayOfYm(competenceYm);
+  const includeOverdue = includeOverdueReceivablesInCompetence(
+    competenceYm,
+    input.asOf,
+  );
+  const dayBeforeStart = addCalendarDays(windowStart, -1);
+  const startBalance = computeCashBalanceThrough(input, dayBeforeStart);
+
+  const events: CashFlowUpcomingEvent[] = [];
+  const commissionKeys = new Set<string>();
+
+  for (const ch of input.charges) {
+    for (const ev of competenceChargeEvents(
+      ch,
+      windowStart,
+      windowEnd,
+      input.asOf,
+      includeOverdue,
+    )) {
+      events.push(ev);
+    }
+  }
+
+  if (input.commissionProjection) {
+    const merged = commissionRowsForCashFlow(
+      input.commissionProjection.disbursementRows,
+      input.commissionProjection.paidCharges,
+      input.commissionProjection.commissionCosts,
+      input.commissionProjection.partnerPaymentDays,
+      input.commissionProjection.commissionRules,
+    );
+  for (const ev of collectCommissionEventsInInclusiveRange(
+      merged,
+      windowStart,
+      windowEnd,
+    )) {
+      const key = ev.sourceKey ?? `${ev.date}:${ev.amount}:${ev.kind}`;
+      if (commissionKeys.has(key)) continue;
+      commissionKeys.add(key);
+      events.push(ev);
+    }
+  } else {
+    for (const d of input.disbursements) {
+      const out = disbursementOut(d);
+      if (!out || !isInInclusiveRange(out.date, windowStart, windowEnd)) continue;
+      events.push({
+        date: out.date,
+        amount: out.amount,
+        direction: "out",
+        label: out.projected ? "Comissão prevista" : "Comissão paga",
+        kind: "commission",
+      });
+    }
+  }
+
+  const dasInPayables = new Set<string>();
+  for (const p of input.accountsPayable) {
+    const flow = competencePayableFlow(p, windowStart, windowEnd, input);
+    if (!flow) continue;
+    events.push(flow);
+    if (p.kind === "tax_das") {
+      dasInPayables.add(competenceYmFromDate(p.competenceMonth));
+    }
+  }
+
+  const coveredForEstimate = taxDasCompetencesWithRealGuide(input.accountsPayable);
+  const dasEstimates = estimatedDasCashOutflows(
+    input.charges,
+    input.operationFinancials,
+    coveredForEstimate,
+  );
+  for (const row of dasEstimates) {
+    if (!isInInclusiveRange(row.dueDate, windowStart, windowEnd)) continue;
+    const payingYm = competenceYmFromDate(row.dueDate);
+    if (payingYm !== competenceYm) continue;
+    if (dasInPayables.has(row.competenceYm)) continue;
+    events.push({
+      date: row.dueDate,
+      amount: row.amount,
+      direction: "out",
+      label: `DAS competência ${row.competenceYm}`,
+      kind: "das",
+    });
+  }
+
+  events.sort(
+    (a, b) => a.date.localeCompare(b.date) || b.amount - a.amount,
+  );
+
+  let totalIn = 0;
+  let totalOut = 0;
+  for (const ev of events) {
+    if (ev.direction === "in") totalIn += ev.amount;
+    else totalOut += ev.amount;
+  }
+  totalIn = roundMoney(totalIn);
+  totalOut = roundMoney(totalOut);
+  const endBalance = roundMoney(startBalance + totalIn - totalOut);
+
+  return {
+    competenceYm,
+    windowStart,
+    windowEnd,
+    startBalance,
+    totalIn,
+    totalOut,
+    endBalance,
+    events,
+  };
 }
 
 function dasGuidesCoveringWindow(

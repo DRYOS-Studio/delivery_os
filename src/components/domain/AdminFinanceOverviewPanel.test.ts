@@ -40,6 +40,15 @@ describe("AdminFinanceOverviewPanel", () => {
           projected30dBalance: 38000,
           projected30dIn: 1000,
           projected30dOut: 3000,
+          competenceMonthProjection: {
+            competenceYm: "2026-12",
+            windowStart: "2026-12-01",
+            windowEnd: "2026-12-31",
+            startBalance: 39000,
+            totalIn: 1000,
+            totalOut: 3000,
+            endBalance: 38000,
+          },
           upcomingEvents: [
             {
               date: "2026-12-20",
@@ -93,6 +102,7 @@ describe("AdminFinanceOverviewPanel", () => {
           projected30dBalance: 0,
           projected30dIn: 0,
           projected30dOut: 0,
+          competenceMonthProjection: null,
           upcomingEvents: [],
         },
         receivablesSummary,

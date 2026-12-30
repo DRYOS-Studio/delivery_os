@@ -48,7 +48,12 @@ export default async function AdminFinanceiroPage({
         loadDreCompetenceSummary(nav.competenceYm),
         loadAdminReceivablesSummary(undefined, asOf),
         accountsPayablePromise.then((rows) =>
-          loadRealCashFlowSummary(asOf, undefined, rows),
+          loadRealCashFlowSummary(
+            asOf,
+            undefined,
+            rows,
+            nav.competenceYm,
+          ),
         ),
         accountsPayablePromise,
       ]);

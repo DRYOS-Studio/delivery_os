@@ -53,7 +53,8 @@ describe("perf — ondas estáticas (pós)", () => {
       "utf8",
     );
     expect(src).toContain("accountsPayablePromise");
-    expect(src).toContain("loadRealCashFlowSummary(asOf, undefined, rows)");
+    expect(src).toContain("loadRealCashFlowSummary(");
+    expect(src).toContain("nav.competenceYm");
   });
 
   it("clients/[id] layout: getClient e getProfile em paralelo", () => {

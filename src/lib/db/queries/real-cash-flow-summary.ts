@@ -32,6 +32,7 @@ export async function loadRealCashFlowSummary(
   asOf: string = calendarDateLocalToday(),
   client?: Db,
   accountsPayablePrefetched?: AccountPayableRow[],
+  projectionCompetenceYm?: string,
 ): Promise<RealCashFlowSummary & { asOf: string }> {
   const supabase = client ?? (await createServer());
   const settings = await financialSettingsForLoader(client);
@@ -182,6 +183,9 @@ export async function loadRealCashFlowSummary(
       commissionRules,
     },
     asOf,
+    ...(projectionCompetenceYm
+      ? { projectionCompetenceYm }
+      : {}),
   });
 
   return { ...summary, asOf };

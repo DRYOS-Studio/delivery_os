@@ -10,7 +10,7 @@ import type { FinancialSettingsRow } from "@/lib/db/queries/financial-settings";
 import type { FinanceOverviewAlert } from "@/lib/utils/admin-finance-overview-alerts";
 import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
-import { formatDateBR } from "@/lib/utils/date";
+import { formatDateBR, formatDateShortBR } from "@/lib/utils/date";
 
 type Props = {
   competenceYm: string;
@@ -47,7 +47,24 @@ function ProjectionHint({
       </span>,
     );
   }
-  if (parts.length === 0) return "Projeção a partir do caixa de hoje";
+  if (parts.length === 0) {
+    if (cashFlow.competenceMonthProjection) {
+      return (
+        <span>
+          Saldo inicial{" "}
+          <FinancialValue
+            kind="currency"
+            value={cashFlow.competenceMonthProjection.startBalance}
+          />{" "}
+          · entradas{" "}
+          <FinancialValue kind="currency" value={cashFlow.projected30dIn} /> ·
+          saídas{" "}
+          <FinancialValue kind="currency" value={cashFlow.projected30dOut} />
+        </span>
+      );
+    }
+    return "Projeção a partir do caixa de hoje";
+  }
   return (
     <>
       {parts.map((p, i) => (
@@ -95,7 +112,11 @@ export function AdminFinanceOverviewPanelClient({
           }
         />
         <KpiCard
-          label="Caixa projetado em 30 dias"
+          label={
+            cashFlow.competenceMonthProjection
+              ? `Caixa projetado em ${formatDateShortBR(cashFlow.competenceMonthProjection.windowEnd)}`
+              : "Caixa projetado em 30 dias"
+          }
           value={
             <FinancialValue kind="currency" value={cashFlow.projected30dBalance} />
           }

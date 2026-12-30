@@ -3,7 +3,7 @@
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { AdminRealCashFlowProjection30d } from "@/components/domain/AdminRealCashFlowProjection30d";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
-import { formatDateBR } from "@/lib/utils/date";
+import { formatDateBR, formatDateShortBR } from "@/lib/utils/date";
 
 type Props = {
   summary: RealCashFlowSummary & { asOf: string };
@@ -66,6 +66,15 @@ export function AdminRealCashFlowPanel({
         projected30dOut={summary.projected30dOut}
         projected30dBalance={summary.projected30dBalance}
         upcomingEvents={summary.upcomingEvents}
+        {...(summary.competenceMonthProjection
+          ? {
+              projectionEndLabel: formatDateShortBR(
+                summary.competenceMonthProjection.windowEnd,
+              ),
+              monthStartBalance:
+                summary.competenceMonthProjection.startBalance,
+            }
+          : {})}
       />
     </section>
   );
