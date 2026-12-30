@@ -28,12 +28,18 @@ export type ClientContractRow = {
   createdAt: string;
   updatedAt: string;
   statusChangedAt: string | null;
+  zapsignDocToken: string | null;
+  zapsignEnv: string | null;
+  signatureStatus: string | null;
+  signatureSentAt: string | null;
+  signatureCompletedAt: string | null;
+  signatureError: string | null;
 };
 
 export type ClientContractDetail = ClientContractRow;
 
 const CONTRACT_SELECT =
-  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, status_changed_at, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at";
+  "id, client_id, operation_id, label, monthly_value, implementation_fee, implementation_fee_date, implementation_fee_paid, first_billing_date, currency, reajuste_notes, start_date, end_date, payment_day_of_month, status, status_changed_at, notes, filename, mime_type, size_bytes, storage_path, created_at, updated_at, zapsign_doc_token, zapsign_env, signature_status, signature_sent_at, signature_completed_at, signature_error";
 
 type Raw = {
   id: string;
@@ -59,6 +65,12 @@ type Raw = {
   created_at: string;
   updated_at: string;
   status_changed_at: string | null;
+  zapsign_doc_token: string | null;
+  zapsign_env: string | null;
+  signature_status: string | null;
+  signature_sent_at: string | null;
+  signature_completed_at: string | null;
+  signature_error: string | null;
 };
 
 function mapRow(r: Raw): ClientContractRow {
@@ -86,6 +98,12 @@ function mapRow(r: Raw): ClientContractRow {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     statusChangedAt: r.status_changed_at,
+    zapsignDocToken: r.zapsign_doc_token,
+    zapsignEnv: r.zapsign_env,
+    signatureStatus: r.signature_status,
+    signatureSentAt: r.signature_sent_at,
+    signatureCompletedAt: r.signature_completed_at,
+    signatureError: r.signature_error,
   };
 }
 

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { mcpCreateClientContract } from "@/lib/mcp/tools/contracts-tools";
+import {
+  mcpCreateClientContract,
+  mcpGetContractSignatureStatus,
+} from "@/lib/mcp/tools/contracts-tools";
 import {
   mcpEndOperationCost,
   mcpVoidOperationCost,
@@ -46,6 +49,13 @@ const readToken: McpAuthContext = {
 };
 
 describe("MCP handler admin guards", () => {
+  it("mcpGetContractSignatureStatus denies non-admin", async () => {
+    const r = await mcpGetContractSignatureStatus(ctx, {
+      contract_id: "00000000-0000-4000-8000-000000000010",
+    });
+    expect(r).toMatchObject({ ok: false, forbidden: true });
+  });
+
   it("mcpCreateClientContract denies non-admin", async () => {
     const r = await mcpCreateClientContract(ctx, { client_id: "00000000-0000-4000-8000-000000000001", label: "X" });
     expect(r).toMatchObject({ ok: false, forbidden: true });

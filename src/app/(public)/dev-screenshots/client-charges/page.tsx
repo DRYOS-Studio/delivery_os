@@ -31,6 +31,12 @@ const contractsFixture: ClientContractRow[] = [
     createdAt: "2026-01-01",
     updatedAt: "2026-01-01",
     statusChangedAt: "2026-01-01",
+    zapsignDocToken: null,
+    zapsignEnv: null,
+    signatureStatus: null,
+    signatureSentAt: null,
+    signatureCompletedAt: null,
+    signatureError: null,
   },
 ];
 

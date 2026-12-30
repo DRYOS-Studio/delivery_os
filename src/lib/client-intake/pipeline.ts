@@ -199,7 +199,7 @@ export async function buildClientIntakePipeline(
 
     const { data: contracts, error: contractErr } = await supabase
       .from("client_contracts")
-      .select("id, client_id, status, status_changed_at, start_date")
+      .select("id, client_id, status, status_changed_at, start_date, signature_status")
       .in("client_id", approvedClientIds);
     if (contractErr) {
       throw new Error(`buildClientIntakePipeline.contracts: ${contractErr.message}`);
@@ -211,6 +211,7 @@ export async function buildClientIntakePipeline(
         status: row.status,
         statusChangedAt: row.status_changed_at,
         startDate: row.start_date,
+        signatureStatus: row.signature_status,
       });
       contractsByClientId.set(row.client_id, list);
     }

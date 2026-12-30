@@ -11,7 +11,13 @@ const baseSnap = {
   inGate: true,
   overrideAt: null,
   hasAnyOperation: false,
-  contracts: [] as { id: string; status: "rascunho"; statusChangedAt: null; startDate: null }[],
+  contracts: [] as {
+    id: string;
+    status: "rascunho";
+    statusChangedAt: null;
+    startDate: null;
+    signatureStatus: null;
+  }[],
 };
 
 describe("contract-gate", () => {
@@ -19,7 +25,15 @@ describe("contract-gate", () => {
     expect(
       clientCanCreateOperationFromGate({
         ...baseSnap,
-        contracts: [{ id: "1", status: "rascunho", statusChangedAt: null, startDate: null }],
+        contracts: [
+          {
+            id: "1",
+            status: "rascunho",
+            statusChangedAt: null,
+            startDate: null,
+            signatureStatus: null,
+          },
+        ],
       }),
     ).toBe(false);
   });
@@ -34,6 +48,7 @@ describe("contract-gate", () => {
             status: "vigente",
             statusChangedAt: "2026-01-04T12:00:00Z",
             startDate: "2026-01-04",
+            signatureStatus: null,
           },
         ],
       }),
@@ -51,6 +66,7 @@ describe("contract-gate", () => {
               status: "aguardando_assinatura",
               statusChangedAt: "2026-01-01T12:00:00Z",
               startDate: null,
+              signatureStatus: "pending",
             },
           ],
         },
@@ -87,6 +103,7 @@ describe("contract-gate", () => {
           status: "aguardando_assinatura",
           statusChangedAt: "2026-01-01T12:00:00Z",
           startDate: null,
+          signatureStatus: null,
         },
       ],
       approvedSetupAnchorIso: "2025-12-20T10:00:00Z",
@@ -110,6 +127,7 @@ describe("contract-gate", () => {
           status: "aguardando_assinatura",
           statusChangedAt: "2026-01-01T12:00:00Z",
           startDate: null,
+          signatureStatus: null,
         },
       ],
       approvedSetupAnchorIso: "2025-12-20T10:00:00Z",
@@ -133,6 +151,7 @@ describe("contract-gate", () => {
             status: "aguardando_assinatura",
             statusChangedAt: null,
             startDate: null,
+            signatureStatus: null,
           },
         ],
       }),

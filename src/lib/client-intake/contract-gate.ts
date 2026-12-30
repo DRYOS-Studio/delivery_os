@@ -16,6 +16,7 @@ export type ContractSummary = {
   status: ClientContractStatus;
   statusChangedAt: string | null;
   startDate: string | null;
+  signatureStatus: string | null;
 };
 
 export type ContractGateSnapshot = {

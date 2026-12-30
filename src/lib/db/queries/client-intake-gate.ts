@@ -36,7 +36,7 @@ export async function loadClientIntakeGateView(
     supabase
       .from("client_contracts")
       .select(
-        "id, status, status_changed_at, start_date, monthly_value, implementation_fee, first_billing_date",
+        "id, status, status_changed_at, start_date, signature_status, monthly_value, implementation_fee, first_billing_date",
       )
       .eq("client_id", clientId)
       .order("created_at", { ascending: false }),
@@ -47,6 +47,7 @@ export async function loadClientIntakeGateView(
     status: c.status,
     statusChangedAt: c.status_changed_at,
     startDate: c.start_date,
+    signatureStatus: c.signature_status,
   }));
 
   const snap: ContractGateSnapshot = {

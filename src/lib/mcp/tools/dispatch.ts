@@ -72,6 +72,7 @@ import {
   mcpFinalizeClientContractUpload,
   mcpGetClientContract,
   mcpGetClientContractDownloadUrl,
+  mcpGetContractSignatureStatus,
   mcpListClientContracts,
   mcpUpdateClientContract,
   mcpUploadClientContract,
@@ -514,6 +515,10 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "get_client_contract_download_url": {
       const r = await mcpGetClientContractDownloadUrl(ctx, args);
+      return flattenResult(r);
+    }
+    case "get_contract_signature_status": {
+      const r = await mcpGetContractSignatureStatus(ctx, args);
       return flattenResult(r);
     }
     case "list_client_charges": {
