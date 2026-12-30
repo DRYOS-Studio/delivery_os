@@ -554,7 +554,7 @@ BEGIN
     UPDATE public.task_webhook_outbox o
     SET
       status = 'processing',
-      locked_until = now() + interval '5 minutes',
+      locked_until = now() + interval '15 minutes',
       attempt_count = o.attempt_count + 1,
       updated_at = now()
     FROM picked p
@@ -602,7 +602,12 @@ DECLARE
   v_backoff interval;
 BEGIN
   SELECT attempt_count INTO v_attempts
-  FROM public.task_webhook_outbox WHERE id = p_outbox_id FOR UPDATE;
+  FROM public.task_webhook_outbox
+  WHERE id = p_outbox_id
+    AND status = 'processing'
+    AND locked_until IS NOT NULL
+    AND locked_until >= now()
+  FOR UPDATE;
 
   IF NOT FOUND THEN
     RETURN;
@@ -617,7 +622,10 @@ BEGIN
         last_response_excerpt = left(coalesce(p_response_excerpt, ''), 500),
         last_error = NULL,
         updated_at = now()
-    WHERE id = p_outbox_id;
+    WHERE id = p_outbox_id
+      AND status = 'processing'
+      AND locked_until IS NOT NULL
+      AND locked_until >= now();
     RETURN;
   END IF;
 
@@ -629,7 +637,10 @@ BEGIN
         last_response_excerpt = left(coalesce(p_response_excerpt, ''), 500),
         last_error = left(coalesce(p_error, 'delivery_failed'), 500),
         updated_at = now()
-    WHERE id = p_outbox_id;
+    WHERE id = p_outbox_id
+      AND status = 'processing'
+      AND locked_until IS NOT NULL
+      AND locked_until >= now();
     RETURN;
   END IF;
 
@@ -646,7 +657,10 @@ BEGIN
       last_response_excerpt = left(coalesce(p_response_excerpt, ''), 500),
       last_error = left(coalesce(p_error, 'delivery_failed'), 500),
       updated_at = now()
-  WHERE id = p_outbox_id;
+  WHERE id = p_outbox_id
+    AND status = 'processing'
+    AND locked_until IS NOT NULL
+    AND locked_until >= now();
 END;
 $$;
 

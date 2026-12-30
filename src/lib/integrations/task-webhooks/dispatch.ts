@@ -39,7 +39,7 @@ export async function dispatchTaskWebhookBatch(
   supabase: SupabaseClient<Database>,
   options: { appBaseUrl: string; limit?: number },
 ): Promise<{ claimed: number; delivered: number; failed: number }> {
-  const limit = options.limit ?? 20;
+  const limit = options.limit ?? 15;
   const { data: rows, error } = await supabase.rpc(
     "claim_task_webhook_outbox_batch",
     { p_limit: limit },

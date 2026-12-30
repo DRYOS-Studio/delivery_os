@@ -7,6 +7,7 @@ import { requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { removeStoredTaskFiles, planTaskFileUploads, verifyTaskFileBytes, type TaskFilePurpose, type TaskFileStoreClient } from "@/lib/tasks/task-file-store";
 import { TASK_FILES_BUCKET } from "@/lib/tasks/task-files";
+import { scheduleTaskWebhookDispatchAfter } from "@/lib/integrations/task-webhooks/schedule-dispatch";
 
 type Supabase = Awaited<ReturnType<typeof createServer>>;
 type RpcError = { code?: string; message: string };
@@ -149,6 +150,7 @@ export async function registerDeliveryVersionByLinkAction(
   });
   if (error || !data) return error ? rpcErr(error) : err("A versão não foi registrada.", "not_updated");
   revalidateTask(taskId);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ id: data });
 }
 
@@ -174,6 +176,7 @@ export async function submitDesignReviewAction(taskId: string): Promise<ActionRe
   if (error) return rpcErr(error);
   if (!data) return err("O envio para revisão não foi confirmado.", "not_updated");
   revalidateTask(taskId);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ versionId: data });
 }
 
@@ -193,6 +196,7 @@ export async function decideDesignReviewAction(
   if (error) return rpcErr(error);
   if (!data) return err("A decisão não foi confirmada.", "not_updated");
   revalidateTask(taskId);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ eventId: data });
 }
 

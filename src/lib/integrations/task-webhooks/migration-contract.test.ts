@@ -41,7 +41,9 @@ describe("migration 20261230150000 task webhook outbound", () => {
     expect(sql).toContain("d.enabled = true");
     expect(sql).toContain("task_webhook_destination_secrets");
     expect(sql).toContain("status = 'processing'");
-    expect(sql).toContain("locked_until = now() + interval '5 minutes'");
+    expect(sql).toContain("locked_until = now() + interval '15 minutes'");
+    expect(sql).toContain("AND status = 'processing'");
+    expect(sql).toContain("AND locked_until >= now()");
     expect(sql).not.toContain("task_webhook_actor_hints");
   });
 
