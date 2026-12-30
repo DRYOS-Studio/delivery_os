@@ -1,5 +1,6 @@
 "use client";
 
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -226,12 +227,11 @@ export function AdminFinanceReceivablesPanel({
                             defaultValue={calendarDateLocalToday()}
                             className="rounded border border-line px-1 py-0.5 text-xs"
                           />
-                          <input
+                          <MarkPaidAmountInput
+                            key={r.id}
                             name="paid_amount"
-                            type="number"
-                            step="0.01"
-                            defaultValue={r.openAmount}
-                            className="rounded border border-line px-1 py-0.5 text-xs"
+                            defaultAmount={r.openAmount}
+                            className="rounded border border-line px-1 py-0.5 text-xs w-24"
                           />
                           <input
                             name="payment_method"
@@ -439,5 +439,25 @@ function Filters({
         </button>
       )}
     </div>
+  );
+}
+
+function MarkPaidAmountInput({
+  name,
+  defaultAmount,
+  className,
+}: {
+  name: string;
+  defaultAmount: number;
+  className?: string;
+}): React.JSX.Element {
+  const [amount, setAmount] = useState<number | null>(defaultAmount);
+  return (
+    <FinancialPrivacyMoneyInput
+      name={name}
+      className={className}
+      numericValue={amount}
+      onNumericValueChange={setAmount}
+    />
   );
 }

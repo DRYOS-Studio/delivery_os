@@ -68,7 +68,7 @@ describe("AdminFinanceOverviewPanel", () => {
     expect(competenceIdx).toBeGreaterThan(-1);
     expect(competenceIdx).toBeLessThan(cashIdx);
     expect(cashIdx).toBeLessThan(dreIdx);
-    expect(html).toContain("Margem 40,0%");
+    expect(html).toMatch(/Margem[\s\S]*40,0%/);
   });
 
   it("margem mostra travessão com receita zero", async () => {
@@ -107,6 +107,6 @@ describe("AdminFinanceOverviewPanel", () => {
         alerts: [],
       }),
     );
-    expect(html).toContain("Margem —");
+    expect(html).toMatch(/Margem[\s\S]*—/);
   });
 });

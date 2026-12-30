@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useId,
   useState,
   type ComponentProps,
@@ -15,26 +14,23 @@ import { cn } from "@/lib/utils/cn";
 
 type BaseInputProps = Omit<
   ComponentProps<"input">,
-  "value" | "onChange" | "type"
+  "value" | "onChange" | "type" | "name"
 >;
 
 type Props = BaseInputProps & {
-  /** Valor numérico real (estado do formulário). */
+  name?: string;
   numericValue: number | null;
   onNumericValueChange: (next: number | null) => void;
-  /** Texto livre enquanto o usuário digita (opcional). */
-  inputText?: string;
-  onInputTextChange?: (text: string) => void;
 };
 
 export function FinancialPrivacyMoneyInput({
   numericValue,
   onNumericValueChange,
-  inputText,
-  onInputTextChange,
+  name,
   className,
   onFocus,
   onBlur,
+  disabled,
   ...rest
 }: Props): React.JSX.Element {
   const hidden = useFinancialValuesHidden();
@@ -42,97 +38,82 @@ export function FinancialPrivacyMoneyInput({
   const [draft, setDraft] = useState("");
   const id = useId();
 
-  const showMasked = hidden && !focused;
+  const showMasked = hidden && !focused && !disabled;
 
-  const visibleFormatted =
-    inputText !== undefined && focused
-      ? inputText
-      : numericValue !== null && numericValue !== undefined
+  const editingText =
+    focused
+      ? draft
+      : numericValue !== null
         ? formatMoneyBR(numericValue, { hidden: false })
         : "";
 
-  const displayValue = showMasked
-    ? MASK_MONEY_BRL
-    : visibleFormatted;
-
-  useEffect(() => {
-    if (!focused && inputText === undefined && numericValue !== null) {
-      setDraft(formatMoneyBR(numericValue, { hidden: false }));
-    }
-  }, [numericValue, focused, inputText]);
+  const displayValue = showMasked ? MASK_MONEY_BRL : editingText;
 
   const handleFocus = useCallback(
     (e: React.FocusEvent<HTMLInputElement>) => {
       setFocused(true);
-      if (inputText !== undefined) {
-        onInputTextChange?.(
-          numericValue !== null
-            ? formatMoneyBR(numericValue, { hidden: false })
-            : "",
-        );
-      } else {
-        setDraft(
-          numericValue !== null
-            ? formatMoneyBR(numericValue, { hidden: false })
-            : "",
-        );
-      }
+      setDraft(
+        numericValue !== null
+          ? formatMoneyBR(numericValue, { hidden: false })
+          : "",
+      );
       onFocus?.(e);
     },
-    [numericValue, onFocus, inputText, onInputTextChange],
+    [numericValue, onFocus],
   );
 
   const handleBlur = useCallback(
     (e: React.FocusEvent<HTMLInputElement>) => {
       setFocused(false);
-      const raw = inputText !== undefined ? inputText : draft;
-      const parsed = parseMoneyBR(raw);
+      const parsed = parseMoneyBR(draft);
       onNumericValueChange(parsed);
-      if (inputText !== undefined) {
-        onInputTextChange?.(
-          parsed !== null ? formatMoneyBR(parsed, { hidden: false }) : "",
-        );
-      }
       onBlur?.(e);
     },
-    [draft, inputText, onBlur, onInputTextChange, onNumericValueChange],
+    [draft, onBlur, onNumericValueChange],
   );
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const next = e.target.value;
-      if (inputText !== undefined) {
-        onInputTextChange?.(next);
-      } else {
-        setDraft(next);
-      }
-      const parsed = parseMoneyBR(next);
-      onNumericValueChange(parsed);
+      setDraft(next);
+      onNumericValueChange(parseMoneyBR(next));
     },
-    [inputText, onInputTextChange, onNumericValueChange],
+    [onNumericValueChange],
   );
 
+  const hiddenSubmit =
+    name !== undefined
+      ? numericValue !== null && numericValue !== undefined
+        ? String(numericValue)
+        : ""
+      : null;
+
   return (
-    <input
-      {...rest}
-      id={rest.id ?? id}
-      type="text"
-      inputMode="decimal"
-      autoComplete="off"
-      className={cn("tabular-nums", className)}
-      value={inputText !== undefined && focused ? inputText : displayValue}
-      onChange={handleChange}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
-      aria-describedby={
-        hidden && !focused ? `${id}-masked` : rest["aria-describedby"]
-      }
-    />
+    <>
+      {name !== undefined ? (
+        <input type="hidden" name={name} value={hiddenSubmit ?? ""} />
+      ) : null}
+      <input
+        {...rest}
+        id={rest.id ?? id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        disabled={disabled}
+        readOnly={showMasked}
+        className={cn("tabular-nums", className)}
+        value={displayValue}
+        onChange={handleChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        aria-label={showMasked ? "Valor oculto" : rest["aria-label"]}
+      />
+    </>
   );
 }
 
-/** Input de percentual financeiro com máscara fora de foco. */
 type PercentProps = BaseInputProps & {
+  name?: string;
   numericValue: number | null;
   onNumericValueChange: (next: number | null) => void;
   maximumFractionDigits?: number;
@@ -142,9 +123,11 @@ export function FinancialPrivacyPercentInput({
   numericValue,
   onNumericValueChange,
   maximumFractionDigits = 2,
+  name,
   className,
   onFocus,
   onBlur,
+  disabled,
   ...rest
 }: PercentProps): React.JSX.Element {
   const hidden = useFinancialValuesHidden();
@@ -156,40 +139,55 @@ export function FinancialPrivacyPercentInput({
       ? ""
       : `${n.toLocaleString("pt-BR", { maximumFractionDigits })}`;
 
-  const showMasked = hidden && !focused;
+  const showMasked = hidden && !focused && !disabled;
   const displayValue = showMasked
     ? "••%"
     : focused
       ? draft
       : formatVisible(numericValue);
 
+  const hiddenSubmit =
+    name !== undefined
+      ? numericValue !== null && numericValue !== undefined
+        ? String(numericValue)
+        : ""
+      : null;
+
   return (
-    <input
-      {...rest}
-      type="text"
-      inputMode="decimal"
-      className={cn("tabular-nums", className)}
-      value={displayValue}
-      onFocus={(e) => {
-        setFocused(true);
-        setDraft(formatVisible(numericValue));
-        onFocus?.(e);
-      }}
-      onBlur={(e) => {
-        setFocused(false);
-        const normalized = draft.replace(/\./g, "").replace(",", ".");
-        const n = Number(normalized);
-        onNumericValueChange(Number.isFinite(n) ? n : null);
-        onBlur?.(e);
-      }}
-      onChange={(e) => {
-        const next = e.target.value;
-        setDraft(next);
-        const normalized = next.replace(/\./g, "").replace(",", ".");
-        const n = Number(normalized);
-        onNumericValueChange(Number.isFinite(n) ? n : null);
-      }}
-    />
+    <>
+      {name !== undefined ? (
+        <input type="hidden" name={name} value={hiddenSubmit ?? ""} />
+      ) : null}
+      <input
+        {...rest}
+        type="text"
+        inputMode="decimal"
+        disabled={disabled}
+        readOnly={showMasked}
+        className={cn("tabular-nums", className)}
+        value={displayValue}
+        onFocus={(e) => {
+          setFocused(true);
+          setDraft(formatVisible(numericValue));
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          const normalized = draft.replace(/\./g, "").replace(",", ".");
+          const n = Number(normalized);
+          onNumericValueChange(Number.isFinite(n) ? n : null);
+          onBlur?.(e);
+        }}
+        onChange={(e) => {
+          const next = e.target.value;
+          setDraft(next);
+          const normalized = next.replace(/\./g, "").replace(",", ".");
+          const n = Number(normalized);
+          onNumericValueChange(Number.isFinite(n) ? n : null);
+        }}
+        aria-label={showMasked ? "Percentual oculto" : rest["aria-label"]}
+      />
+    </>
   );
 }
 

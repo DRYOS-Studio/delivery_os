@@ -1,11 +1,67 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
-  readFinancialHiddenFromStorage,
+  persistFinancialHiddenPreference,
   writeFinancialHiddenToStorage,
 } from "@/lib/financial-privacy/read-storage";
-import { FINANCIAL_VALUES_HIDDEN_STORAGE_KEY } from "@/lib/financial-privacy/constants";
+import {
+  FINANCIAL_VALUES_HIDDEN_COOKIE,
+  FINANCIAL_VALUES_HIDDEN_STORAGE_KEY,
+} from "@/lib/financial-privacy/constants";
+import { readFinancialHiddenFromCookie } from "@/lib/financial-privacy/cookie-client";
 
-describe("financial privacy storage", () => {
+describe("financial privacy cookie (fonte de verdade)", () => {
+  let cookieJar: string;
+
+  beforeEach(() => {
+    cookieJar = "";
+    vi.stubGlobal("document", {
+      get cookie() {
+        return cookieJar;
+      },
+      set cookie(v: string) {
+        if (v.includes(`${FINANCIAL_VALUES_HIDDEN_COOKIE}=;`)) {
+          cookieJar = cookieJar.replace(
+            new RegExp(`${FINANCIAL_VALUES_HIDDEN_COOKIE}=[^;]*;?`),
+            "",
+          );
+          return;
+        }
+        const pair = v.split(";")[0];
+        if (!pair) return;
+        if (cookieJar && !cookieJar.endsWith("; ")) cookieJar += "; ";
+        cookieJar += pair;
+      },
+      documentElement: {},
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("persiste oculto no cookie", () => {
+    persistFinancialHiddenPreference(true);
+    expect(readFinancialHiddenFromCookie()).toBe(true);
+  });
+
+  it("quando localStorage falha ao ocultar, cookie permanece", () => {
+    vi.stubGlobal("window", {
+      localStorage: {
+        setItem: () => {
+          throw new Error("quota");
+        },
+        removeItem: () => undefined,
+        getItem: () => null,
+      },
+    });
+    persistFinancialHiddenPreference(true);
+    expect(readFinancialHiddenFromCookie()).toBe(true);
+    const ok = writeFinancialHiddenToStorage(true);
+    expect(ok).toBe(false);
+  });
+});
+
+describe("financial privacy storage espelho", () => {
   const storage = new Map<string, string>();
 
   beforeEach(() => {
@@ -21,26 +77,16 @@ describe("financial privacy storage", () => {
         },
       },
     });
-    vi.stubGlobal("document", {
-      cookie: "",
-      documentElement: { dataset: {} as DOMStringMap },
-    });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("persiste preferência oculta no localStorage", () => {
+  it("espelha chave 1 quando oculto", () => {
     writeFinancialHiddenToStorage(true);
     expect(storage.get(FINANCIAL_VALUES_HIDDEN_STORAGE_KEY)).toBe("1");
-    expect(readFinancialHiddenFromStorage()).toBe(true);
-  });
-
-  it("remove chave quando visível", () => {
-    writeFinancialHiddenToStorage(true);
     writeFinancialHiddenToStorage(false);
     expect(storage.has(FINANCIAL_VALUES_HIDDEN_STORAGE_KEY)).toBe(false);
-    expect(readFinancialHiddenFromStorage()).toBe(false);
   });
 });

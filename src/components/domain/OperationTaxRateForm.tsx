@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { updateOperationTaxRateAction } from "@/lib/actions/operation-tax-rate";
+import { FinancialPrivacyPercentInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { Button } from "@/components/ui/Button";
 
 const inputCn =
@@ -14,25 +15,13 @@ type Props = {
   initialTaxRatePct: number | null;
 };
 
-function formatTaxRateInput(value: number | null): string {
-  if (value === null || value === undefined) return "";
-  return String(value);
-}
-
-function parseTaxRatePct(raw: string): number | null {
-  const t = raw.trim();
-  if (t === "") return null;
-  const n = Number(t.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-}
-
 export function OperationTaxRateForm({
   operationId,
   initialTaxRatePct,
 }: Props): React.JSX.Element {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const [input, setInput] = useState(formatTaxRateInput(initialTaxRatePct));
+  const [taxRatePct, setTaxRatePct] = useState<number | null>(initialTaxRatePct);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,27 +66,20 @@ export function OperationTaxRateForm({
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          const fd = new FormData(formRef.current ?? undefined);
-          const parsed = parseTaxRatePct(input);
-          fd.set(
-            "tax_rate_pct",
-            parsed === null ? "" : String(parsed),
-          );
-          void onSubmit(fd);
+          void onSubmit(new FormData(formRef.current ?? undefined));
         }}
       >
         <label className="text-sm text-ink" htmlFor="tax_rate_pct">
           Impostos (%)
-          <input
+          <FinancialPrivacyPercentInput
             id="tax_rate_pct"
             name="tax_rate_pct"
-            type="text"
-            inputMode="decimal"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
             placeholder="0"
             disabled={busy}
             className={`${inputCn} mt-1`}
+            numericValue={taxRatePct}
+            onNumericValueChange={setTaxRatePct}
+            maximumFractionDigits={3}
           />
         </label>
         <div className="flex gap-2">

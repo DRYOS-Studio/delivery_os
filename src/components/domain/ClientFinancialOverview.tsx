@@ -168,11 +168,18 @@ export function ClientFinancialOverview({
                 <FinancialValue kind="currency" value={financial.cacTotal} /> ·
                 Recebido /
                 CAC{" "}
-                {financial.ltvCacRatio !== null
-                  ? `${financial.ltvCacRatio.toLocaleString("pt-BR", {
-                      maximumFractionDigits: 2,
-                    })}×`
-                  : "—"}
+                {financial.ltvCacRatio !== null ? (
+                  <>
+                    <FinancialValue
+                      kind="number"
+                      value={financial.ltvCacRatio}
+                      numberMaxFractionDigits={2}
+                    />
+                    ×
+                  </>
+                ) : (
+                  "—"
+                )}
               </p>
             </FinancialDetailsBlock>
           )}

@@ -8,6 +8,7 @@ import {
   updateClientAcquisitionCostAction,
 } from "@/lib/actions/client-acquisition-costs";
 import type { ClientAcquisitionCostRow } from "@/lib/db/queries/client-acquisition-costs";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { Button } from "@/components/ui/Button";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import {
@@ -28,6 +29,7 @@ export function ClientCacForm(props: Props): React.JSX.Element {
   const item = isEdit ? props.item : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [amount, setAmount] = useState<number | null>(item?.amount ?? null);
 
   async function onSubmit(formData: FormData) {
     setError(null);
@@ -110,16 +112,14 @@ export function ClientCacForm(props: Props): React.JSX.Element {
           </select>
         </Field>
         <Field label="Valor (R$)" htmlFor="amount" required>
-          <input
+          <FinancialPrivacyMoneyInput
             id="amount"
             name="amount"
-            type="number"
-            step="0.01"
-            min="0.01"
             required
-            defaultValue={item?.amount ?? ""}
             className={inputCn}
             disabled={busy}
+            numericValue={amount}
+            onNumericValueChange={setAmount}
           />
         </Field>
         <Button type="submit" variant="primary" disabled={busy}>

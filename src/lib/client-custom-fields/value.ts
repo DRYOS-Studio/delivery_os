@@ -3,6 +3,7 @@ import type {
   ClientCustomFieldNativeValue,
   ClientCustomFieldType,
 } from "@/lib/validators/client-custom-field";
+import { formatMoneyBR } from "@/lib/utils/money";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -178,10 +179,7 @@ export function formatCustomFieldDisplay(
   if (value === null) return "—";
   switch (fieldType) {
     case "currency":
-      return new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: "BRL",
-      }).format(Number(value));
+      return formatMoneyBR(Number(value));
     case "multi_select":
       return Array.isArray(value) ? value.join(", ") : String(value);
     default:

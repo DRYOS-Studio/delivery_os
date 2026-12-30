@@ -9,7 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { displayFinancialCurrency } from "@/lib/financial-privacy/format-display";
 
 export type BarDatum = {
   label: string;
@@ -35,7 +35,8 @@ function formatValue(
   format: BarValueFormat,
   financialHidden: boolean,
 ): string {
-  if (format === "currency") return formatMoneyBR(v, { hidden: financialHidden });
+  if (format === "currency")
+    return displayFinancialCurrency(v, financialHidden);
   if (format === "count_operations")
     return `${v} ${v === 1 ? "operação" : "operações"}`;
   return String(v);

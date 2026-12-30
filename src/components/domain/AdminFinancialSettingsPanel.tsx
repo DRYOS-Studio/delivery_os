@@ -1,5 +1,6 @@
 "use client";
 
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -19,6 +20,12 @@ export function AdminFinancialSettingsPanel({
   const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [initialCashBalance, setInitialCashBalance] = useState<number | null>(
+    settings.initialCashBalance,
+  );
+  const [monthlyProfitGoal, setMonthlyProfitGoal] = useState<number | null>(
+    settings.monthlyProfitGoal,
+  );
 
   async function onSubmit(formData: FormData) {
     setError(null);
@@ -68,16 +75,11 @@ export function AdminFinancialSettingsPanel({
       >
         <label className="text-sm text-ink grid gap-1">
           Saldo inicial (R$)
-          <input
+          <FinancialPrivacyMoneyInput
             name="initial_cash_balance"
-            type="text"
-            inputMode="decimal"
-            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm"
-            defaultValue={
-              settings.initialCashBalance !== null
-                ? String(settings.initialCashBalance)
-                : ""
-            }
+            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm w-full"
+            numericValue={initialCashBalance}
+            onNumericValueChange={setInitialCashBalance}
           />
         </label>
         <label className="text-sm text-ink grid gap-1">
@@ -91,12 +93,11 @@ export function AdminFinancialSettingsPanel({
         </label>
         <label className="text-sm text-ink grid gap-1">
           Meta lucro líquido / mês (R$)
-          <input
+          <FinancialPrivacyMoneyInput
             name="monthly_profit_goal"
-            type="text"
-            inputMode="decimal"
-            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm"
-            defaultValue={String(settings.monthlyProfitGoal)}
+            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm w-full"
+            numericValue={monthlyProfitGoal}
+            onNumericValueChange={setMonthlyProfitGoal}
           />
         </label>
         <label className="text-sm text-ink grid gap-1">

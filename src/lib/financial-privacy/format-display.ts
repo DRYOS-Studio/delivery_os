@@ -50,10 +50,11 @@ export function displayFinancialPercentMaxDigits(
 export function displayFinancialNumber(
   value: number | null | undefined,
   hidden: boolean,
+  maximumFractionDigits = 0,
 ): string {
   if (value === null || value === undefined) return "—";
   if (hidden) return "•••";
-  return value.toLocaleString("pt-BR");
+  return value.toLocaleString("pt-BR", { maximumFractionDigits });
 }
 
 /** Rótulo compacto de meta (ex.: 25_000 → "Meta R$ 25k"). */

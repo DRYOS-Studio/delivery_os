@@ -8,6 +8,7 @@ import {
   updateClientContractAction,
 } from "@/lib/actions/client-contracts";
 import type { ClientContractDetail } from "@/lib/db/queries/client-contracts";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { Button } from "@/components/ui/Button";
 
 const inputCn =
@@ -37,6 +38,12 @@ export function ClientContractForm(props: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const isEdit = props.mode === "edit";
   const c = isEdit ? props.contract : null;
+  const [monthlyValue, setMonthlyValue] = useState<number | null>(
+    c?.monthlyValue ?? null,
+  );
+  const [implementationFee, setImplementationFee] = useState<number | null>(
+    c?.implementationFee ?? null,
+  );
 
   async function onSubmit(formData: FormData) {
     setError(null);
@@ -114,14 +121,13 @@ export function ClientContractForm(props: Props): React.JSX.Element {
         </Field>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Valor mensal (BRL)" htmlFor="monthly_value">
-            <input
+            <FinancialPrivacyMoneyInput
               id="monthly_value"
               name="monthly_value"
-              type="number"
-              step="0.01"
-              defaultValue={c?.monthlyValue ?? ""}
               className={inputCn}
               disabled={busy}
+              numericValue={monthlyValue}
+              onNumericValueChange={setMonthlyValue}
             />
           </Field>
           <Field label="Dia pagamento (1–30)" htmlFor="payment_day_of_month">
@@ -139,14 +145,13 @@ export function ClientContractForm(props: Props): React.JSX.Element {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Taxa de implantação (BRL)" htmlFor="implementation_fee">
-            <input
+            <FinancialPrivacyMoneyInput
               id="implementation_fee"
               name="implementation_fee"
-              type="number"
-              step="0.01"
-              defaultValue={c?.implementationFee ?? ""}
               className={inputCn}
               disabled={busy}
+              numericValue={implementationFee}
+              onNumericValueChange={setImplementationFee}
             />
           </Field>
           <Field label="Implantação quitada?" htmlFor="implementation_fee_paid">

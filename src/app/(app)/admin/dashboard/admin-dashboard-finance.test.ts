@@ -24,9 +24,9 @@ describe("admin dashboard page — fonte financeira única", () => {
 });
 
 describe("DashboardFinanceSection", () => {
-  it("renderiza 4 KPIs alinhados sem custos/margem teóricos", async () => {
+  it("renderiza 4 KPIs alinhados sem custos/margem teóricos", () => {
     const html = renderToStaticMarkup(
-      await DashboardFinanceSection({
+      DashboardFinanceSection({
         competenceYm: "2026-12",
         realCash: {
           asOf: "2026-12-28",

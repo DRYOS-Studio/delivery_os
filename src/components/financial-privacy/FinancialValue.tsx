@@ -19,6 +19,8 @@ type Props = {
   fractionDigits?: number;
   /** Quando definido, usa até N casas (ex.: 3 no histórico de comissão). */
   maximumFractionDigits?: number;
+  /** Só kind=number: casas decimais visíveis. */
+  numberMaxFractionDigits?: number;
   className?: string;
   title?: string;
 };
@@ -29,6 +31,7 @@ function formatText(
   hidden: boolean,
   percentOpts?: DisplayPercentOptions,
   maximumFractionDigits?: number,
+  numberMaxFractionDigits?: number,
 ): string {
   switch (kind) {
     case "currency":
@@ -43,7 +46,11 @@ function formatText(
       }
       return displayFinancialPercent(value, hidden, percentOpts);
     case "number":
-      return displayFinancialNumber(value, hidden);
+      return displayFinancialNumber(
+        value,
+        hidden,
+        numberMaxFractionDigits ?? 0,
+      );
     default: {
       const _x: never = kind;
       return _x;
@@ -56,6 +63,7 @@ export function FinancialValue({
   value,
   fractionDigits,
   maximumFractionDigits,
+  numberMaxFractionDigits,
   className,
   title,
 }: Props): React.JSX.Element {
@@ -66,6 +74,7 @@ export function FinancialValue({
     false,
     fractionDigits !== undefined ? { fractionDigits } : undefined,
     maximumFractionDigits,
+    numberMaxFractionDigits,
   );
   const shown = formatText(
     kind,
@@ -73,6 +82,7 @@ export function FinancialValue({
     hidden,
     fractionDigits !== undefined ? { fractionDigits } : undefined,
     maximumFractionDigits,
+    numberMaxFractionDigits,
   );
   const ariaLabel = hidden && value != null ? "Valor oculto" : undefined;
 
