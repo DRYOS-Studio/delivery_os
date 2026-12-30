@@ -94,7 +94,12 @@ describe("convite do Google Calendar inclui participante externo", () => {
     );
     await syncMeetingWithGoogleCalendar({
       meetingId: "m1",
-      creatorUserId: "user-1",
+      actorUserId: "user-1",
+      authz: {
+        kind: "user",
+        actorUserId: "user-1",
+        enforceCreator: true,
+      },
       mode: "create",
       sendInvites: true,
       attendeeIds: ["p-int", "p-ext"],

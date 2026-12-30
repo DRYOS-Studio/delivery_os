@@ -2132,6 +2132,7 @@ export type Database = {
           created_at: string
           refresh_token_ciphertext: string
           refresh_token_key_version: number
+          reconnect_required_at: string | null
           scopes: string
           token_expires_at: string
           updated_at: string
@@ -2144,6 +2145,7 @@ export type Database = {
           calendar_id?: string
           calendar_summary?: string | null
           created_at?: string
+          reconnect_required_at?: string | null
           refresh_token_ciphertext: string
           refresh_token_key_version?: number
           scopes?: string
@@ -2158,6 +2160,7 @@ export type Database = {
           calendar_id?: string
           calendar_summary?: string | null
           created_at?: string
+          reconnect_required_at?: string | null
           refresh_token_ciphertext?: string
           refresh_token_key_version?: number
           scopes?: string
@@ -2166,6 +2169,44 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      google_calendar_orphan_events: {
+        Row: {
+          created_at: string
+          creator_user_id: string | null
+          google_event_id: string
+          id: string
+          meeting_id: string
+          operation_id: string
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          creator_user_id?: string | null
+          google_event_id: string
+          id?: string
+          meeting_id: string
+          operation_id: string
+          reason: string
+        }
+        Update: {
+          created_at?: string
+          creator_user_id?: string | null
+          google_event_id?: string
+          id?: string
+          meeting_id?: string
+          operation_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_google_calendar_orphan_events_operation"
+            columns: ["operation_id"]
+            isOneToOne: false
+            referencedRelation: "operations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       meetings: {
         Row: {

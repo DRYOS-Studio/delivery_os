@@ -16,21 +16,38 @@ export async function retryMeetingGoogleCalendarSyncAction(
   const meeting = await getMeeting(meetingId);
   if (!meeting) return err("Reunião não encontrada.", "not_found");
 
+  if (
+    meeting.google_calendar_creator_user_id &&
+    meeting.google_calendar_creator_user_id !== userResult.data.id
+  ) {
+    return err(
+      "Somente quem criou a reunião no Google Calendar pode repetir a sincronização.",
+      "forbidden",
+    );
+  }
+
   const sendInvites =
     options?.sendInvites ?? meeting.google_calendar_send_invites ?? false;
 
   const attendeeIds = meeting.attendees.map((a) => a.id);
   const mode = meeting.google_event_id ? "update" : "create";
-  const creatorUserId =
-    meeting.google_calendar_creator_user_id ?? userResult.data.id;
 
-  await syncMeetingWithGoogleCalendar({
+  const result = await syncMeetingWithGoogleCalendar({
     meetingId,
-    creatorUserId,
+    actorUserId: userResult.data.id,
+    authz: {
+      kind: "user",
+      actorUserId: userResult.data.id,
+      enforceCreator: true,
+    },
     mode,
     sendInvites,
     attendeeIds,
   });
+
+  if (!result.ok && result.status === "forbidden") {
+    return err(result.error, "forbidden");
+  }
 
   revalidatePath(`/operations/${meeting.operation_id}/meetings/${meetingId}`);
   revalidatePath(`/operations/${meeting.operation_id}`);

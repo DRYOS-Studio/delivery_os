@@ -8,7 +8,7 @@ import {
 } from "@/lib/vault/credential-crypto";
 
 const PUBLIC_COLUMNS =
-  "account_email, calendar_id, calendar_summary, token_expires_at" as const;
+  "account_email, calendar_id, calendar_summary, token_expires_at, reconnect_required_at" as const;
 
 export type GoogleCalendarConnectionPublic = {
   connected: boolean;
@@ -16,6 +16,7 @@ export type GoogleCalendarConnectionPublic = {
   calendarId: string | null;
   calendarSummary: string | null;
   tokenExpiresAt: string | null;
+  reconnectRequiredAt: string | null;
 };
 
 export type GoogleCalendarTokens = {
@@ -63,6 +64,7 @@ export async function getGoogleCalendarConnectionPublicForCurrentUser(): Promise
       calendarId: null,
       calendarSummary: null,
       tokenExpiresAt: null,
+      reconnectRequiredAt: null,
     };
   }
   return {
@@ -71,6 +73,7 @@ export async function getGoogleCalendarConnectionPublicForCurrentUser(): Promise
     calendarId: data.calendar_id,
     calendarSummary: data.calendar_summary,
     tokenExpiresAt: data.token_expires_at,
+    reconnectRequiredAt: data.reconnect_required_at,
   };
 }
 
@@ -134,6 +137,7 @@ export async function upsertGoogleCalendarConnectionForUser(input: {
       refresh_token_key_version: refreshEnc.keyVersion,
       token_expires_at: input.expiresAtIso,
       scopes: googleOAuthScopeString(),
+      reconnect_required_at: null,
     },
     { onConflict: "user_id" },
   );

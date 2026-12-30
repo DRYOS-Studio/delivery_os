@@ -76,7 +76,12 @@ describe("syncMeetingWithGoogleCalendar failure path", () => {
     );
     const result = await syncMeetingWithGoogleCalendar({
       meetingId: "m1",
-      creatorUserId: "user-1",
+      actorUserId: "user-1",
+      authz: {
+        kind: "user",
+        actorUserId: "user-1",
+        enforceCreator: true,
+      },
       mode: "create",
       sendInvites: false,
       attendeeIds: [],

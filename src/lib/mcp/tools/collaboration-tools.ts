@@ -191,7 +191,12 @@ export async function mcpCreateMeeting(
   }
   const sync = await syncAutoTasksForMeeting(ctx.supabase, data.id);
   await triggerMeetingGoogleCalendarSync({
-    creatorUserId: ctx.callerUserId,
+    actorUserId: ctx.callerUserId,
+    authz: {
+      kind: "user",
+      actorUserId: ctx.callerUserId,
+      enforceCreator: true,
+    },
     meetingId: data.id,
     mode: "create",
     sendInvites: false,

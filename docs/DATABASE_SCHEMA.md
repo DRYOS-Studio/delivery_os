@@ -867,8 +867,15 @@ SLA prometido vive em `operations.response_hours/resolution_hours`. Breach calcu
 | `access_token_ciphertext`, `refresh_token_ciphertext` | text | OAuth cifrado (VAULT_ENCRYPTION_KEY) |
 | `token_expires_at` | timestamptz | refresh antes do expiry |
 | `scopes` | text | escopos OAuth concedidos |
+| `reconnect_required_at` | timestamptz | usuário deve reconectar OAuth (ex. órfão Google) |
 
 RLS: `user_id = auth.uid()` (FOR ALL). Leitura de ciphertext só server-side (sync do criador via service role).
+
+**`meetings`:** colunas `google_*` e `google_calendar_*` só mutáveis via `service_role` (trigger `trg_meetings_protect_google_calendar`); `google_calendar_creator_user_id` write-once.
+
+### `google_calendar_orphan_events` — auditoria de eventos órfãos
+
+Registro quando admin exclui reunião sem cancelar no Google. RLS: admin SELECT.
 
 ---
 

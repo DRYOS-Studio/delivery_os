@@ -99,6 +99,12 @@ export function ProfileGoogleCalendarSection({
         </p>
       ) : connection.connected ? (
         <div className="space-y-4">
+          {connection.reconnectRequiredAt ? (
+            <p className="text-xs text-warning border border-warning/40 rounded px-2 py-1.5">
+              Reconecte o Google Calendar — há um evento órfão ou token revogado
+              pendente de limpeza manual no Google.
+            </p>
+          ) : null}
           <p className="text-xs text-mute">
             Conta:{" "}
             <span className="font-mono text-ink">

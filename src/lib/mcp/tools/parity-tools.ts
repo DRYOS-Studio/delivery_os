@@ -295,8 +295,12 @@ export async function mcpUpdateMeeting(
     attendee_ids ?? (attRows ?? []).map((r) => r.person_id);
 
   await triggerMeetingGoogleCalendarSync({
-    creatorUserId:
-      meetingRow?.google_calendar_creator_user_id ?? ctx.callerUserId,
+    actorUserId: ctx.callerUserId,
+    authz: {
+      kind: "user",
+      actorUserId: ctx.callerUserId,
+      enforceCreator: true,
+    },
     meetingId: meeting_id,
     mode: meetingRow?.google_event_id ? "update" : "create",
     sendInvites: meetingRow?.google_calendar_send_invites ?? false,

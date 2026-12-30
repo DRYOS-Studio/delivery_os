@@ -5,6 +5,10 @@ import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction, requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getMeeting } from "@/lib/db/queries/meetings";
+import {
+  logGoogleCalendarOrphanEvent,
+  markGoogleCalendarReconnectRequired,
+} from "@/lib/db/queries/google-calendar-orphans";
 import { triggerMeetingGoogleCalendarSync } from "@/lib/google-calendar/sync-meeting";
 import { syncAutoTasksForMeeting } from "@/lib/meetings/meeting-next-step-tasks";
 import {
@@ -101,7 +105,6 @@ export async function createMeetingAction(
       granola_captured_at: granolaCapturedAt,
       auto_create_tasks_from_next_steps:
         data.auto_create_tasks_from_next_steps,
-      google_calendar_send_invites: data.google_calendar_send_invites,
     })
     .select("id")
     .single();
@@ -155,7 +158,12 @@ export async function createMeetingAction(
   }
 
   await triggerMeetingGoogleCalendarSync({
-    creatorUserId: userResult.data.id,
+    actorUserId: userResult.data.id,
+    authz: {
+      kind: "user",
+      actorUserId: userResult.data.id,
+      enforceCreator: true,
+    },
     meetingId: meeting.id,
     mode: "create",
     sendInvites: data.google_calendar_send_invites,
@@ -211,7 +219,6 @@ export async function updateMeetingAction(
       granola_captured_at: granolaCapturedAt,
       auto_create_tasks_from_next_steps:
         data.auto_create_tasks_from_next_steps,
-      google_calendar_send_invites: data.google_calendar_send_invites,
     })
     .eq("id", meetingId);
   if (upErr) return dbErr(upErr, "updateMeetingAction");
@@ -386,8 +393,12 @@ export async function updateMeetingAction(
   if (!ins.ok) return ins;
 
   await triggerMeetingGoogleCalendarSync({
-    creatorUserId:
-      current.google_calendar_creator_user_id ?? userResult.data.id,
+    actorUserId: userResult.data.id,
+    authz: {
+      kind: "user",
+      actorUserId: userResult.data.id,
+      enforceCreator: true,
+    },
     meetingId,
     mode: current.google_event_id ? "update" : "create",
     sendInvites: data.google_calendar_send_invites,
@@ -404,6 +415,7 @@ export async function updateMeetingAction(
 
 export async function deleteMeetingAction(
   meetingId: string,
+  options?: { forceGoogleOrphan?: boolean },
 ): Promise<ActionResult<{ operationId: string }>> {
   const userResult = await requireUserAction();
   if (!userResult.ok) return userResult;
@@ -416,12 +428,18 @@ export async function deleteMeetingAction(
 
   const sendInvites = current.google_calendar_send_invites ?? false;
   const attendeeIds = current.attendees.map((a) => a.id);
-  const creatorUserId =
-    current.google_calendar_creator_user_id ?? userResult.data.id;
+  const creatorUserId = current.google_calendar_creator_user_id;
 
-  if (current.google_event_id) {
+  if (current.google_event_id && !options?.forceGoogleOrphan) {
+    if (!creatorUserId) {
+      return err(
+        "Reunião com evento Google sem criador registrado. Use excluir mesmo assim.",
+        "state_conflict",
+      );
+    }
     const cancel = await triggerMeetingGoogleCalendarSync({
-      creatorUserId,
+      actorUserId: creatorUserId,
+      authz: { kind: "system" },
       meetingId,
       mode: "cancel",
       sendInvites,
@@ -429,9 +447,27 @@ export async function deleteMeetingAction(
     });
     if (!cancel.ok) {
       return err(
-        `Não foi possível cancelar o evento no Google Calendar: ${cancel.error}`,
+        `Não foi possível cancelar o evento no Google Calendar: ${cancel.error}. Como admin, você pode excluir mesmo assim (evento pode ficar órfão no Google).`,
         "state_conflict",
       );
+    }
+  }
+
+  if (options?.forceGoogleOrphan && current.google_event_id) {
+    await logGoogleCalendarOrphanEvent({
+      meetingId,
+      operationId: current.operation_id,
+      googleEventId: current.google_event_id,
+      creatorUserId,
+      reason:
+        "Admin excluiu reunião sem cancelar no Google (token revogado ou falha de API).",
+    });
+    if (creatorUserId) {
+      try {
+        await markGoogleCalendarReconnectRequired(creatorUserId);
+      } catch {
+        /* conexão já removida */
+      }
     }
   }
 

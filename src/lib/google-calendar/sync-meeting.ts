@@ -1,4 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdmin } from "@/lib/db/client";
 import type { Database } from "@/lib/db/types";
 import { GoogleCalendarApiClient } from "@/lib/google-calendar/api-client";
@@ -8,6 +7,10 @@ import {
 } from "@/lib/google-calendar/build-event";
 import { googleOAuthConfigured } from "@/lib/google-calendar/config";
 import { meetingDeliveryUrl } from "@/lib/google-calendar/meeting-url";
+import {
+  type GoogleCalendarSyncAuthz,
+  resolveGoogleCalendarTokenSubject,
+} from "@/lib/google-calendar/sync-authz";
 import { getValidGoogleCalendarAccessTokenForUserId } from "@/lib/google-calendar/token-access";
 import { logRouteError } from "@/lib/utils/log-route-error";
 
@@ -15,7 +18,8 @@ export type MeetingGoogleSyncMode = "create" | "update" | "cancel";
 
 export type GoogleCalendarSyncResult =
   | { ok: true; status: "synced" | "skipped" }
-  | { ok: false; status: "failed"; error: string };
+  | { ok: false; status: "failed"; error: string }
+  | { ok: false; status: "forbidden"; error: string };
 
 const SYNC_ERROR_MAX = 500;
 
@@ -96,19 +100,17 @@ async function markMeetingGoogleSync(
   patch: Database["public"]["Tables"]["meetings"]["Update"],
 ): Promise<void> {
   const admin = createAdmin();
-  await admin.from("meetings").update(patch).eq("id", meetingId);
-}
-
-function resolveCreatorUserId(
-  inputCreatorId: string,
-  meeting: MeetingSyncRow,
-): string {
-  return meeting.google_calendar_creator_user_id ?? inputCreatorId;
+  const { error } = await admin
+    .from("meetings")
+    .update(patch)
+    .eq("id", meetingId);
+  if (error) throw new Error(error.message);
 }
 
 export async function syncMeetingWithGoogleCalendar(input: {
   meetingId: string;
-  creatorUserId: string;
+  actorUserId: string;
+  authz: GoogleCalendarSyncAuthz;
   mode: MeetingGoogleSyncMode;
   sendInvites: boolean;
   attendeeIds: string[];
@@ -128,8 +130,25 @@ export async function syncMeetingWithGoogleCalendar(input: {
       return { ok: true, status: "skipped" };
     }
 
-    const creatorUserId = resolveCreatorUserId(input.creatorUserId, meeting);
-    const auth = await getValidGoogleCalendarAccessTokenForUserId(creatorUserId);
+    const subject = resolveGoogleCalendarTokenSubject({
+      meeting,
+      mode: input.mode,
+      actorUserId: input.actorUserId,
+      authz: input.authz,
+    });
+    if (!subject.ok) {
+      if (subject.code === "forbidden") {
+        return { ok: false, status: "forbidden", error: subject.error };
+      }
+      await markMeetingGoogleSync(input.meetingId, {
+        google_calendar_sync_status: "skipped",
+      });
+      return { ok: true, status: "skipped" };
+    }
+
+    const auth = await getValidGoogleCalendarAccessTokenForUserId(
+      subject.tokenUserId,
+    );
 
     if (!auth) {
       await markMeetingGoogleSync(input.meetingId, {
@@ -188,6 +207,9 @@ export async function syncMeetingWithGoogleCalendar(input: {
       existingMeetLink: meeting.google_meet_link,
     });
 
+    const creatorToPersist =
+      meeting.google_calendar_creator_user_id ?? subject.tokenUserId;
+
     await markMeetingGoogleSync(input.meetingId, {
       google_event_id: result.id,
       google_event_html_link: result.htmlLink,
@@ -195,7 +217,7 @@ export async function syncMeetingWithGoogleCalendar(input: {
       google_calendar_sync_status: "synced",
       google_calendar_sync_error: null,
       google_calendar_send_invites: input.sendInvites,
-      google_calendar_creator_user_id: creatorUserId,
+      google_calendar_creator_user_id: creatorToPersist,
     });
     return { ok: true, status: "synced" };
   } catch (e) {
@@ -215,27 +237,17 @@ export async function syncMeetingWithGoogleCalendar(input: {
   }
 }
 
-/** Salva send_invites no meeting antes do sync (create/update). */
-export async function persistMeetingSendInvites(
-  supabase: SupabaseClient<Database>,
-  meetingId: string,
-  sendInvites: boolean,
-): Promise<void> {
-  await supabase
-    .from("meetings")
-    .update({ google_calendar_send_invites: sendInvites })
-    .eq("id", meetingId);
-}
-
 export async function triggerMeetingGoogleCalendarSync(input: {
-  creatorUserId: string;
+  actorUserId: string;
+  authz: GoogleCalendarSyncAuthz;
   meetingId: string;
   mode: MeetingGoogleSyncMode;
   sendInvites?: boolean;
   attendeeIds: string[];
 }): Promise<GoogleCalendarSyncResult> {
   return syncMeetingWithGoogleCalendar({
-    creatorUserId: input.creatorUserId,
+    actorUserId: input.actorUserId,
+    authz: input.authz,
     meetingId: input.meetingId,
     mode: input.mode,
     sendInvites: input.sendInvites ?? false,
