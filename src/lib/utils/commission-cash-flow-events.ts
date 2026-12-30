@@ -65,7 +65,7 @@ export function resolveCommissionCashFlowDate(
   );
 }
 
-function disbursementOutFromResolved(row: CommissionDisbursementRow): {
+export function disbursementOutFromResolved(row: CommissionDisbursementRow): {
   date: string;
   amount: number;
   projected: boolean;

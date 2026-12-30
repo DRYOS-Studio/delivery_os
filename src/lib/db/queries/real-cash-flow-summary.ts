@@ -137,6 +137,7 @@ export async function loadRealCashFlowSummary(
     initialCashBalance: settings.initialCashBalance ?? 0,
     initialCashDate: settings.initialCashDate,
     charges: (chargesRes.data ?? []).map((ch) => ({
+      id: ch.id as string,
       operation_id: ch.operation_id,
       client_name: clientNameFromChargeEmbed(ch.operations),
       status: ch.status,

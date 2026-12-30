@@ -32,6 +32,7 @@ function reproCarryForwardInput(): RealCashFlowInput {
     asOf: "2026-12-30",
     charges: [
       {
+        id: "ch-overdue-500",
         operation_id: "op-1",
         status: "prevista",
         competence: "2026-12-01",
@@ -45,6 +46,7 @@ function reproCarryForwardInput(): RealCashFlowInput {
         settled_at: null,
       },
       {
+        id: "ch-dec-31",
         operation_id: "op-1",
         status: "prevista",
         competence: "2026-12-01",
@@ -58,6 +60,7 @@ function reproCarryForwardInput(): RealCashFlowInput {
         settled_at: null,
       },
       {
+        id: "ch-jan",
         operation_id: "op-1",
         status: "prevista",
         competence: "2027-01-01",
@@ -73,6 +76,7 @@ function reproCarryForwardInput(): RealCashFlowInput {
     ],
     accountsPayable: [
       {
+        id: "ap-dec",
         kind: "other",
         status: "prevista",
         competenceMonth: "2026-12-01",
@@ -83,6 +87,7 @@ function reproCarryForwardInput(): RealCashFlowInput {
         description: "Conta dez",
       },
       {
+        id: "ap-jan",
         kind: "other",
         status: "prevista",
         competenceMonth: "2027-01-01",
@@ -246,6 +251,169 @@ describe("projeção de caixa por competência", () => {
     expect(computeProjectedBalanceAt(input, "2027-01-31")).toBe(500);
   });
 
+  it("no último dia do mês (asOf 31/12) janeiro fecha em 500, não 8000", () => {
+    const input = { ...reproCarryForwardInput(), asOf: "2026-12-31" };
+    const jan = computeProjectedCompetenceMonthWindow(input, "2027-01");
+    expect(jan.startBalance).toBe(2500);
+    expect(jan.endBalance).toBe(500);
+  });
+
+  it("cobrança com vencimento hoje entra no encadeamento para o mês seguinte", () => {
+    const input: RealCashFlowInput = {
+      ...baseInput,
+      asOf: "2026-12-30",
+      charges: [
+        {
+          id: "ch-hoje",
+          operation_id: "op-1",
+          status: "prevista",
+          competence: "2026-12-01",
+          due_date: "2026-12-30",
+          amount: 4750,
+          discount_amount: 0,
+          paid_at: null,
+          paid_amount: null,
+          gateway_fee: null,
+          net_received: null,
+          settled_at: null,
+        },
+      ],
+      accountsPayable: [],
+    };
+    const dec = computeProjectedCompetenceMonthWindow(input, "2026-12");
+    expect(dec.totalIn).toBeGreaterThanOrEqual(4750);
+    const jan = computeProjectedCompetenceMonthWindow(input, "2027-01");
+    expect(jan.startBalance).toBe(dec.endBalance);
+    expect(jan.startBalance).toBe(10_000 + 4750);
+  });
+
+  it("duas cobranças atrasadas no mesmo dia somam as duas no carry-over", () => {
+    const input: RealCashFlowInput = {
+      ...baseInput,
+      asOf: "2026-12-30",
+      charges: [
+        {
+          id: "ch-a",
+          operation_id: "op-1",
+          status: "prevista",
+          competence: "2026-11-01",
+          due_date: "2026-12-01",
+          amount: 1000,
+          discount_amount: 0,
+          paid_at: null,
+          paid_amount: null,
+          gateway_fee: null,
+          net_received: null,
+          settled_at: null,
+        },
+        {
+          id: "ch-b",
+          operation_id: "op-2",
+          status: "prevista",
+          competence: "2026-11-01",
+          due_date: "2026-12-01",
+          amount: 1000,
+          discount_amount: 0,
+          paid_at: null,
+          paid_amount: null,
+          gateway_fee: null,
+          net_received: null,
+          settled_at: null,
+        },
+      ],
+      accountsPayable: [],
+    };
+    const dec = computeProjectedCompetenceMonthWindow(input, "2026-12");
+    expect(dec.events.filter((e) => e.overdue)).toHaveLength(2);
+    const jan = computeProjectedCompetenceMonthWindow(input, "2027-01");
+    expect(jan.startBalance).toBe(dec.endBalance);
+    expect(jan.startBalance).toBe(12_000);
+  });
+
+  it("comissão derivada do recebimento encadeia fechamento → abertura", () => {
+    const input: RealCashFlowInput = {
+      ...baseInput,
+      asOf: "2026-12-30",
+      charges: [],
+      commissionProjection: {
+        disbursementRows: [
+          {
+            id: "comm-1",
+            amount: 150,
+            paid_at: null,
+            due_date: "2027-01-10",
+            operation_cost_id: "oc-1",
+            client_charge_id: "ch-1",
+            charge_paid_at: "2027-01-05",
+            commission_payment_day: 10,
+          },
+        ],
+        paidCharges: [],
+        commissionCosts: [],
+        partnerPaymentDays: new Map([["partner-1", 10]]),
+        commissionRules: { rulesV2Activated: false, referenceTaxPct: 6 },
+      },
+    };
+    const jan = computeProjectedCompetenceMonthWindow(input, "2027-01");
+    const feb = computeProjectedCompetenceMonthWindow(input, "2027-02");
+    expect(jan.events.some((e) => e.kind === "commission")).toBe(true);
+    expect(jan.endBalance).toBe(9850);
+    expect(feb.startBalance).toBe(jan.endBalance);
+    expect(feb.startBalance).toBe(9850);
+  });
+
+  it("comissão antes da data base não entra no fechamento nem na abertura", () => {
+    const input: RealCashFlowInput = {
+      initialCashBalance: 10_000,
+      initialCashDate: "2026-12-15",
+      disbursements: [],
+      operationFinancials: [],
+      asOf: "2026-12-30",
+      charges: [],
+      accountsPayable: [],
+      commissionProjection: {
+        disbursementRows: [
+          {
+            id: "comm-early",
+            amount: 200,
+            paid_at: "2026-12-06",
+            due_date: null,
+            operation_cost_id: "oc-1",
+            client_charge_id: "ch-x",
+            charge_paid_at: "2026-12-01",
+            commission_payment_day: null,
+          },
+        ],
+        paidCharges: [],
+        commissionCosts: [],
+        partnerPaymentDays: new Map(),
+        commissionRules: { rulesV2Activated: false, referenceTaxPct: 6 },
+      },
+    };
+    const dec = computeProjectedCompetenceMonthWindow(input, "2026-12");
+    expect(dec.events.some((e) => e.kind === "commission")).toBe(false);
+    const jan = computeProjectedCompetenceMonthWindow(input, "2027-01");
+    expect(jan.startBalance).toBe(dec.endBalance);
+    expect(jan.startBalance).toBe(10_000);
+  });
+
+  it("invariante abertura(M+1) === fechamento(M) por vários meses", () => {
+    const input = reproCarryForwardInput();
+    const months = ["2026-12", "2027-01", "2027-02", "2027-03"] as const;
+    let prevEnd: number | null = null;
+    for (const ym of months) {
+      const proj = computeProjectedCompetenceMonthWindow(input, ym);
+      if (prevEnd !== null) {
+        expect(proj.startBalance).toBe(prevEnd);
+      }
+      expect(proj.endBalance).toBe(
+        Math.round((proj.startBalance + proj.totalIn - proj.totalOut) * 100) /
+          100,
+      );
+      prevEnd = proj.endBalance;
+    }
+  });
+
   it("inclui DAS e contas a pagar no mês", () => {
     const r = computeProjectedCompetenceMonthWindow(
       {
@@ -253,6 +421,7 @@ describe("projeção de caixa por competência", () => {
         charges: [],
         accountsPayable: [
           {
+            id: "das-nov",
             kind: "tax_das",
             status: "prevista",
             competenceMonth: "2026-11-01",
