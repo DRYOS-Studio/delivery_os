@@ -5,7 +5,12 @@ import { payloadSandboxMatchesEnv } from "@/lib/integrations/zapsign/client";
 import { applyZapsignDocumentToContract } from "@/lib/integrations/zapsign/apply-document-state";
 import type { ZapsignWebhookBody } from "@/lib/integrations/zapsign/types";
 import type { Database } from "@/lib/db/types";
-import type { Json } from "@/lib/db/types";
+import {
+  buildZapsignWebhookDedupeKey,
+  readZapsignSignerTokenFromWebhook,
+  readZapsignWebhookEventType,
+  redactZapsignWebhookPayloadJson,
+} from "@/lib/integrations/zapsign/webhook-payload";
 
 type Db = SupabaseClient<Database>;
 
@@ -16,28 +21,35 @@ const HANDLED_EVENTS = new Set([
   "doc_expired",
 ]);
 
-function buildDedupeKey(body: ZapsignWebhookBody): string {
-  const doc = body.token ?? "unknown";
-  const event = body.event ?? "unknown";
-  const signer = body.signer_token ?? "";
-  return `${doc}:${event}:${signer}`;
-}
-
 export type ProcessZapsignWebhookResult =
   | { httpStatus: 200; duplicate: boolean }
   | { httpStatus: 401; error: string };
+
+async function findDedupeRow(
+  supabase: Db,
+  dedupeKey: string,
+): Promise<{ id: string; status: string } | null> {
+  const { data } = await supabase
+    .from("zapsign_webhook_events")
+    .select("id, status")
+    .eq("dedupe_key", dedupeKey)
+    .maybeSingle();
+  return data;
+}
 
 export async function processZapsignWebhook(
   body: ZapsignWebhookBody,
   supabase: Db,
 ): Promise<ProcessZapsignWebhookResult> {
   const docToken = body.token?.trim();
-  const eventType = body.event?.trim();
+  const eventType = readZapsignWebhookEventType(body);
+  const dedupeKey = buildZapsignWebhookDedupeKey(body);
+
   if (!docToken || !eventType) {
     await logEvent(supabase, {
       docToken: docToken ?? "missing",
       eventType: eventType ?? "missing",
-      dedupeKey: buildDedupeKey(body),
+      dedupeKey,
       body,
       status: "ignored",
     });
@@ -48,7 +60,7 @@ export async function processZapsignWebhook(
     await logEvent(supabase, {
       docToken,
       eventType,
-      dedupeKey: buildDedupeKey(body),
+      dedupeKey,
       body,
       status: "ignored",
       error: "Ambiente sandbox não confere com ZAPSIGN_ENV.",
@@ -56,13 +68,8 @@ export async function processZapsignWebhook(
     return { httpStatus: 200, duplicate: false };
   }
 
-  const dedupeKey = buildDedupeKey(body);
-  const { data: existing } = await supabase
-    .from("zapsign_webhook_events")
-    .select("id")
-    .eq("dedupe_key", dedupeKey)
-    .maybeSingle();
-  if (existing) {
+  const existing = await findDedupeRow(supabase, dedupeKey);
+  if (existing && (existing.status === "processed" || existing.status === "ignored")) {
     return { httpStatus: 200, duplicate: true };
   }
 
@@ -73,6 +80,7 @@ export async function processZapsignWebhook(
       dedupeKey,
       body,
       status: "ignored",
+      ...(existing?.status === "error" ? { existingId: existing.id } : {}),
     });
     return { httpStatus: 200, duplicate: false };
   }
@@ -92,6 +100,7 @@ export async function processZapsignWebhook(
       dedupeKey,
       body,
       status: "ignored",
+      ...(existing?.status === "error" ? { existingId: existing.id } : {}),
     });
     return { httpStatus: 200, duplicate: false };
   }
@@ -99,17 +108,20 @@ export async function processZapsignWebhook(
   try {
     const doc = await zapsignGetDocument(docToken);
     await applyZapsignDocumentToContract(supabase, contract, doc, eventType);
+    const signerToken = readZapsignSignerTokenFromWebhook(body);
     await logEvent(supabase, {
       docToken,
       eventType,
       dedupeKey,
       body,
       status: "processed",
-      ...(body.signer_token ? { signerToken: body.signer_token } : {}),
+      ...(signerToken ? { signerToken } : {}),
+      ...(existing?.status === "error" ? { existingId: existing.id } : {}),
     });
     return { httpStatus: 200, duplicate: false };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Erro ao processar webhook.";
+    const signerToken = readZapsignSignerTokenFromWebhook(body);
     await logEvent(supabase, {
       docToken,
       eventType,
@@ -117,7 +129,8 @@ export async function processZapsignWebhook(
       body,
       status: "error",
       error: message,
-      ...(body.signer_token ? { signerToken: body.signer_token } : {}),
+      ...(signerToken ? { signerToken } : {}),
+      ...(existing ? { existingId: existing.id } : {}),
     });
     return { httpStatus: 200, duplicate: false };
   }
@@ -133,16 +146,30 @@ async function logEvent(
     status: "processed" | "ignored" | "error";
     error?: string;
     signerToken?: string;
+    existingId?: string;
   },
 ): Promise<void> {
-  await supabase.from("zapsign_webhook_events").insert({
+  const row = {
     doc_token: input.docToken,
     event_type: input.eventType,
     signer_token: input.signerToken ?? null,
     dedupe_key: input.dedupeKey,
-    payload: input.body as Json,
+    payload: redactZapsignWebhookPayloadJson(input.body),
     status: input.status,
     error_message: input.error ?? null,
     processed_at: new Date().toISOString(),
-  });
+  };
+
+  if (input.existingId) {
+    await supabase.from("zapsign_webhook_events").update(row).eq("id", input.existingId);
+    return;
+  }
+
+  const { error } = await supabase.from("zapsign_webhook_events").insert(row);
+  if (error && input.status === "error") {
+    const prior = await findDedupeRow(supabase, input.dedupeKey);
+    if (prior) {
+      await supabase.from("zapsign_webhook_events").update(row).eq("id", prior.id);
+    }
+  }
 }

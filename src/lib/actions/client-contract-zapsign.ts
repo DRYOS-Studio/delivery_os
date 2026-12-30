@@ -111,17 +111,22 @@ export async function resendClientContractForSignatureAction(
   if (contract.status !== "rascunho") {
     return err("Volte o contrato para rascunho antes de reenviar.", "state_conflict");
   }
+  if (contract.signature_status === "sending") {
+    return err("Envio em andamento. Aguarde ou use Verificar status.", "state_conflict");
+  }
 
-  await supabase
-    .from("client_contracts")
-    .update({
-      zapsign_doc_token: null,
-      zapsign_env: null,
-      signature_status: "not_sent",
-      signature_sent_at: null,
-      signature_error: null,
-    })
-    .eq("id", contractId);
+  if (contract.signature_status !== "sending") {
+    await supabase
+      .from("client_contracts")
+      .update({
+        zapsign_doc_token: null,
+        zapsign_env: null,
+        signature_status: "not_sent",
+        signature_sent_at: null,
+        signature_error: null,
+      })
+      .eq("id", contractId);
+  }
 
   const send = await sendClientContractToZapsign(supabase, contractId);
   if (!send.ok) return err(send.error, send.code);

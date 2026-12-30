@@ -1,12 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  CONFERENCE_ASSIGNEE_PERSON_NAME,
-} from "@/lib/integrations/zapsign/config";
+import { CONFERENCE_ASSIGNEE_PERSON_NAME } from "@/lib/integrations/zapsign/config";
 import { DRYOS_INTERNAL_CLIENT_SLUG } from "@/lib/client-financial/dryos-internal-client";
 import type { Database } from "@/lib/db/types";
 import { calendarDateInTimeZone, TASKS_TIME_ZONE } from "@/lib/tasks/due-badge";
 
 type Db = SupabaseClient<Database>;
+
+const LOG_PREFIX = "zapsign_conference_task";
 
 function addCalendarDays(ymd: string, days: number): string {
   const [y, m, d] = ymd.split("-").map((n) => Number(n));
@@ -24,8 +24,14 @@ export async function ensureJonConferenceTaskForSignedContract(
     .select("id")
     .eq("kind", "internal")
     .eq("name", CONFERENCE_ASSIGNEE_PERSON_NAME)
-  .maybeSingle();
-  if (!jon) return;
+    .is("archived_at", null)
+    .maybeSingle();
+  if (!jon) {
+    console.error(
+      `${LOG_PREFIX}: pessoa interna "${CONFERENCE_ASSIGNEE_PERSON_NAME}" não encontrada ou arquivada — tarefa de conferência não criada.`,
+    );
+    return;
+  }
 
   const { data: dryosClient } = await supabase
     .from("clients")
@@ -33,7 +39,12 @@ export async function ensureJonConferenceTaskForSignedContract(
     .eq("slug", DRYOS_INTERNAL_CLIENT_SLUG)
     .is("archived_at", null)
     .maybeSingle();
-  if (!dryosClient) return;
+  if (!dryosClient) {
+    console.error(
+      `${LOG_PREFIX}: cliente interno slug "${DRYOS_INTERNAL_CLIENT_SLUG}" não encontrado — tarefa de conferência não criada.`,
+    );
+    return;
+  }
 
   const { data: operation } = await supabase
     .from("operations")
@@ -44,14 +55,24 @@ export async function ensureJonConferenceTaskForSignedContract(
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (!operation) return;
+  if (!operation) {
+    console.error(
+      `${LOG_PREFIX}: operação interna (is_delivery=false) do cliente "${DRYOS_INTERNAL_CLIENT_SLUG}" não encontrada — tarefa de conferência não criada.`,
+    );
+    return;
+  }
 
   const { data: area } = await supabase
     .from("areas")
     .select("id")
     .eq("slug", "financeiro")
     .maybeSingle();
-  if (!area) return;
+  if (!area) {
+    console.error(
+      `${LOG_PREFIX}: área "financeiro" não encontrada — tarefa de conferência não criada.`,
+    );
+    return;
+  }
 
   const title = `Conferir contrato e cobranças — ${params.clientLabel}`;
   const { data: existing } = await supabase
@@ -81,7 +102,10 @@ export async function ensureJonConferenceTaskForSignedContract(
     })
     .select("id")
     .single();
-  if (insErr || !task) return;
+  if (insErr || !task) {
+    console.error(`${LOG_PREFIX}: falha ao inserir tarefa — ${insErr?.message ?? "sem id"}`);
+    return;
+  }
 
   await supabase.from("task_assignees").insert({
     task_id: task.id,

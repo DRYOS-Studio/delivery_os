@@ -5,6 +5,13 @@ export const ZAPSIGN_MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 export const ZAPSIGN_SIGN_DEADLINE_DAYS = 7;
 
+/** Prazo exato 7×24h a partir do envio (não dias de calendário). */
+export const ZAPSIGN_SIGN_DEADLINE_MS = ZAPSIGN_SIGN_DEADLINE_DAYS * 24 * 60 * 60 * 1000;
+
+export function zapsignSignDeadlineIso(from: Date = new Date()): string {
+  return new Date(from.getTime() + ZAPSIGN_SIGN_DEADLINE_MS).toISOString();
+}
+
 export const DRYOS_SIGNER_PERSON_NAME = "Rafael";
 
 export const CONFERENCE_ASSIGNEE_PERSON_NAME = "Jon Edwards";

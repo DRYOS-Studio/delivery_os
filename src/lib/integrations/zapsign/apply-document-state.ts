@@ -56,18 +56,30 @@ function inferSignatureStatus(doc: ZapsignDocumentApi): string {
   return "pending";
 }
 
+function isTerminalCommercialStatus(
+  status: Database["public"]["Enums"]["client_contract_status"],
+): boolean {
+  return status === "vigente" || status === "encerrada";
+}
+
 export async function applyZapsignDocumentToContract(
   supabase: Db,
   contract: ContractRow,
   doc: ZapsignDocumentApi,
   eventType: string | undefined,
 ): Promise<{ httpStatus: 200 }> {
-  await syncSignersFromDocument(supabase, contract.id, doc);
-
   const now = new Date().toISOString();
-  const patchChecked = {
-    signature_last_checked_at: now,
-  };
+  const patchChecked = { signature_last_checked_at: now };
+
+  if (contract.status === "encerrada") {
+    await supabase
+      .from("client_contracts")
+      .update(patchChecked)
+      .eq("id", contract.id);
+    return { httpStatus: 200 };
+  }
+
+  await syncSignersFromDocument(supabase, contract.id, doc);
 
   if (contract.status === "vigente") {
     if (doc.deleted) {
@@ -83,23 +95,28 @@ export async function applyZapsignDocumentToContract(
     return { httpStatus: 200 };
   }
 
-  if (eventType === "doc_expired") {
-    await supabase
-      .from("client_contracts")
-      .update({
-        ...patchChecked,
-        status: "rascunho",
-        signature_status: "expired",
-        signature_error: "Prazo de assinatura expirou.",
-        zapsign_doc_token: null,
-      })
-      .eq("id", contract.id);
-    return { httpStatus: 200 };
+  const pendingFile = contract.signature_status === "signed_pending_file";
+
+  if (eventType === "doc_expired" && !pendingFile) {
+    const apiStatus = normalizedDocStatus(doc);
+    if (!doc.deleted && apiStatus !== "signed") {
+      await supabase
+        .from("client_contracts")
+        .update({
+          ...patchChecked,
+          status: "rascunho",
+          signature_status: "expired",
+          signature_error: "Prazo de assinatura expirou.",
+          zapsign_doc_token: null,
+        })
+        .eq("id", contract.id);
+      return { httpStatus: 200 };
+    }
   }
 
   const sigStatus = inferSignatureStatus(doc);
 
-  if (sigStatus === "deleted") {
+  if (!pendingFile && sigStatus === "deleted") {
     await supabase
       .from("client_contracts")
       .update({
@@ -113,7 +130,7 @@ export async function applyZapsignDocumentToContract(
     return { httpStatus: 200 };
   }
 
-  if (sigStatus === "refused") {
+  if (!pendingFile && sigStatus === "refused") {
     const reason = doc.rejected_reason?.trim() || "Assinatura recusada ou cancelada.";
     await supabase
       .from("client_contracts")
@@ -132,15 +149,17 @@ export async function applyZapsignDocumentToContract(
   }
 
   if (sigStatus === "pending" || sigStatus === "partially_signed") {
-    await supabase
-      .from("client_contracts")
-      .update({
-        ...patchChecked,
-        status: "aguardando_assinatura",
-        signature_status: sigStatus,
-        signature_error: null,
-      })
-      .eq("id", contract.id);
+    if (!isTerminalCommercialStatus(contract.status)) {
+      await supabase
+        .from("client_contracts")
+        .update({
+          ...patchChecked,
+          status: "aguardando_assinatura",
+          signature_status: sigStatus,
+          signature_error: null,
+        })
+        .eq("id", contract.id);
+    }
     return { httpStatus: 200 };
   }
 
@@ -182,7 +201,7 @@ export async function applyZapsignDocumentToContract(
   }
 
   const originalPath = contract.storage_path;
-  await supabase
+  const { error: vigenteErr } = await supabase
     .from("client_contracts")
     .update({
       ...patchChecked,
@@ -201,11 +220,13 @@ export async function applyZapsignDocumentToContract(
     })
     .eq("id", contract.id);
 
-  await ensureJonConferenceTaskForSignedContract(supabase, {
-    clientId: contract.client_id,
-    clientLabel: client?.name ?? "Cliente",
-    contractId: contract.id,
-  });
+  if (!vigenteErr) {
+    await ensureJonConferenceTaskForSignedContract(supabase, {
+      clientId: contract.client_id,
+      clientLabel: client?.name ?? "Cliente",
+      contractId: contract.id,
+    });
+  }
 
   return { httpStatus: 200 };
 }
@@ -235,7 +256,7 @@ export async function retrySignedFileDownload(
     filename: contract.filename,
     signature_status: contract.signature_status,
   };
-  if (contract.status === "vigente") {
+  if (contract.status === "vigente" && contract.signature_status === "signed") {
     return { ok: true };
   }
   await applyZapsignDocumentToContract(supabase, row, doc, undefined);

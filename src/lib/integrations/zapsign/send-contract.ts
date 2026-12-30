@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   getZapsignRuntimeEnv,
   ZAPSIGN_MAX_PDF_BYTES,
-  ZAPSIGN_SIGN_DEADLINE_DAYS,
+  zapsignSignDeadlineIso,
   zapsignSignerEmailsDisabled,
 } from "@/lib/integrations/zapsign/config";
 import {
@@ -10,17 +10,31 @@ import {
   ZapsignApiError,
 } from "@/lib/integrations/zapsign/client";
 import { resolveContractSigners } from "@/lib/integrations/zapsign/signer-resolution";
+import { matchSignerRole } from "@/lib/integrations/zapsign/signer-role";
 import type { Database } from "@/lib/db/types";
 
 type Db = SupabaseClient<Database>;
 
 const BUCKET = "contracts";
 
-function addDaysIsoDate(startYmd: string, days: number): string {
-  const [y, m, d] = startYmd.split("-").map((n) => Number(n));
-  const dt = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1));
-  dt.setUTCDate(dt.getUTCDate() + days);
-  return dt.toISOString();
+const ACTIVE_SEND_SIGNATURE_STATUSES = ["sending", "pending", "partially_signed"] as const;
+
+async function persistDocTokenError(
+  supabase: Db,
+  contractId: string,
+  token: string,
+  env: ReturnType<typeof getZapsignRuntimeEnv>,
+  message: string,
+): Promise<void> {
+  await supabase
+    .from("client_contracts")
+    .update({
+      zapsign_doc_token: token,
+      zapsign_env: env,
+      signature_status: "error",
+      signature_error: message,
+    })
+    .eq("id", contractId);
 }
 
 export async function sendClientContractToZapsign(
@@ -40,9 +54,8 @@ export async function sendClientContractToZapsign(
     return { ok: false, error: "Só é possível enviar contrato em rascunho.", code: "state_conflict" };
   }
   if (
-    contract.signature_status === "sending" ||
-    contract.signature_status === "pending" ||
-    contract.signature_status === "partially_signed"
+    contract.signature_status &&
+    (ACTIVE_SEND_SIGNATURE_STATUSES as readonly string[]).includes(contract.signature_status)
   ) {
     return { ok: false, error: "Contrato já enviado para assinatura.", code: "state_conflict" };
   }
@@ -75,26 +88,38 @@ export async function sendClientContractToZapsign(
   const base64Pdf = Buffer.from(buf).toString("base64");
 
   const sentAt = new Date().toISOString();
-  const todayYmd = sentAt.slice(0, 10);
-  const dateLimit = addDaysIsoDate(todayYmd, ZAPSIGN_SIGN_DEADLINE_DAYS);
+  const dateLimit = zapsignSignDeadlineIso(new Date(sentAt));
 
-  await supabase
+  const { data: claimed, error: claimErr } = await supabase
     .from("client_contracts")
     .update({ signature_status: "sending", signature_error: null })
-    .eq("id", contractId);
+    .eq("id", contractId)
+    .eq("status", "rascunho")
+    .or(
+      `signature_status.is.null,signature_status.not.in.(${ACTIVE_SEND_SIGNATURE_STATUSES.join(",")})`,
+    )
+    .select("id")
+    .maybeSingle();
+
+  if (claimErr) return { ok: false, error: claimErr.message, code: "db_error" };
+  if (!claimed) {
+    return { ok: false, error: "Contrato já enviado para assinatura.", code: "state_conflict" };
+  }
 
   const env = getZapsignRuntimeEnv();
   const externalId = `${contract.client_id}:${contract.id}`;
+
+  let docToken: string | undefined;
 
   try {
     const doc = await zapsignCreateDocument({
       externalId,
       base64Pdf,
       dateLimitToSign: dateLimit,
-      metadata: {
-        client_id: contract.client_id,
-        contract_id: contract.id,
-      },
+      metadata: [
+        { key: "client_id", value: contract.client_id },
+        { key: "contract_id", value: contract.id },
+      ],
       clientSigner: {
         name: signersResult.signers.clientName,
         email: signersResult.signers.clientEmail,
@@ -108,22 +133,19 @@ export async function sendClientContractToZapsign(
       disableSignerEmails: zapsignSignerEmailsDisabled(),
       allowRefuseSignature: true,
     });
+    docToken = doc.token;
 
     await supabase.from("client_contract_signers").delete().eq("contract_id", contractId);
 
     const signerRows = (doc.signers ?? []).map((s) => ({
       contract_id: contractId,
       zapsign_signer_token: s.token,
-      role: (s.order_group === 1 ? "client" : "dryos") as "client" | "dryos",
-      name:
-        s.name ??
-        (s.order_group === 1
-          ? signersResult.signers.clientName
-          : signersResult.signers.dryosName),
+      role: matchSignerRole(s, signersResult.signers),
+      name: s.name ?? signersResult.signers.clientName,
       email: s.email ?? null,
       sign_url: s.sign_url,
       status: s.status ?? "new",
-      order_group: s.order_group ?? 1,
+      order_group: s.order_group ?? null,
     }));
 
     if (signerRows.length) {
@@ -131,11 +153,12 @@ export async function sendClientContractToZapsign(
         .from("client_contract_signers")
         .insert(signerRows);
       if (insSignersErr) {
+        await persistDocTokenError(supabase, contractId, doc.token, env, insSignersErr.message);
         return { ok: false, error: insSignersErr.message, code: "db_error" };
       }
     }
 
-    const { error: updErr } = await supabase
+    const { data: finalized, error: updErr } = await supabase
       .from("client_contracts")
       .update({
         status: "aguardando_assinatura",
@@ -146,20 +169,33 @@ export async function sendClientContractToZapsign(
         signature_last_checked_at: sentAt,
         signature_error: null,
       })
-      .eq("id", contractId);
-    if (updErr) return { ok: false, error: updErr.message, code: "db_error" };
+      .eq("id", contractId)
+      .eq("signature_status", "sending")
+      .select("id")
+      .maybeSingle();
+
+    if (updErr || !finalized) {
+      const msg = updErr?.message ?? "Falha ao finalizar envio após criar documento na ZapSign.";
+      await persistDocTokenError(supabase, contractId, doc.token, env, msg);
+      return { ok: false, error: msg, code: "db_error" };
+    }
 
     return { ok: true };
   } catch (e) {
     const message =
       e instanceof ZapsignApiError ? e.message : e instanceof Error ? e.message : "Falha no envio.";
-    await supabase
-      .from("client_contracts")
-      .update({
-        signature_status: "error",
-        signature_error: message,
-      })
-      .eq("id", contractId);
+    if (docToken) {
+      await persistDocTokenError(supabase, contractId, docToken, env, message);
+    } else {
+      await supabase
+        .from("client_contracts")
+        .update({
+          signature_status: "error",
+          signature_error: message,
+        })
+        .eq("id", contractId)
+        .eq("signature_status", "sending");
+    }
     return { ok: false, error: message, code: "zapsign_error" };
   }
 }

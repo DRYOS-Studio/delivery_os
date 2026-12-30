@@ -1,20 +1,12 @@
 import { createHash } from "node:crypto";
 import { zapsignGetDocument } from "@/lib/integrations/zapsign/client";
+import { fetchSignedPdfWithSizeLimit } from "@/lib/integrations/zapsign/safe-signed-file-fetch";
 
 const BUCKET = "contracts";
 
 export type SignedDownloadResult =
   | { ok: true; storagePath: string; sha256: string; sizeBytes: number }
   | { ok: false; error: string };
-
-async function fetchPdfBytes(url: string): Promise<Uint8Array> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Download do PDF assinado falhou (${res.status}).`);
-  }
-  const buf = new Uint8Array(await res.arrayBuffer());
-  return buf;
-}
 
 export async function downloadSignedContractPdf(
   docToken: string,
@@ -34,23 +26,19 @@ export async function downloadSignedContractPdf(
 
   let bytes: Uint8Array;
   try {
-    bytes = await fetchPdfBytes(url);
+    bytes = await fetchSignedPdfWithSizeLimit(url);
   } catch {
     try {
       const doc = await zapsignGetDocument(docToken);
       const fresh = doc.signed_file?.trim();
       if (!fresh) return { ok: false, error: "Link do arquivo assinado expirado." };
-      bytes = await fetchPdfBytes(fresh);
+      bytes = await fetchSignedPdfWithSizeLimit(fresh);
     } catch (e) {
       return {
         ok: false,
         error: e instanceof Error ? e.message : "Falha ao baixar PDF assinado.",
       };
     }
-  }
-
-  if (bytes.byteLength > 10 * 1024 * 1024) {
-    return { ok: false, error: "PDF assinado maior que 10 MB." };
   }
 
   const sha256 = createHash("sha256").update(bytes).digest("hex");

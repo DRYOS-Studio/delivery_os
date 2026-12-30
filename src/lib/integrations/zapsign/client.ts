@@ -3,7 +3,8 @@ import {
   getZapsignApiToken,
   type ZapsignRuntimeEnv,
 } from "@/lib/integrations/zapsign/config";
-import type { ZapsignDocumentApi } from "@/lib/integrations/zapsign/types";
+import type { ZapsignDocumentApi, ZapsignMetadataEntry } from "@/lib/integrations/zapsign/types";
+import { isZapsignAutoSendSignerEmailsEnabled } from "@/lib/integrations/zapsign/config";
 
 export class ZapsignApiError extends Error {
   readonly status: number;
@@ -47,7 +48,7 @@ export type ZapsignCreateDocumentInput = {
   externalId: string;
   base64Pdf: string;
   dateLimitToSign: string;
-  metadata: Record<string, string>;
+  metadata: ZapsignMetadataEntry[];
   clientSigner: { name: string; email: string; orderGroup: number };
   dryosSigner: { name: string; email: string; orderGroup: number };
   disableSignerEmails: boolean;
@@ -57,6 +58,8 @@ export type ZapsignCreateDocumentInput = {
 export async function zapsignCreateDocument(
   input: ZapsignCreateDocumentInput,
 ): Promise<ZapsignDocumentApi> {
+  const autoEmail =
+    isZapsignAutoSendSignerEmailsEnabled() && !input.disableSignerEmails;
   const body = {
     external_id: input.externalId,
     base64_pdf: input.base64Pdf,
@@ -69,13 +72,13 @@ export async function zapsignCreateDocument(
       {
         name: input.clientSigner.name,
         email: input.clientSigner.email,
-        send_automatic_email: false,
+        send_automatic_email: autoEmail,
         order_group: input.clientSigner.orderGroup,
       },
       {
         name: input.dryosSigner.name,
         email: input.dryosSigner.email,
-        send_automatic_email: false,
+        send_automatic_email: autoEmail,
         order_group: input.dryosSigner.orderGroup,
       },
     ],
