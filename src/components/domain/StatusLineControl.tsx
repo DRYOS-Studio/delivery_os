@@ -6,13 +6,23 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
 import { PortalFloatingSurface } from "@/components/ui/PortalFloatingSurface";
 import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
-import { findAdjacentTaskListRow } from "@/lib/a11y/focus-neighbor";
+import {
+  findAdjacentTaskListRow,
+  focusAfterStatusLineUnmount,
+} from "@/lib/a11y/focus-neighbor";
 import {
   focusStatusLineTrigger,
   shouldRestoreFocusOnMenuDismiss,
   shouldRestoreFocusToStatusControl,
 } from "@/lib/a11y/status-line-focus-policy";
 import { tryRestoreStatusLineFocus } from "@/lib/a11y/status-line-focus-restore";
+import {
+  createUnmountHandoff,
+  discardUnmountHandoffIfUserLeft,
+  shouldHandoffFocusOnUnmount,
+  STATUS_LINE_HANDOFF_STABLE_MS,
+  type StatusLineUnmountHandoff,
+} from "@/lib/a11y/status-line-unmount-handoff";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
 import { displayStatusFromProp } from "@/lib/tasks/status-line-display-sync";
@@ -52,7 +62,9 @@ export function StatusLineControl({
   const menuRef = useRef<HTMLUListElement>(null);
   const rowContextRef = useRef<HTMLElement | null>(null);
   const neighborRowRef = useRef<HTMLElement | null>(null);
+  const sectionRegionRef = useRef<HTMLElement | null>(null);
   const restoreFocusAfterPendingRef = useRef(false);
+  const unmountHandoffRef = useRef<StatusLineUnmountHandoff | null>(null);
   const [displayStatus, setDisplayStatus] = useState<TaskStatus>(currentStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -78,6 +90,12 @@ export function StatusLineControl({
         )
       ) {
         restoreFocusAfterPendingRef.current = false;
+        discardUnmountHandoffIfUserLeft(
+          unmountHandoffRef.current,
+          containerRef.current,
+          menuRef.current,
+          active,
+        );
         return false;
       }
       const restored = tryRestoreStatusLineFocus({
@@ -86,9 +104,12 @@ export function StatusLineControl({
         trigger: triggerRef.current,
         row: rowContextRef.current,
         neighborRow: neighborRowRef.current,
+        sectionRegion: sectionRegionRef.current,
         activeElement: active,
       });
-      if (restored) restoreFocusAfterPendingRef.current = false;
+      if (restored) {
+        restoreFocusAfterPendingRef.current = false;
+      }
       return restored;
     },
     [],
@@ -97,18 +118,64 @@ export function StatusLineControl({
   useEffect(() => {
     if (pending || !restoreFocusAfterPendingRef.current) return;
     requestAnimationFrame(() => {
-      if (!runFocusRestore()) {
-        // Mantém a intenção até a linha desmontar ou o usuário focar outro elemento.
-      }
+      runFocusRestore();
     });
   }, [pending, showMenu, displayStatus, runFocusRestore]);
 
   useEffect(() => {
+    if (pending) return;
+    const handoff = unmountHandoffRef.current;
+    const row = rowContextRef.current;
+    if (!handoff?.armed || !row?.isConnected) return;
+    const timeoutId = window.setTimeout(() => {
+      const current = unmountHandoffRef.current;
+      if (current?.armed && row.isConnected) {
+        current.armed = false;
+      }
+    }, STATUS_LINE_HANDOFF_STABLE_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [pending, currentStatus]);
+
+  useEffect(() => {
+    function onFocusIn(e: FocusEvent) {
+      const target = e.target instanceof Element ? e.target : null;
+      discardUnmountHandoffIfUserLeft(
+        unmountHandoffRef.current,
+        containerRef.current,
+        menuRef.current,
+        target,
+      );
+    }
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+
+  useEffect(() => {
     return () => {
-      if (!restoreFocusAfterPendingRef.current) return;
-      runFocusRestore();
+      const handoff = unmountHandoffRef.current;
+      const container = containerRef.current;
+      const menuRoot = menuRef.current;
+      if (
+        !shouldHandoffFocusOnUnmount(
+          handoff,
+          container,
+          menuRoot,
+          document.activeElement,
+        )
+      ) {
+        return;
+      }
+      focusAfterStatusLineUnmount(
+        {
+          neighborRow: handoff.neighborRow,
+          row: handoff.row,
+          sectionRegion: handoff.sectionRegion,
+        },
+        { preventScroll: true },
+      );
+      handoff.armed = false;
     };
-  }, [runFocusRestore]);
+  }, []);
 
   const dismissMenu = useCallback(
     (reason: MenuDismissReason) => {
@@ -157,6 +224,14 @@ export function StatusLineControl({
     const row = rowEl instanceof HTMLElement ? rowEl : null;
     rowContextRef.current = row;
     neighborRowRef.current = row ? findAdjacentTaskListRow(row) : null;
+    sectionRegionRef.current =
+      row?.closest("[data-task-list-region]") instanceof HTMLElement
+        ? (row.closest("[data-task-list-region]") as HTMLElement)
+        : null;
+    unmountHandoffRef.current = createUnmountHandoff({
+      row,
+      neighborRow: neighborRowRef.current,
+    });
     restoreFocusAfterPendingRef.current = true;
     setMenuOpen(false);
     setInlineError(null);
@@ -178,6 +253,7 @@ export function StatusLineControl({
       router.refresh();
       return;
     }
+    unmountHandoffRef.current = null;
     restoreFocusAfterPendingRef.current = true;
     setDisplayStatus(resolveStatusAfterCycleAttempt(previous, next, false));
     setInlineError(

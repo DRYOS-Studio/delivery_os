@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   findAdjacentTaskListRow,
   findFocusTargetInTaskRow,
-  focusPageStatusFallback,
   focusReasonableListNeighbor,
+  focusTaskListRegionFallback,
   isExcludedTaskListFocusTarget,
   isTaskListSectionRow,
 } from "@/lib/a11y/focus-neighbor";
@@ -107,24 +107,27 @@ describe("findAdjacentTaskListRow", () => {
     const removed = document.createElement("li");
     document.body.append(removed);
     removed.focus = () => {};
-    const ok = focusReasonableListNeighbor(removed, neighbor);
+    const ok = focusReasonableListNeighbor(removed, neighbor, null);
     expect(ok).toBe(true);
     expect(document.activeElement?.id).toBe("neighbor-status");
   });
 
-  it("fallback foca outro controle de status na página", () => {
+  it("fallback foca wrapper da seção, não outra lista da página", () => {
     const section = document.createElement("section");
-    const own = document.createElement("div");
-    own.setAttribute("data-status-line-control", "");
-    const other = document.createElement("div");
-    other.setAttribute("data-status-line-control", "");
-    const btn = document.createElement("button");
-    btn.id = "page-fallback";
-    other.append(btn);
-    section.append(own, other);
-    document.body.append(section);
-    const ok = focusPageStatusFallback(section, own);
+    section.setAttribute("data-task-list-region", "");
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-task-list-focus-fallback", "");
+    wrap.tabIndex = -1;
+    wrap.id = "section-wrap";
+    section.append(wrap);
+  const foreign = document.createElement("div");
+    foreign.setAttribute("data-status-line-control", "");
+    const foreignBtn = document.createElement("button");
+    foreignBtn.id = "foreign";
+    foreign.append(foreignBtn);
+    document.body.append(section, foreign);
+    const ok = focusTaskListRegionFallback(section);
     expect(ok).toBe(true);
-    expect(btn).toBe(document.activeElement);
+    expect(document.activeElement?.id).toBe("section-wrap");
   });
 });

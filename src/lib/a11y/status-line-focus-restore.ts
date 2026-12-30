@@ -13,6 +13,7 @@ export function tryRestoreStatusLineFocus(input: {
   trigger: HTMLElement | null;
   row: HTMLElement | null;
   neighborRow: HTMLElement | null;
+  sectionRegion?: HTMLElement | null;
   activeElement?: Element | null;
 }): boolean {
   const active =
@@ -29,11 +30,16 @@ export function tryRestoreStatusLineFocus(input: {
   }
   const opts: FocusOptions = { preventScroll: true };
   if (focusEnabledButtonIn(input.container, opts)) return true;
+  const section =
+    input.sectionRegion ??
+    (input.row?.closest("[data-task-list-region]") instanceof HTMLElement
+      ? (input.row.closest("[data-task-list-region]") as HTMLElement)
+      : null);
   if (
     focusReasonableListNeighbor(
       input.row,
       input.neighborRow,
-      input.container,
+      section,
       opts,
     )
   ) {

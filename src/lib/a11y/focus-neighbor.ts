@@ -20,6 +20,7 @@ export function isExcludedTaskListFocusTarget(el: Element): boolean {
   ) {
     return true;
   }
+  if (el.matches("[data-task-list-focus-fallback]")) return false;
   if (el.matches("h1,h2,h3,h4,[role='heading']")) return true;
   return false;
 }
@@ -81,37 +82,34 @@ export function findFocusTargetInTaskRow(row: HTMLElement): HTMLElement | null {
   return null;
 }
 
+export function focusTaskListRegionFallback(
+  sectionRegion: HTMLElement | null,
+  focusOptions?: FocusOptions,
+): boolean {
+  if (!sectionRegion?.isConnected) return false;
+  const target = sectionRegion.querySelector<HTMLElement>(
+    "[data-task-list-focus-fallback]",
+  );
+  if (!target) return false;
+  target.focus(focusOptions);
+  return true;
+}
+
 /**
- * Quando a seção some: outro controle de status na página ou cabeçalho focável da lista.
+ * Quando a seção fica sem vizinho: alvo estável da própria região (lista vazia).
  */
 export function focusPageStatusFallback(
   fromRow: HTMLElement | null,
-  ownControl: HTMLElement | null,
+  _ownControl: HTMLElement | null,
+  sectionRegion: HTMLElement | null = null,
   focusOptions?: FocusOptions,
 ): boolean {
-  const fromControl =
-    ownControl ?? fromRow?.querySelector("[data-status-line-control]");
-  if (fromControl instanceof HTMLElement) {
-    const controls = document.querySelectorAll("[data-status-line-control]");
-    for (const node of controls) {
-      if (!(node instanceof HTMLElement)) continue;
-      if (node === fromControl || fromControl.contains(node)) continue;
-      if (focusEnabledButtonIn(node, focusOptions)) return true;
-    }
-  }
-
   const section =
-    fromRow?.closest("section") ??
-    fromRow?.closest("[data-task-list-region]") ??
-    null;
-  const heading = section?.querySelector<HTMLElement>(
-    'h2[tabindex="-1"]',
-  );
-  if (heading && !isExcludedTaskListFocusTarget(heading)) {
-    heading.focus(focusOptions);
-    return true;
-  }
-  return false;
+    sectionRegion ??
+    (fromRow?.closest("[data-task-list-region]") instanceof HTMLElement
+      ? (fromRow.closest("[data-task-list-region]") as HTMLElement)
+      : null);
+  return focusTaskListRegionFallback(section, focusOptions);
 }
 
 /**
@@ -121,7 +119,7 @@ export function focusPageStatusFallback(
 export function focusReasonableListNeighbor(
   row: HTMLElement | null,
   prefetchedNeighbor: HTMLElement | null = null,
-  ownControl: HTMLElement | null = null,
+  sectionRegion: HTMLElement | null = null,
   focusOptions?: FocusOptions,
 ): boolean {
   const neighbor =
@@ -135,5 +133,27 @@ export function focusReasonableListNeighbor(
       return true;
     }
   }
-  return focusPageStatusFallback(row, ownControl, focusOptions);
+  return focusPageStatusFallback(row, null, sectionRegion, focusOptions);
+}
+
+/** Repasse de foco na desmontagem: vizinha ou fallback da seção, nunca o controle que sai. */
+export function focusAfterStatusLineUnmount(
+  handoff: {
+    neighborRow: HTMLElement | null;
+    row: HTMLElement | null;
+    sectionRegion: HTMLElement | null;
+  },
+  focusOptions?: FocusOptions,
+): boolean {
+  if (
+    focusReasonableListNeighbor(
+      handoff.row,
+      handoff.neighborRow,
+      handoff.sectionRegion,
+      focusOptions,
+    )
+  ) {
+    return true;
+  }
+  return focusTaskListRegionFallback(handoff.sectionRegion, focusOptions);
 }
