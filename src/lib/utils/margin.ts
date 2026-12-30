@@ -1,4 +1,5 @@
 import type { PillVariant } from "@/components/ui/Pill";
+import { formatFinancialPercentWhole } from "@/lib/utils/financial-percent";
 
 export type MarginLevel = "positive" | "low" | "negative";
 
@@ -34,7 +35,9 @@ export function marginVariant(level: MarginLevel): PillVariant {
       : "critical";
 }
 
-export function formatMarginPct(pct: number | null): string {
-  if (pct === null) return "—";
-  return `${pct.toFixed(0)}%`;
+export function formatMarginPct(
+  pct: number | null,
+  options?: { hidden?: boolean },
+): string {
+  return formatFinancialPercentWhole(pct, options);
 }

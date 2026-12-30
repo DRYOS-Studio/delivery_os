@@ -1,4 +1,8 @@
 import type { OperationCostBreakdown } from "@/lib/db/queries/operation-costs";
+import {
+  formatFinancialPercent,
+  type FormatFinancialPercentOptions,
+} from "@/lib/utils/financial-percent";
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
 
 export const RECURRING_MARGIN_ALERT_THRESHOLD_PCT = 55;
@@ -37,12 +41,11 @@ export function recurringMarginBelowAlert(pct: number): boolean {
   return pct < RECURRING_MARGIN_ALERT_THRESHOLD_PCT;
 }
 
-export function formatRecurringMarginPct(pct: number | null): string {
-  if (pct === null) return "—";
-  return `${pct.toLocaleString("pt-BR", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })}%`;
+export function formatRecurringMarginPct(
+  pct: number | null,
+  options?: Pick<FormatFinancialPercentOptions, "hidden">,
+): string {
+  return formatFinancialPercent(pct, { ...options, fractionDigits: 1 });
 }
 
 type OpSlice = {

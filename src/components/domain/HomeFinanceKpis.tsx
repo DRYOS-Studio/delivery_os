@@ -2,7 +2,7 @@ import Link from "next/link";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
 import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
 
@@ -44,18 +44,23 @@ export function HomeFinanceKpisDisplay({
   cashFlow,
   dre,
   overdueCount,
-}: DisplayProps) {
+  cashBalanceLabel,
+  dreNetProfitLabel,
+}: DisplayProps & {
+  cashBalanceLabel: string;
+  dreNetProfitLabel: string;
+}) {
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-w-4xl">
       <FinanceMetricLink
         href="/admin/financeiro"
         label="Caixa hoje"
-        value={formatMoneyBR(cashFlow.balance)}
+        value={cashBalanceLabel}
       />
       <FinanceMetricLink
         href="/admin/financeiro"
         label="Lucro líquido do mês"
-        value={formatMoneyBR(dre.netProfit)}
+        value={dreNetProfitLabel}
         hint="Meta R$ 25k"
         {...(dre.netProfit < 0 ? { variant: "critical" as const } : {})}
       />
@@ -82,9 +87,10 @@ export async function HomeFinanceKpis({
   competenceYm: string;
   overdueCount: number;
 }) {
-  const [cashFlow, dre] = await Promise.all([
+  const [cashFlow, dre, ff] = await Promise.all([
     loadRealCashFlowSummary(asOf),
     loadDreCompetenceSummary(competenceYm),
+    getFinancialFormatters(),
   ]);
 
   return (
@@ -92,6 +98,8 @@ export async function HomeFinanceKpis({
       cashFlow={cashFlow}
       dre={dre}
       overdueCount={overdueCount}
+      cashBalanceLabel={ff.money(cashFlow.balance)}
+      dreNetProfitLabel={ff.money(dre.netProfit)}
     />
   );
 }

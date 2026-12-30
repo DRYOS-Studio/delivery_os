@@ -16,7 +16,8 @@ import {
 import { formatDateBR } from "@/lib/utils/date";
 import { getInitials } from "@/lib/utils/initials";
 import { isCommissionPercentCost } from "@/lib/utils/operation-cost-amount";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
+import type { FinancialFormatters } from "@/lib/financial-privacy/formatters";
 import { operationCostEditPath } from "@/lib/utils/operation-cost-routes";
 import { computeMargin, type MarginResult } from "@/lib/utils/margin";
 
@@ -32,12 +33,14 @@ function CostRow({
   idx,
   totalRows,
   upcoming,
+  ff,
 }: {
   operationId: string;
   c: OperationCostRow;
   idx: number;
   totalRows: number;
   upcoming: boolean;
+  ff: FinancialFormatters;
 }) {
   return (
     <li
@@ -77,11 +80,11 @@ function CostRow({
               })}
               %{" "}
               <span className="text-mute">
-                ({formatMoneyBR(c.monthlyAmount)})
+                ({ff.money(c.monthlyAmount)})
               </span>
             </span>
           ) : (
-            formatMoneyBR(c.monthlyAmount)
+            ff.money(c.monthlyAmount)
           )}
         </div>
         <div className="md:col-span-2">
@@ -105,11 +108,12 @@ function CostRow({
   );
 }
 
-export function CostsTab({
+export async function CostsTab({
   operationId,
   snapshot,
   monthlyRecurringRevenue,
 }: Props) {
+  const ff = await getFinancialFormatters();
   const {
     adHocMonthly,
     categorySubtotals,
@@ -139,23 +143,25 @@ export function CostsTab({
             Total mensal (vigente hoje)
           </h2>
           <p className="font-display text-3xl font-semibold text-ink">
-            {formatMoneyBR(totalMonthly)}
+            {ff.money(totalMonthly)}
           </p>
         </div>
         <p className="font-mono text-[10px] uppercase tracking-wide text-mute">
-          Custos mensais {formatMoneyBR(adHocMonthly)} · Alocações{" "}
-          {formatMoneyBR(allocationsTotal)}
+          Custos mensais {ff.money(adHocMonthly)} · Alocações{" "}
+          {ff.money(allocationsTotal)}
           {taxMonthlyAmount > 0 ? (
             <>
               {" "}
-              · Impostos {formatMoneyBR(taxMonthlyAmount)}
-              {taxRatePct !== null ? ` (${taxRatePct}%)` : ""}
+              · Impostos {ff.money(taxMonthlyAmount)}
+              {taxRatePct !== null
+                ? ` (${ff.financialPercent(taxRatePct, 2)})`
+                : ""}
             </>
           ) : null}
         </p>
         {adHocOnceTotal > 0 && (
           <p className="font-mono text-[10px] uppercase tracking-wide text-mute mt-1">
-            + Custos únicos no período: {formatMoneyBR(adHocOnceTotal)} (não
+            + Custos únicos no período: {ff.money(adHocOnceTotal)} (não
             entram no mensal)
           </p>
         )}
@@ -169,18 +175,16 @@ export function CostsTab({
                 Total mensal projetado
               </span>
               <span className="font-display text-xl font-semibold text-ink">
-                {formatMoneyBR(projectedBreakdown.totalMonthly)}
+                {ff.money(projectedBreakdown.totalMonthly)}
               </span>
             </div>
             {projectedMargin && (
               <p className="font-body text-xs text-mute">
                 Margem projetada:{" "}
                 {projectedMargin.pct !== null
-                  ? `${projectedMargin.pct.toLocaleString("pt-BR", {
-                      maximumFractionDigits: 1,
-                    })}%`
+                  ? ff.financialPercent(projectedMargin.pct, 1)
                   : "—"}{" "}
-                ({formatMoneyBR(projectedMargin.value)})
+                ({ff.money(projectedMargin.value)})
               </p>
             )}
           </div>
@@ -206,9 +210,7 @@ export function CostsTab({
             </p>
             <p className="font-display text-xl font-semibold text-ink">
               {taxRatePct !== null && taxRatePct > 0
-                ? `${taxRatePct.toLocaleString("pt-BR", {
-                    maximumFractionDigits: 2,
-                  })}%`
+                ? ff.financialPercent(taxRatePct, 2)
                 : "—"}
             </p>
           </div>
@@ -217,7 +219,7 @@ export function CostsTab({
               Imposto mensal (calculado)
             </p>
             <p className="font-display text-2xl font-semibold text-ink">
-              {formatMoneyBR(taxMonthlyAmount)}
+              {ff.money(taxMonthlyAmount)}
             </p>
           </div>
           <p className="font-body text-xs text-mute">
@@ -268,6 +270,7 @@ export function CostsTab({
                   idx={idx}
                   totalRows={allListed.length}
                   upcoming={false}
+                  ff={ff}
                 />
               ))}
               {upcomingCosts.map((c, idx) => (
@@ -278,6 +281,7 @@ export function CostsTab({
                   idx={adHocItems.length + idx}
                   totalRows={allListed.length}
                   upcoming
+                  ff={ff}
                 />
               ))}
             </ul>
@@ -297,14 +301,14 @@ export function CostsTab({
                   >
                     <span>{operationCostCategoryLabel(cat)}</span>
                     <span className="font-mono text-ink">
-                      {formatMoneyBR(val)}
+                      {ff.money(val)}
                     </span>
                   </div>
                 ))}
                 <div className="flex justify-between font-semibold text-ink pt-2 border-t border-line">
                   <span>Total custos mensais</span>
                   <span className="font-display text-lg">
-                    {formatMoneyBR(adHocMonthly)}
+                    {ff.money(adHocMonthly)}
                   </span>
                 </div>
               </div>
@@ -378,14 +382,14 @@ export function CostsTab({
                       {a.fixedMonthlyCost !== null ? (
                         <span className="text-mute-soft">fechado</span>
                       ) : a.hourlyRate !== null ? (
-                        `${formatMoneyBR(a.hourlyRate)}/h`
+                        `${ff.money(a.hourlyRate)}/h`
                       ) : (
                         <span className="text-mute-soft">— sem taxa —</span>
                       )}
                     </div>
                     <div className="md:col-span-3 font-mono text-sm text-ink md:text-right">
                       {a.fixedMonthlyCost !== null || a.hourlyRate !== null ? (
-                        formatMoneyBR(a.monthlyCost)
+                        ff.money(a.monthlyCost)
                       ) : (
                         <span className="text-mute-soft">—</span>
                       )}

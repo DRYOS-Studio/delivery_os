@@ -9,13 +9,13 @@ import type {
   OperationTaskCounts,
   OperationTaskCountsFetchResult,
 } from "@/lib/operations/operation-open-task-counts";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 import {
   statusLabel,
   statusPillVariant,
 } from "@/lib/utils/operation-status";
 
-export function OperationsTable({
+export async function OperationsTable({
   operations,
   hasSearch,
   isAdmin = true,
@@ -28,6 +28,8 @@ export function OperationsTable({
   taskCountsByOperationId?: Record<string, OperationTaskCounts>;
   taskCountsFailed?: boolean;
 }) {
+  const ff = isAdmin ? await getFinancialFormatters() : null;
+
   if (operations.length === 0) {
     return (
       <div className="text-center py-14 border border-line rounded bg-card">
@@ -95,8 +97,8 @@ export function OperationsTable({
                   : {})}
               />
             }
-            {...(isAdmin
-              ? { trailingValue: formatMoneyBR(op.monthlyRecurringRevenue) }
+            {...(isAdmin && ff
+              ? { trailingValue: ff.money(op.monthlyRecurringRevenue) }
               : {})}
           />
         ))}
@@ -135,9 +137,9 @@ export function OperationsTable({
                     {statusLabel(op.status)}
                   </Pill>
                 </Td>
-                {isAdmin && (
+                {isAdmin && ff && (
                   <Td className="font-mono text-xs text-mute">
-                    {formatMoneyBR(op.monthlyRecurringRevenue)}
+                    {ff.money(op.monthlyRecurringRevenue)}
                   </Td>
                 )}
                 <Td>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { upsertContractPriceStepAction } from "@/lib/actions/contract-price-steps";
 import type { ContractPriceStepRow } from "@/lib/db/queries/contract-price-steps";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 import { formatDateBR } from "@/lib/utils/date";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +18,7 @@ export function ContractPriceStepsSection({
   contractId,
   steps,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,8 @@ export function ContractPriceStepsSection({
       <ul className="text-sm space-y-1 mb-3">
         {steps.map((s) => (
           <li key={s.id}>
-            {formatDateBR(s.effectiveFrom)} · {formatMoneyBR(s.monthlyAmount)}
+            {formatDateBR(s.effectiveFrom)} ·{" "}
+            {formatMoneyBR(s.monthlyAmount, { hidden })}
           </li>
         ))}
         {steps.length === 0 ? (

@@ -12,6 +12,7 @@ import {
 } from "@/lib/actions/accounts-payable";
 import type { AccountPayableRow } from "@/lib/db/queries/accounts-payable";
 import { formatDateBR } from "@/lib/utils/date";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
@@ -47,6 +48,7 @@ export function AdminAccountsPayablePanel({
   rows,
   defaultCompetenceYm,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -240,7 +242,7 @@ export function AdminAccountsPayablePanel({
                 </td>
                 <td className="p-2">{formatDateBR(r.competenceMonth)}</td>
                 <td className="p-2">{formatDateBR(r.dueDate)}</td>
-                <td className="p-2">{formatMoneyBR(r.amount)}</td>
+                <td className="p-2">{formatMoneyBR(r.amount, { hidden })}</td>
                 <td className="p-2">
                   <Pill
                     variant={

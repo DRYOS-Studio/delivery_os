@@ -2,7 +2,7 @@ import { HandCoins, Users } from "lucide-react";
 import { Pill } from "@/components/ui/Pill";
 import { Card } from "@/components/ui/Card";
 import type { PartnerPortalSnapshot } from "@/lib/db/queries/partner-portal";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 import { formatDateBR } from "@/lib/utils/date";
 import { clientJourneyLabel, clientJourneyVariant } from "@/lib/utils/client-journey-status";
 import { partnerCommissionLineStatus } from "@/lib/utils/partner-commission-line-status";
@@ -28,7 +28,10 @@ function kindLabel(kind: string): string {
   }
 }
 
-function nextPaymentHeadline(snapshot: PartnerPortalSnapshot): string {
+function nextPaymentHeadline(
+  snapshot: PartnerPortalSnapshot,
+  money: (value: number | null | undefined) => string,
+): string {
   const hasPending = snapshot.totals.pending > 0;
   const day = snapshot.partner?.commissionPaymentDay;
   if (!hasPending) {
@@ -38,16 +41,17 @@ function nextPaymentHeadline(snapshot: PartnerPortalSnapshot): string {
     return "Próximo pagamento: data a definir";
   }
   if (snapshot.nextPayment.date) {
-    return `Próximo pagamento: ${formatDateBR(snapshot.nextPayment.date)} · ${formatMoneyBR(snapshot.nextPayment.total)}`;
+    return `Próximo pagamento: ${formatDateBR(snapshot.nextPayment.date)} · ${money(snapshot.nextPayment.total)}`;
   }
   return "Próximo pagamento: data a definir";
 }
 
-export function PartnerPortalDashboard({
+export async function PartnerPortalDashboard({
   snapshot,
   heading,
   subheading,
-}: Props): React.JSX.Element {
+}: Props): Promise<React.JSX.Element> {
+  const ff = await getFinancialFormatters();
   const partnerName = snapshot.partner?.name ?? "Parceiro";
 
   return (
@@ -63,26 +67,26 @@ export function PartnerPortalDashboard({
       </header>
 
       <p className="text-sm text-ink-soft border border-line rounded bg-card px-4 py-3">
-        {nextPaymentHeadline(snapshot)}
+        {nextPaymentHeadline(snapshot, ff.money)}
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card className="p-4">
           <p className="font-mono text-[10px] text-mute uppercase">A receber</p>
           <p className="font-display text-xl text-ink font-semibold mt-1">
-            {formatMoneyBR(snapshot.totals.pending)}
+            {ff.money(snapshot.totals.pending)}
           </p>
         </Card>
         <Card className="p-4">
           <p className="font-mono text-[10px] text-mute uppercase">Já pago</p>
           <p className="font-display text-xl text-ink font-semibold mt-1">
-            {formatMoneyBR(snapshot.totals.paid)}
+            {ff.money(snapshot.totals.paid)}
           </p>
         </Card>
         <Card className="p-4">
           <p className="font-mono text-[10px] text-mute uppercase">Total gerado</p>
           <p className="font-display text-xl text-ink font-semibold mt-1">
-            {formatMoneyBR(snapshot.totals.due)}
+            {ff.money(snapshot.totals.due)}
           </p>
         </Card>
       </div>
@@ -130,17 +134,17 @@ export function PartnerPortalDashboard({
                         <div className="flex flex-wrap gap-3 text-sm">
                           <span>
                             Devido:{" "}
-                            <strong className="text-ink">{formatMoneyBR(line.dueAmount)}</strong>
+                            <strong className="text-ink">{ff.money(line.dueAmount)}</strong>
                           </span>
                           <span>
                             Pago:{" "}
-                            <strong className="text-ink">{formatMoneyBR(line.paidAmount)}</strong>
+                            <strong className="text-ink">{ff.money(line.paidAmount)}</strong>
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <HandCoins className="w-3.5 h-3.5 text-sage-deep" strokeWidth={1.75} />
                             Pendente:{" "}
                             <strong className="text-ink">
-                              {formatMoneyBR(line.pendingAmount)}
+                              {ff.money(line.pendingAmount)}
                             </strong>
                           </span>
                           {line.pendingAmount > 0 && line.kind !== "ajuste_manual" ? (

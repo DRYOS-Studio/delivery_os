@@ -22,6 +22,7 @@ import {
 } from "@/lib/utils/operation-cost-amount";
 import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
 import { partnerCommissionReferenceTaxPctForActivated } from "@/lib/utils/partner-commission-rules";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = (
@@ -67,6 +68,7 @@ function todayISO(): string {
 }
 
 export function CostForm(props: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const isEdit = props.mode === "edit";
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -317,7 +319,7 @@ export function CostForm(props: Props): React.JSX.Element {
                       props.operationMrr,
                       refPct,
                     );
-                    return `Base = recebido menos ${refPct}% de referência (imposto real da operação não entra). MRR ${formatMoneyBR(props.operationMrr)} → base ${formatMoneyBR(base)}.`;
+                    return `Base = recebido menos ${refPct}% de referência (imposto real da operação não entra). MRR ${formatMoneyBR(props.operationMrr, { hidden })} → base ${formatMoneyBR(base, { hidden })}.`;
                   })()
                 : "Operação sem MRR: o valor calculado fica R$ 0 até definir MRR."
             }
@@ -333,7 +335,7 @@ export function CostForm(props: Props): React.JSX.Element {
             />
             {commissionPreview !== null && (
               <p className="font-mono text-xs text-mute mt-1">
-                ≈ {formatMoneyBR(commissionPreview)} / mês
+                ≈ {formatMoneyBR(commissionPreview, { hidden })} / mês
               </p>
             )}
           </Field>

@@ -11,6 +11,7 @@ import { RowDeleteButton } from "@/components/domain/RowDeleteButton";
 import { RowEditLink } from "@/components/domain/RowEditLink";
 import { clientCacCategoryLabel } from "@/lib/utils/client-cac-category";
 import { formatDateBR } from "@/lib/utils/date";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
@@ -24,6 +25,7 @@ export function ClientCacSection({
   items,
   totalCac,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +59,7 @@ export function ClientCacSection({
       <p className="text-sm text-mute mb-4">
         Total CAC:{" "}
         <span className="font-mono text-ink font-semibold">
-          {formatMoneyBR(totalCac)}
+          {formatMoneyBR(totalCac, { hidden })}
         </span>
       </p>
 
@@ -85,7 +87,7 @@ export function ClientCacSection({
               </div>
               <div className="flex flex-col items-end gap-2 shrink-0">
                 <p className="font-mono text-sm text-ink">
-                  {formatMoneyBR(item.amount)}
+                  {formatMoneyBR(item.amount, { hidden })}
                 </p>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <RowEditLink

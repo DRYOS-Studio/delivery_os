@@ -16,6 +16,7 @@ import {
 import { matchesDefaultFinanceMonthView } from "@/lib/utils/admin-finance-view";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
@@ -37,6 +38,7 @@ export function AdminFinanceReceivablesPanel({
   summary,
   clientOptions,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -174,13 +176,13 @@ export function AdminFinanceReceivablesPanel({
                     {formatDateBR(r.dueDate)}
                   </td>
                   <td className="px-3 py-2 text-right font-mono">
-                    {formatMoneyBR(r.netDue)}
+                    {formatMoneyBR(r.netDue, { hidden })}
                   </td>
                   <td className="px-3 py-2 text-right font-mono">
-                    {formatMoneyBR(r.paidAmount ?? 0)}
+                    {formatMoneyBR(r.paidAmount ?? 0, { hidden })}
                   </td>
                   <td className="px-3 py-2 text-right font-mono font-semibold">
-                    {formatMoneyBR(r.openAmount)}
+                    {formatMoneyBR(r.openAmount, { hidden })}
                   </td>
                   <td className="px-3 py-2">
                     <Pill variant={overdue ? "critical" : r.effectiveStatus === "paga" ? "sage" : "warning"}>
@@ -316,13 +318,15 @@ function Metric({
   hint?: string;
   critical?: boolean;
 }): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
+
   return (
     <div className="bg-card border border-line rounded p-4">
       <p className="font-mono text-[10px] uppercase text-mute">{label}</p>
       <p
         className={`font-display text-2xl font-semibold ${critical ? "text-critical" : "text-ink"}`}
       >
-        {formatMoneyBR(value)}
+        {formatMoneyBR(value, { hidden })}
       </p>
       {hint && <p className="text-[10px] text-mute mt-1">{hint}</p>}
     </div>

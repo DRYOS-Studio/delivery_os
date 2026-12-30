@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { MetricCard } from "@/components/ui/MetricCard";
 import type { DashboardSummary } from "@/lib/db/queries/dashboard";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 
 type HomeFinanceKpis = {
   cashBalance: number;
@@ -42,7 +42,9 @@ function FinanceMetricLink({
   );
 }
 
-export function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
+export async function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
+  const ff = isAdmin && finance ? await getFinancialFormatters() : null;
+
   return (
     <div
       className={`grid grid-cols-2 md:grid-cols-3 gap-3 ${
@@ -57,17 +59,17 @@ export function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
         {...(summary.frentesStale > 0 ? { variant: "warning" as const } : {})}
       />
       <MetricCard label="Tasks abertas" value={summary.openTasks} />
-      {isAdmin && finance && (
+      {isAdmin && finance && ff && (
         <>
           <FinanceMetricLink
             href="/admin/financeiro"
             label="Caixa hoje"
-            value={formatMoneyBR(finance.cashBalance)}
+            value={ff.money(finance.cashBalance)}
           />
           <FinanceMetricLink
             href="/admin/financeiro"
             label="Lucro líquido do mês"
-            value={formatMoneyBR(finance.dreNetProfit)}
+            value={ff.money(finance.dreNetProfit)}
             hint="Meta R$ 25k"
             {...(finance.dreNetProfit < 0
               ? { variant: "critical" as const }

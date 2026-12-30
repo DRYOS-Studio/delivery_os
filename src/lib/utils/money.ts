@@ -1,3 +1,5 @@
+import { MASK_MONEY_BRL } from "@/lib/financial-privacy/constants";
+
 const BR = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -5,8 +7,16 @@ const BR = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2,
 });
 
-export function formatMoneyBR(value: number | null | undefined): string {
+export type FormatMoneyOptions = {
+  hidden?: boolean;
+};
+
+export function formatMoneyBR(
+  value: number | null | undefined,
+  options?: FormatMoneyOptions,
+): string {
   if (value === null || value === undefined) return "—";
+  if (options?.hidden) return MASK_MONEY_BRL;
   return BR.format(value);
 }
 

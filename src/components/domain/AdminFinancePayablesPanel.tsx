@@ -19,6 +19,7 @@ import {
 } from "@/lib/utils/finance-payable-status";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
@@ -36,6 +37,7 @@ export function AdminFinancePayablesPanel({
   clientOptions,
   partnerOptions,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -244,7 +246,7 @@ export function AdminFinancePayablesPanel({
                     {formatDateBR(r.dueDate)}
                   </td>
                   <td className="px-3 py-2 text-right font-mono">
-                    {formatMoneyBR(r.amount)}
+                    {formatMoneyBR(r.amount, { hidden })}
                   </td>
                   <td className="px-3 py-2">
                     <StatusPill status={r.uiStatus} overdue={overdue} />
@@ -412,13 +414,15 @@ function Metric({
   hint?: string;
   critical?: boolean;
 }): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
+
   return (
     <div className="bg-card border border-line rounded p-4">
       <p className="font-mono text-[10px] uppercase text-mute">{label}</p>
       <p
         className={`font-display text-2xl font-semibold ${critical ? "text-critical" : "text-ink"}`}
       >
-        {formatMoneyBR(value)}
+        {formatMoneyBR(value, { hidden })}
       </p>
       {hint && <p className="text-[10px] text-mute mt-1">{hint}</p>}
     </div>

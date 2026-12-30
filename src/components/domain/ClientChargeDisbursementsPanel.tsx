@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
@@ -34,6 +35,7 @@ export function ClientChargeDisbursementsPanel({
   partners,
   disbursements,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export function ClientChargeDisbursementsPanel({
                           {d.category === "comissao" ? "Comissão" : "Outros"}
                           {d.partnerName ? ` · ${d.partnerName}` : ""}
                           {" — "}
-                          <span className="font-medium">{formatMoneyBR(d.amount)}</span>
+                          <span className="font-medium">{formatMoneyBR(d.amount, { hidden })}</span>
                         </p>
                         {d.description && (
                           <p className="text-xs text-mute">{d.description}</p>

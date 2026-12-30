@@ -2,6 +2,7 @@ import { LogOut } from "lucide-react";
 import { signOutAction } from "@/lib/actions/auth";
 import { getProfile } from "@/lib/auth/server";
 import { SidebarNav } from "@/components/layout/SidebarNav";
+import { FinancialPrivacyAppChrome } from "@/components/financial-privacy/FinancialPrivacyAppChrome";
 import { SidebarSearchTrigger } from "@/components/layout/SidebarSearchTrigger";
 import { Avatar } from "@/components/ui/Avatar";
 import { Pill } from "@/components/ui/Pill";
@@ -53,6 +54,8 @@ export async function Sidebar() {
       </div>
 
       <SidebarSearchTrigger />
+
+      {isAdmin ? <FinancialPrivacyAppChrome placement="sidebar" /> : null}
 
       <SidebarNav
         clientsCount={clientsCount}

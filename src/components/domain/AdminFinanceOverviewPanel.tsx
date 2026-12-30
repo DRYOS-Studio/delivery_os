@@ -5,7 +5,8 @@ import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
 import type { FinanceOverviewAlert } from "@/lib/utils/admin-finance-overview-alerts";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
+import type { FinancialFormatters } from "@/lib/financial-privacy/formatters";
 import { AdminFinanceCompetencePicker } from "@/components/domain/AdminFinanceCompetencePicker";
 import { AdminFinanceClarityPanel } from "@/components/domain/AdminFinanceClarityPanel";
 import { AdminRealCashFlowPanel } from "@/components/domain/AdminRealCashFlowPanel";
@@ -19,13 +20,17 @@ type Props = {
   alerts: FinanceOverviewAlert[];
 };
 
-function marginPct(dre: DreCompetenceSummary): string {
+function marginPct(
+  dre: DreCompetenceSummary,
+  ff: FinancialFormatters,
+): string {
   if (dre.revenue <= 0) return "—";
-  return `${((dre.netProfit / dre.revenue) * 100).toFixed(1)}%`;
+  return ff.financialPercent((dre.netProfit / dre.revenue) * 100, 1);
 }
 
 function projectionHints(
   cashFlow: RealCashFlowSummary,
+  ff: FinancialFormatters,
 ): string | undefined {
   const das = cashFlow.upcomingEvents.filter((e) => e.kind === "das");
   const comm = cashFlow.upcomingEvents.filter(
@@ -34,27 +39,28 @@ function projectionHints(
   const parts: string[] = [];
   if (das.length > 0) {
     parts.push(
-      `DAS ${formatMoneyBR(das.reduce((s, e) => s + e.amount, 0))} na janela`,
+      `DAS ${ff.money(das.reduce((s, e) => s + e.amount, 0))} na janela`,
     );
   }
   if (comm.length > 0) {
     parts.push(
-      `Comissões ${formatMoneyBR(comm.reduce((s, e) => s + e.amount, 0))} na janela`,
+      `Comissões ${ff.money(comm.reduce((s, e) => s + e.amount, 0))} na janela`,
     );
   }
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
-export function AdminFinanceOverviewPanel({
+export async function AdminFinanceOverviewPanel({
   competenceYm,
   dre,
   cashFlow,
   receivablesSummary,
   settings,
   alerts,
-}: Props): React.JSX.Element {
-  const margin = marginPct(dre);
-  const projHint = projectionHints(cashFlow);
+}: Props): Promise<React.JSX.Element> {
+  const ff = await getFinancialFormatters();
+  const margin = marginPct(dre, ff);
+  const projHint = projectionHints(cashFlow, ff);
 
   return (
     <div className="space-y-6" data-testid="finance-overview">
@@ -63,27 +69,27 @@ export function AdminFinanceOverviewPanel({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard
           label="Saldo em caixa hoje"
-          value={formatMoneyBR(cashFlow.balance)}
+          value={ff.money(cashFlow.balance)}
           hint={
             settings.initialCashDate && settings.initialCashBalance !== null
-              ? `Base ${formatMoneyBR(settings.initialCashBalance)} em ${formatDateBR(settings.initialCashDate)}`
+              ? `Base ${ff.money(settings.initialCashBalance)} em ${formatDateBR(settings.initialCashDate)}`
               : "Configure o saldo inicial em Configurações"
           }
         />
         <KpiCard
           label="Caixa projetado em 30 dias"
-          value={formatMoneyBR(cashFlow.projected30dBalance)}
+          value={ff.money(cashFlow.projected30dBalance)}
           hint={projHint ?? "Projeção a partir do caixa de hoje"}
         />
         <KpiCard
           label="Lucro líquido do mês"
-          value={formatMoneyBR(dre.netProfit)}
-          hint={`Margem ${margin} · Gap meta ${formatMoneyBR(dre.goalGap)}`}
+          value={ff.money(dre.netProfit)}
+          hint={`Margem ${margin} · Gap meta ${ff.money(dre.goalGap)}`}
         />
         <KpiCard
           label="Recebíveis em atraso / a vencer no mês"
-          value={formatMoneyBR(receivablesSummary.overdueTotal)}
-          secondary={formatMoneyBR(receivablesSummary.toReceiveThisMonth)}
+          value={ff.money(receivablesSummary.overdueTotal)}
+          secondary={ff.money(receivablesSummary.toReceiveThisMonth)}
           secondaryLabel="A receber no mês"
           critical={receivablesSummary.overdueTotal > 0}
         />
@@ -108,9 +114,10 @@ export function AdminFinanceOverviewPanel({
         summary={cashFlow}
         initialCashBalance={settings.initialCashBalance}
         initialCashDate={settings.initialCashDate}
+        ff={ff}
       />
 
-      <AdminFinanceClarityPanel dre={dre} dreOnly />
+      <AdminFinanceClarityPanel dre={dre} dreOnly ff={ff} />
     </div>
   );
 }

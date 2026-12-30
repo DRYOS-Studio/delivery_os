@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Pill } from "@/components/ui/Pill";
 import { Button } from "@/components/ui/Button";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 import { formatDateBR, formatDateShortBR } from "@/lib/utils/date";
 import {
@@ -53,6 +54,7 @@ export function AdminRealCashFlowProjection30d({
   projected30dBalance,
   upcomingEvents,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const [filter, setFilter] = useState<FilterMode>("all");
   const [expanded, setExpanded] = useState(false);
 
@@ -102,7 +104,7 @@ export function AdminRealCashFlowProjection30d({
         {nadir ? (
           <span className="text-[11px] px-2 py-0.5 rounded border border-danger/30 bg-critical-bg text-danger tabular-nums">
             Caixa negativo em {formatDateShortBR(nadir.date)} (mín.{" "}
-            {formatMoneyBR(nadir.balance)})
+            {formatMoneyBR(nadir.balance, { hidden })})
           </span>
         ) : null}
       </div>
@@ -113,7 +115,7 @@ export function AdminRealCashFlowProjection30d({
             Entradas 30d
           </p>
           <p className="text-sm font-medium text-ok tabular-nums">
-            {formatMoneyBR(projected30dIn)}
+            {formatMoneyBR(projected30dIn, { hidden })}
           </p>
         </div>
         <div className="rounded border border-line bg-surface/50 px-3 py-2">
@@ -121,7 +123,7 @@ export function AdminRealCashFlowProjection30d({
             Saídas 30d
           </p>
           <p className="text-sm font-medium text-warning tabular-nums">
-            {formatMoneyBR(projected30dOut)}
+            {formatMoneyBR(projected30dOut, { hidden })}
           </p>
         </div>
         <div className="rounded border border-line bg-surface/50 px-3 py-2">
@@ -134,7 +136,7 @@ export function AdminRealCashFlowProjection30d({
               projected30dBalance < 0 ? "text-danger" : "text-ink",
             )}
           >
-            {formatMoneyBR(projected30dBalance)}
+            {formatMoneyBR(projected30dBalance, { hidden })}
           </p>
         </div>
       </div>
@@ -207,7 +209,7 @@ export function AdminRealCashFlowProjection30d({
                         )}
                       >
                         {ev.direction === "in" ? "+" : "−"}
-                        {formatMoneyBR(ev.amount)}
+                        {formatMoneyBR(ev.amount, { hidden })}
                       </td>
                       <td
                         className={cn(
@@ -215,7 +217,7 @@ export function AdminRealCashFlowProjection30d({
                           ev.balanceAfter < 0 ? "text-danger" : "text-ink",
                         )}
                       >
-                        {formatMoneyBR(ev.balanceAfter)}
+                        {formatMoneyBR(ev.balanceAfter, { hidden })}
                       </td>
                     </tr>
                   ))

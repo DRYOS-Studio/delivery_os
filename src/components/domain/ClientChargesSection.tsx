@@ -33,6 +33,7 @@ import {
 import { summarizeClientCash } from "@/lib/utils/client-cash-summary";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
@@ -78,6 +79,7 @@ export function ClientChargesSection({
   partners = [],
   disbursements = [],
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -185,10 +187,14 @@ export function ClientChargesSection({
 
       <p className="text-xs text-mute mb-4">
         MRR cadastrado (operações):{" "}
-        <span className="font-mono text-ink">{formatMoneyBR(registeredMrr)}</span>
+        <span className="font-mono text-ink">
+          {formatMoneyBR(registeredMrr, { hidden })}
+        </span>
         {" · "}
         Contratos vigentes (mensal):{" "}
-        <span className="font-mono text-ink">{formatMoneyBR(contractsMrr)}</span>
+        <span className="font-mono text-ink">
+          {formatMoneyBR(contractsMrr, { hidden })}
+        </span>
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -473,6 +479,7 @@ function ClientChargeRowItem({
   onOpenPayForm: () => void;
   onClosePayForm: () => void;
 }): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const canDelete = canHardDeleteClientCharge(c);
   const canUndo = canUndoClientChargePayment(c);
   const hasPay = chargeHasPaymentRecorded(c);
@@ -489,10 +496,10 @@ function ClientChargeRowItem({
             {TYPE_LABEL[c.chargeType]}{" "}
             {showDiscount ? (
               <span className="text-mute font-normal">
-                bruto {formatMoneyBR(c.amount)}
+                bruto {formatMoneyBR(c.amount, { hidden })}
               </span>
             ) : (
-              <span className="font-normal">{formatMoneyBR(c.netDue)}</span>
+              <span className="font-normal">{formatMoneyBR(c.netDue, { hidden })}</span>
             )}
           </p>
           {showDiscount && (
@@ -500,8 +507,8 @@ function ClientChargeRowItem({
               Desconto{" "}
               {c.discountKind === "percent" && c.discountInput !== null
                 ? `${c.discountInput}%`
-                : formatMoneyBR(c.discountAmount)}{" "}
-              → líquido {formatMoneyBR(c.netDue)}
+                : formatMoneyBR(c.discountAmount, { hidden })}{" "}
+              → líquido {formatMoneyBR(c.netDue, { hidden })}
             </p>
           )}
           <p className="font-mono text-[10px] text-mute">
@@ -629,7 +636,7 @@ function ClientChargeRowItem({
 
       {c.paidAmount !== null && c.paidAmount > 0 && (
         <p className="text-xs text-mute">
-          Pago {formatMoneyBR(c.paidAmount)}
+          Pago {formatMoneyBR(c.paidAmount, { hidden })}
           {c.paidAt ? ` em ${formatDateBR(c.paidAt)}` : ""}
           {c.paymentMethod ? ` · ${c.paymentMethod}` : ""}
         </p>
@@ -654,13 +661,15 @@ function MetricCard({
   value: number;
   critical?: boolean;
 }): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
+
   return (
     <span className="bg-card border border-line rounded p-4 block">
       <p className="font-mono text-[10px] uppercase text-mute">{label}</p>
       <p
         className={`font-display text-2xl font-semibold ${critical ? "text-critical" : "text-ink"}`}
       >
-        {formatMoneyBR(value)}
+        {formatMoneyBR(value, { hidden })}
       </p>
     </span>
   );

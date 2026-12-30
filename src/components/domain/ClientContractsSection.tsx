@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import type { ClientContractRow } from "@/lib/db/queries/client-contracts";
 import { Button } from "@/components/ui/Button";
 import { formatDateBR } from "@/lib/utils/date";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
@@ -21,6 +22,8 @@ const STATUS_LABEL: Record<ClientContractRow["status"], string> = {
 };
 
 export function ClientContractsSection({ clientId, contracts }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
+
   return (
     <section className="mb-9" data-testid="client-contracts-section">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -48,11 +51,11 @@ export function ClientContractsSection({ clientId, contracts }: Props): React.JS
                 <p className="text-xs text-mute mt-1">
                   {STATUS_LABEL[c.status]}
                   {c.monthlyValue !== null && c.monthlyValue !== undefined && (
-                    <> · {formatMoneyBR(c.monthlyValue)} / mês</>
+                    <> · {formatMoneyBR(c.monthlyValue, { hidden })} / mês</>
                   )}
                   {c.paymentDayOfMonth != null && <> · dia {c.paymentDayOfMonth}</>}
                   {c.implementationFee != null && c.implementationFee > 0 && (
-                    <> · implantação {formatMoneyBR(c.implementationFee)}</>
+                    <> · implantação {formatMoneyBR(c.implementationFee, { hidden })}</>
                   )}
                 </p>
                 <p className="text-xs text-mute">

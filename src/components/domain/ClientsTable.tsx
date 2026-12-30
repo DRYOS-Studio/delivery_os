@@ -9,7 +9,7 @@ import {
 } from "@/components/domain/ClientFinancialOverview";
 import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
 import type { ClientListItem } from "@/lib/db/queries/clients";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 import {
   clientJourneyLabel,
   clientJourneyVariant,
@@ -22,12 +22,17 @@ type Props = {
   financialByClientId?: Map<string, EnrichedClientFinancialSummary>;
 };
 
-export function ClientsTable({
+export async function ClientsTable({
   clients,
   hasSearch,
   isAdmin = true,
   financialByClientId,
 }: Props) {
+  const ff =
+    isAdmin && financialByClientId
+      ? await getFinancialFormatters()
+      : null;
+
   if (clients.length === 0) {
     return (
       <div className="text-center py-14 border border-line rounded bg-card">
@@ -86,7 +91,10 @@ export function ClientsTable({
             }
             meta={
               isAdmin && financialByClientId?.get(c.id) ? (
-                <ClientFinancialCompact financial={financialByClientId.get(c.id)!} />
+                <ClientFinancialCompact
+                  financial={financialByClientId.get(c.id)!}
+                  financialHidden={ff!.hidden}
+                />
               ) : undefined
             }
           />
@@ -129,16 +137,19 @@ export function ClientsTable({
                 {isAdmin && financialByClientId && (
                   <>
                     <Td className="font-mono text-xs text-ink">
-                      {formatMoneyBR(financialByClientId.get(c.id)?.mrrTotal ?? 0)}
+                      {ff!.money(
+                        financialByClientId.get(c.id)?.mrrTotal ?? 0,
+                      )}
                     </Td>
                     <Td className="font-mono text-xs text-ink">
-                      {formatMoneyBR(
+                      {ff!.money(
                         financialByClientId.get(c.id)?.ltvReceived ?? 0,
                       )}
                     </Td>
                     <Td className="font-mono text-xs text-ink">
                       <RecurringMarginListIndicators
                         margin={financialByClientId.get(c.id)!.recurringMargin}
+                        financialHidden={ff!.hidden}
                       />
                       {financialByClientId.get(c.id)?.contractMrrMismatch ? (
                         <span

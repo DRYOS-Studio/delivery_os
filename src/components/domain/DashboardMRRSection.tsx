@@ -1,6 +1,6 @@
 import { HorizontalBarChart } from "@/components/ui/HorizontalBarChart";
 import type { ClientMRR } from "@/lib/db/queries/dashboard";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 
 type Props = {
   mrrTotal: number;
@@ -8,11 +8,12 @@ type Props = {
   topClients: ClientMRR[];
 };
 
-export function DashboardMRRSection({
+export async function DashboardMRRSection({
   mrrTotal,
   activeOperations,
   topClients,
 }: Props) {
+  const ff = await getFinancialFormatters();
   const chartData = topClients.map((c) => ({ label: c.name, value: c.mrr }));
   const opsLabel =
     activeOperations === 1 ? "operação ativa" : "operações ativas";
@@ -24,7 +25,7 @@ export function DashboardMRRSection({
       </h2>
       <div className="flex flex-col gap-2 p-5 bg-surface border border-line rounded-sm min-w-0">
         <p className="font-mono text-[10px] uppercase tracking-wide text-mute">
-          Top clientes por MRR · MRR contratado: {formatMoneyBR(mrrTotal)} ·{" "}
+          Top clientes por MRR · MRR contratado: {ff.money(mrrTotal)} ·{" "}
           {activeOperations} {opsLabel}
         </p>
         <HorizontalBarChart

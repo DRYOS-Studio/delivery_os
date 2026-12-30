@@ -1,5 +1,5 @@
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
-import { formatMoneyBR } from "@/lib/utils/money";
+import type { FinancialFormatters } from "@/lib/financial-privacy/formatters";
 import { formatDateBR } from "@/lib/utils/date";
 import { AdminRealCashFlowProjection30d } from "@/components/domain/AdminRealCashFlowProjection30d";
 
@@ -7,12 +7,14 @@ type Props = {
   summary: RealCashFlowSummary & { asOf: string };
   initialCashBalance: number | null;
   initialCashDate: string | null;
+  ff: FinancialFormatters;
 };
 
 export function AdminRealCashFlowPanel({
   summary,
   initialCashBalance,
   initialCashDate,
+  ff,
 }: Props): React.JSX.Element {
   return (
     <section
@@ -22,31 +24,31 @@ export function AdminRealCashFlowPanel({
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Caixa acumulado</p>
         <p className="font-display text-xl font-semibold text-ink">
-          {formatMoneyBR(summary.balance)}
+          {ff.money(summary.balance)}
         </p>
         <p className="text-xs text-mute">
           até {formatDateBR(summary.asOf)}
           {initialCashDate && initialCashBalance !== null
-            ? ` · base ${formatMoneyBR(initialCashBalance)} em ${formatDateBR(initialCashDate)}`
+            ? ` · base ${ff.money(initialCashBalance)} em ${formatDateBR(initialCashDate)}`
             : ""}
         </p>
       </div>
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Entradas liquidadas</p>
         <p className="font-display text-xl font-semibold text-ok">
-          {formatMoneyBR(summary.cashIn)}
+          {ff.money(summary.cashIn)}
         </p>
       </div>
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Saídas pagas</p>
         <p className="font-display text-xl font-semibold text-ink">
-          {formatMoneyBR(summary.cashOut)}
+          {ff.money(summary.cashOut)}
         </p>
       </div>
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Saídas previstas</p>
         <p className="font-display text-xl font-semibold text-warning">
-          {formatMoneyBR(summary.projectedOut)}
+          {ff.money(summary.projectedOut)}
         </p>
         <p className="text-xs text-mute">
           inclui contas a pagar previstas e DAS estimado quando não há guia real

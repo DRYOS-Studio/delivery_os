@@ -6,6 +6,10 @@ import { ClientOperationsListSection } from "@/components/domain/ClientOperation
 import { getProfile } from "@/lib/auth/server";
 import { clientJourneyContractGateCta } from "@/lib/client-intake/contract-gate";
 import { getEnrichedClientFinancialSummary } from "@/lib/client-financial/load-enriched-client-financial-summaries";
+import {
+  getFinancialFormatters,
+  type FinancialFormatters,
+} from "@/lib/financial-privacy/formatters";
 import { getClient } from "@/lib/db/queries/clients";
 import { loadClientIntakeGateView } from "@/lib/db/queries/client-intake-gate";
 import { getActiveOperations } from "@/lib/db/queries/operations";
@@ -48,12 +52,14 @@ export default async function ClientVisaoPage({
   const isAdmin = profile?.role === "admin";
   let operations;
   let financial;
+  let ff: FinancialFormatters;
   try {
-    [operations, financial] = await Promise.all([
+    [operations, financial, ff] = await Promise.all([
       getActiveOperations({ clientId: id, scope: "visivel" }),
       isAdmin
         ? getEnrichedClientFinancialSummary(id, { includeCac: true })
         : Promise.resolve(null),
+      getFinancialFormatters(),
     ]);
   } catch (error) {
     logRouteError(route, error, { clientId: id, phase: "batch" });
@@ -80,7 +86,11 @@ export default async function ClientVisaoPage({
         contractGateCta={contractGateCta}
       />
       {isAdmin && financial && (
-        <ClientFinancialOverview clientId={id} financial={financial} />
+        <ClientFinancialOverview
+          clientId={id}
+          financial={financial}
+          financialHidden={ff.hidden}
+        />
       )}
       {client.notes && (
         <div className="bg-sage-bg border-l-2 border-sage-deep px-4 py-3 rounded-sm">

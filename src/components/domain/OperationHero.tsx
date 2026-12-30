@@ -2,10 +2,8 @@ import { Edit2, FileText, Users } from "lucide-react";
 import Link from "next/link";
 import type { OperationDetail } from "@/lib/db/queries/operations";
 import { formatDateBR, relativeFromNow } from "@/lib/utils/date";
-import {
-  formatMarginPct,
-  type MarginResult,
-} from "@/lib/utils/margin";
+import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
+import { formatMarginPct, type MarginResult } from "@/lib/utils/margin";
 import { formatMoneyBR } from "@/lib/utils/money";
 import { formatHours } from "@/lib/utils/sla";
 import { statusLabel } from "@/lib/utils/operation-status";
@@ -37,7 +35,7 @@ type BriefingFreshness = {
   updatedAt: string | null;
 };
 
-export function OperationHero({
+export async function OperationHero({
   op,
   briefingFreshness,
   isAdmin = false,
@@ -48,6 +46,7 @@ export function OperationHero({
   isAdmin?: boolean;
   margin?: MarginResult | null;
 }) {
+  const ff = isAdmin ? await getFinancialFormatters() : null;
   return (
     <section className="relative bg-oak text-bg rounded-lg p-8 overflow-hidden mb-9">
       <div
@@ -146,10 +145,10 @@ export function OperationHero({
               />
               <MetaChip
                 label="MRR"
-                value={formatMoneyBR(op.monthlyRecurringRevenue)}
+                value={ff!.money(op.monthlyRecurringRevenue)}
               />
-              {margin && (
-                <MarginChip margin={margin} />
+              {margin && ff && (
+                <MarginChip margin={margin} financialHidden={ff.hidden} />
               )}
             </>
           )}
@@ -181,9 +180,15 @@ function MetaChip({ label, value }: { label: string; value: string }) {
   );
 }
 
-function MarginChip({ margin }: { margin: MarginResult }) {
-  const valueLabel = formatMoneyBR(margin.value);
-  const pctLabel = formatMarginPct(margin.pct);
+function MarginChip({
+  margin,
+  financialHidden,
+}: {
+  margin: MarginResult;
+  financialHidden: boolean;
+}) {
+  const valueLabel = formatMoneyBR(margin.value, { hidden: financialHidden });
+  const pctLabel = formatMarginPct(margin.pct, { hidden: financialHidden });
   const color =
     margin.level === "positive"
       ? "text-sage"

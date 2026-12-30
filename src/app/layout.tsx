@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/react";
 import { Funnel_Display, Onest, JetBrains_Mono } from "next/font/google";
+import { FinancialPrivacyInlineScript } from "@/components/financial-privacy/FinancialPrivacyInlineScript";
+import { FinancialPrivacyProvider } from "@/components/financial-privacy/FinancialPrivacyProvider";
+import { getServerFinancialValuesHidden } from "@/lib/financial-privacy/server";
 import "../styles/globals.css";
 
 const funnelDisplay = Funnel_Display({
@@ -37,16 +40,24 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const initialHidden = await getServerFinancialValuesHidden();
+
   return (
     <html
       lang="pt-BR"
       className={`${funnelDisplay.variable} ${onest.variable} ${jetbrainsMono.variable}`}
+      {...(initialHidden ? { "data-financial-values-hidden": "true" } : {})}
     >
+      <head>
+        <FinancialPrivacyInlineScript />
+      </head>
       <body className="font-body bg-bg text-ink-soft antialiased">
-        {children}
+        <FinancialPrivacyProvider initialHidden={initialHidden}>
+          {children}
+        </FinancialPrivacyProvider>
         <Analytics />
       </body>
     </html>

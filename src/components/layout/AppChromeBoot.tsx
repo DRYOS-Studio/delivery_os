@@ -7,7 +7,7 @@ import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 export async function AppChromeBoot({
   children,
 }: {
-  children: React.ReactNode;
+  children: (isAdmin: boolean) => React.ReactNode;
 }): Promise<React.JSX.Element> {
   const [catalog, profile] = await Promise.all([
     getTaskStatusCatalog().catch(() => [] as Awaited<
@@ -22,7 +22,9 @@ export async function AppChromeBoot({
   return (
     <TaskStatusCatalogProvider catalog={catalog}>
       <CommandPaletteProvider enabled={enabled} isAdmin={isAdmin}>
-        <AppNavigationProvider isAdmin={isAdmin}>{children}</AppNavigationProvider>
+        <AppNavigationProvider isAdmin={isAdmin}>
+          {children(isAdmin)}
+        </AppNavigationProvider>
       </CommandPaletteProvider>
     </TaskStatusCatalogProvider>
   );

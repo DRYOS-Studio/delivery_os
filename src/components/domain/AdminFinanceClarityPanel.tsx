@@ -1,19 +1,21 @@
 import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
+import type { FinancialFormatters } from "@/lib/financial-privacy/formatters";
 
 type Props = {
   dre: DreCompetenceSummary;
   cashFlow?: RealCashFlowSummary & { asOf: string };
   /** Visão geral: só DRE e meta, sem repetir projeção +30d do caixa. */
   dreOnly?: boolean;
+  ff: FinancialFormatters;
 };
 
 export function AdminFinanceClarityPanel({
   dre,
   cashFlow,
   dreOnly = false,
+  ff,
 }: Props): React.JSX.Element {
   const goalPct = Math.min(100, Math.max(0, dre.goalPercent));
 
@@ -40,19 +42,19 @@ export function AdminFinanceClarityPanel({
       >
         <MetricCard
           label="Receita (competência)"
-          value={formatMoneyBR(dre.revenue)}
+          value={ff.money(dre.revenue)}
         />
-        <MetricCard label="Custos (competência)" value={formatMoneyBR(dre.costs)} />
+        <MetricCard label="Custos (competência)" value={ff.money(dre.costs)} />
         <MetricCard
           label="Lucro líquido (competência)"
-          value={formatMoneyBR(dre.netProfit)}
+          value={ff.money(dre.netProfit)}
           accent="ok"
         />
         {!dreOnly && cashFlow ? (
           <MetricCard
             label="Saldo caixa +30d"
-            value={formatMoneyBR(cashFlow.projected30dBalance)}
-            hint={`entradas ${formatMoneyBR(cashFlow.projected30dIn)} · saídas ${formatMoneyBR(cashFlow.projected30dOut)}`}
+            value={ff.money(cashFlow.projected30dBalance)}
+            hint={`entradas ${ff.money(cashFlow.projected30dIn)} · saídas ${ff.money(cashFlow.projected30dOut)}`}
           />
         ) : null}
       </div>
@@ -60,10 +62,11 @@ export function AdminFinanceClarityPanel({
       <div data-testid="profit-goal-thermometer" className="space-y-2">
         <div className="flex justify-between text-sm text-ink">
           <span>
-            Meta de lucro líquido ({formatMoneyBR(dre.monthlyProfitGoal)}/mês)
+            Meta de lucro líquido ({ff.money(dre.monthlyProfitGoal)}/mês)
           </span>
           <span>
-            {dre.goalPercent.toFixed(1)}% · gap {formatMoneyBR(dre.goalGap)}
+            {ff.financialPercent(dre.goalPercent, 1)} · gap{" "}
+            {ff.money(dre.goalGap)}
           </span>
         </div>
         <div className="h-2 rounded-full bg-cream-paper border border-line overflow-hidden">
