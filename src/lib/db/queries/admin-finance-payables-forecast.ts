@@ -209,22 +209,24 @@ export function buildFinancePayableForecasts(
     }
   }
 
-  // Comissão fixa mensal: um valor por custo + competência (mensalidade quitada no mês)
+  // Comissão fixa mensal prevista: mensalidades em aberto, vencimento no mês (como %).
   const fixedForecastKeys = new Set<string>();
   if (input.commissionRules.rulesV2Activated) {
     for (const ch of input.charges) {
-      if (ch.status === "cancelada" || !ch.operation_id) continue;
+      if (ch.status === "cancelada") continue;
+      if (!ch.operation_id) continue;
       if (!isOperationActiveForFinanceProjection(ch.operation_id, activeOps))
         continue;
       const paid = ch.paid_amount ?? 0;
-      if (paid <= 0) continue;
+      if (paid > 0) continue;
       if (ch.charge_type && ch.charge_type !== "mensalidade") continue;
 
-      const competenceYm = monthYm(ch.competence);
-      if (competenceYm !== refYm) continue;
-
       for (const cost of input.operationCosts) {
+        if (!isOperationActiveForFinanceProjection(cost.operation_id, activeOps))
+          continue;
         if (cost.operation_id !== ch.operation_id) continue;
+        if (cost.category !== "comissoes") continue;
+        if (cost.recurrence !== "mensal") continue;
         if (
           !costActiveInMonth(
             cost.started_at,
@@ -262,7 +264,7 @@ export function buildFinancePayableForecasts(
         if (dueDate < input.monthStart || dueDate > monthEnd) continue;
 
         rows.push({
-          id: `fc-fix-${cost.id}-${competenceYm}`,
+          id: `fc-fix-${ch.id}-${cost.id}`,
           origin: "disbursement",
           payee: input.partners.get(partnerId)?.name ?? "Parceiro",
           category: "Comissão fixa (prevista)",

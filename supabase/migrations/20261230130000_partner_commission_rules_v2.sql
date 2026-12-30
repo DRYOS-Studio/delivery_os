@@ -124,6 +124,36 @@ $$;
 REVOKE ALL ON FUNCTION public.partner_commission_rules_v2_activated() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.partner_commission_rules_v2_activated() FROM anon;
 
+CREATE OR REPLACE FUNCTION public.partner_commission_privileged_session()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(auth.role(), '') = 'service_role'
+    OR pg_has_role(CURRENT_USER, 'pg_database_owner', 'MEMBER')
+    OR EXISTS (
+      SELECT 1
+      FROM pg_database d
+      WHERE d.datname = current_database()
+        AND pg_get_userbyid(d.datdba) IN (SESSION_USER, CURRENT_USER)
+    )
+    OR (
+      auth.uid() IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM public.profiles p
+        WHERE p.id = auth.uid()
+          AND p.role = 'admin'
+      )
+    );
+$$;
+
+REVOKE ALL ON FUNCTION public.partner_commission_privileged_session() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.partner_commission_privileged_session() FROM anon;
+GRANT EXECUTE ON FUNCTION public.partner_commission_privileged_session() TO authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.partner_commission_activation_authorized()
 RETURNS boolean
 LANGUAGE sql
@@ -131,14 +161,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT public.is_admin()
-    OR COALESCE(auth.role(), '') = 'service_role'
-    OR EXISTS (
-      SELECT 1
-      FROM pg_catalog.pg_roles r
-      WHERE r.rolname = SESSION_USER
-        AND r.rolsuper
-    );
+  SELECT public.partner_commission_privileged_session();
 $$;
 
 REVOKE ALL ON FUNCTION public.partner_commission_activation_authorized() FROM PUBLIC;
@@ -146,37 +169,10 @@ REVOKE ALL ON FUNCTION public.partner_commission_activation_authorized() FROM an
 GRANT EXECUTE ON FUNCTION public.partner_commission_activation_authorized() TO authenticated, service_role;
 
 COMMENT ON FUNCTION public.partner_commission_activation_authorized() IS
-  'comercial: is_admin, service_role ou superuser de sessão podem ativar/reconciliar comissão v2.';
+  'comercial: is_admin, service_role ou dono do schema public (SQL direto) podem ativar/reconciliar comissão v2.';
 
-CREATE OR REPLACE FUNCTION public.partner_commission_try_sync_lock()
-RETURNS boolean
-LANGUAGE plpgsql
-VOLATILE
-SET search_path = public
-AS $$
-BEGIN
-  RETURN pg_try_advisory_lock(881002233);
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.partner_commission_try_sync_lock() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.partner_commission_try_sync_lock() FROM anon;
-GRANT EXECUTE ON FUNCTION public.partner_commission_try_sync_lock() TO authenticated, service_role;
-
-CREATE OR REPLACE FUNCTION public.partner_commission_release_sync_lock()
-RETURNS void
-LANGUAGE plpgsql
-VOLATILE
-SET search_path = public
-AS $$
-BEGIN
-  PERFORM pg_advisory_unlock(881002233);
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.partner_commission_release_sync_lock() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.partner_commission_release_sync_lock() FROM anon;
-GRANT EXECUTE ON FUNCTION public.partner_commission_release_sync_lock() TO authenticated, service_role;
+DROP FUNCTION IF EXISTS public.partner_commission_release_sync_lock();
+DROP FUNCTION IF EXISTS public.partner_commission_try_sync_lock();
 
 CREATE OR REPLACE FUNCTION public.partner_commission_reference_tax_pct()
 RETURNS numeric
@@ -383,22 +379,66 @@ BEGIN
     AND oc.commission_percent IS NOT NULL
     AND oc.commission_mode IS NULL;
 
+  WITH dup_candidates AS (
+    SELECT
+      d.id,
+      d.operation_cost_id,
+      date_trunc('month', cc.competence)::date AS cm,
+      d.created_at AS row_created_at,
+      oc.commission_mode,
+      oc.commission_percent
+    FROM public.client_charge_disbursements d
+    JOIN public.client_charges cc ON cc.id = d.client_charge_id
+    JOIN public.operation_costs oc ON oc.id = d.operation_cost_id
+    WHERE d.category = 'comissao'::public.client_charge_disbursement_category
+      AND d.paid_at IS NULL
+      AND d.operation_cost_id IS NOT NULL
+  ),
+  dup_groups AS (
+    SELECT
+      dc.operation_cost_id,
+      dc.cm,
+      array_agg(dc.id ORDER BY dc.row_created_at, dc.id) AS ids
+    FROM dup_candidates dc
+    WHERE public._partner_commission_effective_cost_mode(
+      dc.commission_mode, dc.commission_percent
+    ) = 'fixed_monthly'::public.operation_cost_commission_mode
+    GROUP BY dc.operation_cost_id, dc.cm
+    HAVING count(*) > 1
+  ),
+  drop_pre AS (
+    SELECT unnest(ids[2:array_length(ids, 1)]) AS id
+    FROM dup_groups
+  )
+  DELETE FROM public.client_charge_disbursements d
+  USING drop_pre x
+  WHERE d.id = x.id;
+
   UPDATE public.client_charge_disbursements d
   SET
-    charge_competence_month = date_trunc('month', cc.competence)::date,
-    commission_disbursement_kind = CASE
-      WHEN d.operation_cost_id IS NOT NULL THEN
-        CASE public._partner_commission_effective_cost_mode(oc.commission_mode, oc.commission_percent)
-          WHEN 'fixed_monthly'::public.operation_cost_commission_mode
-            THEN 'fixed_monthly'::public.commission_disbursement_kind
-          ELSE 'percent'::public.commission_disbursement_kind
-        END
-      ELSE 'percent'::public.commission_disbursement_kind
-    END
-  FROM public.client_charges cc
-  LEFT JOIN public.operation_costs oc ON oc.id = d.operation_cost_id
-  WHERE d.client_charge_id = cc.id
-    AND d.category = 'comissao'::public.client_charge_disbursement_category;
+    charge_competence_month = sb.cm,
+    commission_disbursement_kind = sb.kind
+  FROM (
+    SELECT
+      d2.id,
+      date_trunc('month', cc.competence)::date AS cm,
+      CASE
+        WHEN d2.operation_cost_id IS NOT NULL THEN
+          CASE public._partner_commission_effective_cost_mode(
+            oc.commission_mode, oc.commission_percent
+          )
+            WHEN 'fixed_monthly'::public.operation_cost_commission_mode
+              THEN 'fixed_monthly'::public.commission_disbursement_kind
+            ELSE 'percent'::public.commission_disbursement_kind
+          END
+        ELSE 'percent'::public.commission_disbursement_kind
+      END AS kind
+    FROM public.client_charge_disbursements d2
+    JOIN public.client_charges cc ON cc.id = d2.client_charge_id
+    LEFT JOIN public.operation_costs oc ON oc.id = d2.operation_cost_id
+    WHERE d2.category = 'comissao'::public.client_charge_disbursement_category
+  ) sb
+  WHERE d.id = sb.id;
 
   WITH unlinked AS (
     SELECT
@@ -629,7 +669,7 @@ DECLARE
   v_kind public.commission_disbursement_kind;
   v_mode public.operation_cost_commission_mode;
 BEGIN
-  IF NOT public.partner_commission_activation_authorized() THEN
+  IF NOT public.partner_commission_privileged_session() THEN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
   END IF;
 
@@ -652,8 +692,6 @@ BEGIN
     RAISE EXCEPTION 'invalid commission cost %', p_operation_cost_id
       USING ERRCODE = '22023';
   END IF;
-
-  PERFORM pg_advisory_xact_lock(881002233);
 
   FOR r IN
     SELECT

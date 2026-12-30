@@ -4346,11 +4346,9 @@ export type Database = {
         Returns: undefined
       }
       user_in_area: { Args: { p_area_id: string }; Returns: boolean }
-      partner_commission_try_sync_lock: { Args: Record<string, never>; Returns: boolean }
-      partner_commission_release_sync_lock: { Args: Record<string, never>; Returns: undefined }
       recalculate_pending_partner_commission_disbursements_for_cost: {
-        Args: { p_cost_id: string }
-        Returns: undefined
+        Args: { p_operation_cost_id: string }
+        Returns: Json
       }
       activate_partner_commission_rules_v2: {
         Args: { p_conversions?: Json }

@@ -34,11 +34,13 @@ export function pickFixedCommissionDisbursement(
   byPartnerLegacy: Map<string, ExistingDisbursementRow>,
   fixedByCostMonth: Map<string, ExistingDisbursementRow>,
 ): ExistingDisbursementRow | undefined {
+  const legacy = byPartnerLegacy.get(partnerId);
+  if (legacy?.paid_at && !legacy.operation_cost_id) return undefined;
+
   const onCharge = byCostOnCharge.get(costId);
   if (onCharge?.paid_at) return fixedByCostMonth.get(costId);
   if (onCharge) return onCharge;
 
-  const legacy = byPartnerLegacy.get(partnerId);
   if (legacy?.paid_at) return fixedByCostMonth.get(costId);
   if (legacy && !legacy.operation_cost_id) return legacy;
   if (legacy?.operation_cost_id === costId) return legacy;

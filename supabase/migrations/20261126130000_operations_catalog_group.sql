@@ -16,7 +16,7 @@ COMMENT ON COLUMN public.operations.product_line IS
 
 CREATE OR REPLACE FUNCTION public.trg_log_activity_operations()
 RETURNS trigger
-LANGUAGE plplpgsql
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$

@@ -21,7 +21,11 @@ describe("migration 20261230130000 partner_commission_rules_v2", () => {
     );
     expect(v2Sql).toContain("partner_commission_rules_v2_activated");
     expect(v2Sql).toContain("partner_commission_activation_authorized");
-    expect(v2Sql).toContain("partner_commission_try_sync_lock");
+    expect(v2Sql).toContain("partner_commission_privileged_session");
+    expect(v2Sql).toContain("DROP FUNCTION IF EXISTS public.partner_commission_try_sync_lock");
+    expect(v2Sql).not.toContain(
+      "GRANT EXECUTE ON FUNCTION public.partner_commission_try_sync_lock",
+    );
     expect(v2Sql).toContain(
       "recalculate_pending_partner_commission_disbursements_for_cost",
     );

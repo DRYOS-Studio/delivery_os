@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/queries/operation-costs";
 import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
 import { syncPendingDisbursementsAfterCostChange } from "@/lib/db/sync-commission-disbursements";
+import { shouldRecalculatePartnerCommissionPendings } from "@/lib/utils/operation-cost-commission-sync";
 import {
   operationCostCreateSchema,
   operationCostSchema,
@@ -191,7 +192,24 @@ export async function updateOperationCostAction(
     .eq("id", id);
   if (error) return dbErr(error, "updateOperationCostAction");
 
-  await syncPendingDisbursementsAfterCostChange(id, supabase);
+  if (
+    shouldRecalculatePartnerCommissionPendings(
+      {
+        category: current.category,
+        commission_mode: current.commissionMode ?? null,
+        commission_percent: current.commissionPercent,
+        amount: current.amount,
+      },
+      {
+        category: row.category,
+        commission_mode: row.commission_mode,
+        commission_percent: row.commission_percent,
+        amount: row.amount,
+      },
+    )
+  ) {
+    await syncPendingDisbursementsAfterCostChange(id, supabase);
+  }
   await revalidateForOp(current.operationId);
   return ok({ id, operationId: current.operationId });
 }

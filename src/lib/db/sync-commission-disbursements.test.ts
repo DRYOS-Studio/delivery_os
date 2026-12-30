@@ -65,4 +65,32 @@ describe("pickFixedCommissionDisbursement", () => {
     );
     expect(pick?.id).toBe("b");
   });
+
+  it("não reutiliza repasse do mês em outra cobrança com pago sem vínculo na cobrança", () => {
+    const costId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const partnerId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const chargeId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const paidUnlinked: ExistingDisbursementRow = {
+      id: "paid-legacy",
+      operation_cost_id: null,
+      referral_partner_id: partnerId,
+      paid_at: "2026-01-10",
+    };
+    const otherChargePending: ExistingDisbursementRow = {
+      id: "other",
+      operation_cost_id: costId,
+      referral_partner_id: partnerId,
+      paid_at: null,
+      client_charge_id: "other-charge",
+    };
+    const pick = pickFixedCommissionDisbursement(
+      costId,
+      partnerId,
+      chargeId,
+      new Map(),
+      new Map([[partnerId, paidUnlinked]]),
+      new Map([[costId, otherChargePending]]),
+    );
+    expect(pick).toBeUndefined();
+  });
 });

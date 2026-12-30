@@ -1,7 +1,6 @@
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServer } from "@/lib/db/client";
-import { withPartnerCommissionSyncLock } from "@/lib/db/partner-commission-sync-lock";
 import {
   loadPartnerCommissionRulesContext,
   loadPartnerCommissionRulesV2Activated,
@@ -75,7 +74,7 @@ async function recalculatePendingForCostIfActivated(
   if (!commissionRules.rulesV2Activated) return;
   const { error } = await db.rpc(
     "recalculate_pending_partner_commission_disbursements_for_cost",
-    { p_cost_id: costId },
+    { p_operation_cost_id: costId },
   );
   if (error?.code === "42883") return;
   if (error) {
@@ -94,14 +93,8 @@ export async function syncCommissionDisbursementsForCharge(
   supabase?: Db,
 ): Promise<void> {
   const db = supabase ?? (await createServer());
-  await withPartnerCommissionSyncLock(db, async () => {
-    const commissionRules = await loadPartnerCommissionRulesContext(db);
-    await syncCommissionDisbursementsForChargeInner(
-      chargeId,
-      db,
-      commissionRules,
-    );
-  });
+  const commissionRules = await loadPartnerCommissionRulesContext(db);
+  await syncCommissionDisbursementsForChargeInner(chargeId, db, commissionRules);
 }
 
 async function syncCommissionDisbursementsForChargeInner(
@@ -220,7 +213,6 @@ async function syncCommissionDisbursementsForChargeInner(
   for (const cost of commissionCosts) {
     const partnerId = cost.referral_partner_id;
     if (!partnerId) continue;
-    if (cost.recurrence !== "mensal") continue;
 
     const shape = {
       category: "comissoes" as const,
@@ -241,20 +233,22 @@ async function syncCommissionDisbursementsForChargeInner(
       generatingMonth;
 
     const isFixed = isAutoFixedMonthlyCommissionCost(shape);
+    const isPercent = isAutoPercentCommissionCost(shape);
+    if (isFixed && cost.recurrence !== "mensal") continue;
+    if (isPercent && cost.recurrence !== "mensal" && cost.recurrence !== "unica") {
+      continue;
+    }
+    if (!isFixed && !isPercent) continue;
     if (isFixed && !commissionRules.rulesV2Activated) continue;
 
     if (isFixed) {
       if (!mensalidadeFullyPaid(ch)) {
-        const loose = pickFixedCommissionDisbursement(
-          cost.id,
-          partnerId,
-          chargeId,
-          byCostOnCharge,
-          byPartnerLegacy,
-          fixedByCostMonth,
-        );
-        if (loose && !loose.paid_at) {
-          await db.from("client_charge_disbursements").delete().eq("id", loose.id);
+        const looseOnCharge = byCostOnCharge.get(cost.id);
+        if (looseOnCharge && !looseOnCharge.paid_at) {
+          await db
+            .from("client_charge_disbursements")
+            .delete()
+            .eq("id", looseOnCharge.id);
         }
         continue;
       }
@@ -320,8 +314,6 @@ async function syncCommissionDisbursementsForChargeInner(
         throw new Error(`syncCommissionDisbursements.insertFixed: ${error.message}`);
       continue;
     }
-
-    if (!isAutoPercentCommissionCost(shape)) continue;
 
     const pct = shape.commissionPercent ?? 0;
     if (pct <= 0) continue;
@@ -394,13 +386,11 @@ export async function syncPendingDisbursementsAfterCostChange(
   const db = supabase ?? (await createServer());
   const commissionRules = await loadPartnerCommissionRulesContext(db);
   if (!commissionRules.rulesV2Activated) return;
-  await withPartnerCommissionSyncLock(db, async () => {
-    await recalculatePendingForCostIfActivated(
-      db,
-      operationCostId,
-      commissionRules,
-    );
-  });
+  await recalculatePendingForCostIfActivated(
+    db,
+    operationCostId,
+    commissionRules,
+  );
 }
 
 async function findPaidMensalidadeChargeInCompetence(
@@ -434,8 +424,7 @@ export async function removeAutoCommissionDisbursementsForCharge(
   supabase?: Db,
 ): Promise<void> {
   const db = supabase ?? (await createServer());
-  await withPartnerCommissionSyncLock(db, async () => {
-    const { data: charge, error: cErr } = await db
+  const { data: charge, error: cErr } = await db
       .from("client_charges")
       .select(
         "competence, operation_id, charge_type, status, amount, discount_amount, paid_amount",
@@ -497,5 +486,4 @@ export async function removeAutoCommissionDisbursementsForCharge(
       .delete()
       .in("id", toDelete);
     if (error) throw new Error(`removeAutoCommission.delete: ${error.message}`);
-  });
 }

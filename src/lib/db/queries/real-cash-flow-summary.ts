@@ -60,7 +60,7 @@ export async function loadRealCashFlowSummary(
     supabase
       .from("client_charge_disbursements")
       .select(
-        `id, amount, paid_at, due_date, category, operation_cost_id, client_charge_id,
+        `id, amount, paid_at, due_date, category, operation_cost_id, client_charge_id, referral_partner_id,
         referral_partners(commission_payment_day),
         client_charges(paid_at, status)`,
       ),
@@ -113,6 +113,7 @@ export async function loadRealCashFlowSummary(
       due_date: raw.due_date as string | null,
       operation_cost_id: raw.operation_cost_id as string | null,
       client_charge_id: raw.client_charge_id as string,
+      referral_partner_id: raw.referral_partner_id as string | null,
       charge_paid_at: charge?.paid_at ?? null,
       commission_payment_day: partner?.commission_payment_day ?? null,
     };
