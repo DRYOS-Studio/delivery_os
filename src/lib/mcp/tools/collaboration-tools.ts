@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/db/types";
+import { triggerMeetingGoogleCalendarSync } from "@/lib/google-calendar/sync-meeting";
 import { syncAutoTasksForMeeting } from "@/lib/meetings/meeting-next-step-tasks";
 import { briefingSchema } from "@/lib/validators/briefing";
 import { decisionSchema } from "@/lib/validators/decision";
@@ -118,7 +119,7 @@ export async function mcpListMeetings(
   const { data, error } = await ctx.supabase
     .from("meetings")
     .select(
-      "id, operation_id, title, scheduled_at, ended_at, visibility, notes, granola_suggestion_text, granola_source_ref, granola_captured_at, created_at",
+      "id, operation_id, title, scheduled_at, ended_at, visibility, notes, granola_suggestion_text, granola_source_ref, granola_captured_at, google_event_id, google_event_html_link, google_meet_link, google_calendar_sync_status, google_calendar_sync_error, google_calendar_send_invites, created_at",
     )
     .eq("operation_id", opId)
     .order("scheduled_at", { ascending: false })
@@ -189,6 +190,18 @@ export async function mcpCreateMeeting(
     if (nsErr) return { ok: false, message: nsErr.message };
   }
   const sync = await syncAutoTasksForMeeting(ctx.supabase, data.id);
+  await triggerMeetingGoogleCalendarSync({
+    actorUserId: ctx.callerUserId,
+    authz: {
+      kind: "user",
+      actorUserId: ctx.callerUserId,
+      enforceCreator: true,
+    },
+    meetingId: data.id,
+    mode: "create",
+    sendInvites: false,
+    attendeeIds: attendee_ids,
+  });
   return {
     ok: true,
     data: {

@@ -44,9 +44,9 @@ export default async function Page() {
       />
       <AdminUsersSection
         profiles={profiles}
-        currentUserId={profile.user.id}
         operations={operations}
         persons={persons}
+        currentUserId={profile.user.id}
       />
     </>
   );

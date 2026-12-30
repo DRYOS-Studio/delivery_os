@@ -1,4 +1,5 @@
 import type { Database, Json } from "@/lib/db/types";
+import { triggerMeetingGoogleCalendarSync } from "@/lib/google-calendar/sync-meeting";
 import { syncAutoTasksForMeeting } from "@/lib/meetings/meeting-next-step-tasks";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { assignVillainSchema, editOperationVillainSchema } from "@/lib/validators/operation-villain";
@@ -278,6 +279,34 @@ export async function mcpUpdateMeeting(
     }
   }
   const sync = await syncAutoTasksForMeeting(ctx.supabase, meeting_id);
+
+  const { data: meetingRow } = await ctx.supabase
+    .from("meetings")
+    .select(
+      "google_event_id, google_calendar_creator_user_id, google_calendar_send_invites",
+    )
+    .eq("id", meeting_id)
+    .maybeSingle();
+  const { data: attRows } = await ctx.supabase
+    .from("meeting_attendees")
+    .select("person_id")
+    .eq("meeting_id", meeting_id);
+  const syncAttendeeIds =
+    attendee_ids ?? (attRows ?? []).map((r) => r.person_id);
+
+  await triggerMeetingGoogleCalendarSync({
+    actorUserId: ctx.callerUserId,
+    authz: {
+      kind: "user",
+      actorUserId: ctx.callerUserId,
+      enforceCreator: true,
+    },
+    meetingId: meeting_id,
+    mode: meetingRow?.google_event_id ? "update" : "create",
+    sendInvites: meetingRow?.google_calendar_send_invites ?? false,
+    attendeeIds: syncAttendeeIds,
+  });
+
   return {
     ok: true,
     data: {

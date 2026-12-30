@@ -5,6 +5,11 @@ import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction, requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { getMeeting } from "@/lib/db/queries/meetings";
+import {
+  logGoogleCalendarOrphanEvent,
+  markGoogleCalendarReconnectRequired,
+} from "@/lib/db/queries/google-calendar-orphans";
+import { triggerMeetingGoogleCalendarSync } from "@/lib/google-calendar/sync-meeting";
 import { syncAutoTasksForMeeting } from "@/lib/meetings/meeting-next-step-tasks";
 import {
   formDataToMeetingFormInput,
@@ -151,6 +156,19 @@ export async function createMeetingAction(
       "Reunião salva, mas a criação automática de tarefas falhou — promova manualmente.",
     ];
   }
+
+  await triggerMeetingGoogleCalendarSync({
+    actorUserId: userResult.data.id,
+    authz: {
+      kind: "user",
+      actorUserId: userResult.data.id,
+      enforceCreator: true,
+    },
+    meetingId: meeting.id,
+    mode: "create",
+    sendInvites: data.google_calendar_send_invites,
+    attendeeIds: data.attendee_ids,
+  });
 
   revalidatePath(`/operations/${operationId}`);
   return ok({
@@ -374,6 +392,19 @@ export async function updateMeetingAction(
   const ins = await insertAttendees(meetingId, data.attendee_ids);
   if (!ins.ok) return ins;
 
+  await triggerMeetingGoogleCalendarSync({
+    actorUserId: userResult.data.id,
+    authz: {
+      kind: "user",
+      actorUserId: userResult.data.id,
+      enforceCreator: true,
+    },
+    meetingId,
+    mode: current.google_event_id ? "update" : "create",
+    sendInvites: data.google_calendar_send_invites,
+    attendeeIds: data.attendee_ids,
+  });
+
   revalidatePath(`/operations/${current.operation_id}`);
   return ok({
     id: meetingId,
@@ -384,6 +415,7 @@ export async function updateMeetingAction(
 
 export async function deleteMeetingAction(
   meetingId: string,
+  options?: { forceGoogleOrphan?: boolean },
 ): Promise<ActionResult<{ operationId: string }>> {
   const userResult = await requireUserAction();
   if (!userResult.ok) return userResult;
@@ -393,6 +425,51 @@ export async function deleteMeetingAction(
 
   const current = await getMeeting(meetingId);
   if (!current) return err("Reunião não encontrada.", "not_found");
+
+  const sendInvites = current.google_calendar_send_invites ?? false;
+  const attendeeIds = current.attendees.map((a) => a.id);
+  const creatorUserId = current.google_calendar_creator_user_id;
+
+  if (current.google_event_id && !options?.forceGoogleOrphan) {
+    if (!creatorUserId) {
+      return err(
+        "Reunião com evento Google sem criador registrado. Use excluir mesmo assim.",
+        "state_conflict",
+      );
+    }
+    const cancel = await triggerMeetingGoogleCalendarSync({
+      actorUserId: creatorUserId,
+      authz: { kind: "system" },
+      meetingId,
+      mode: "cancel",
+      sendInvites,
+      attendeeIds,
+    });
+    if (!cancel.ok) {
+      return err(
+        `Não foi possível cancelar o evento no Google Calendar: ${cancel.error}. Como admin, você pode excluir mesmo assim (evento pode ficar órfão no Google).`,
+        "state_conflict",
+      );
+    }
+  }
+
+  if (options?.forceGoogleOrphan && current.google_event_id) {
+    await logGoogleCalendarOrphanEvent({
+      meetingId,
+      operationId: current.operation_id,
+      googleEventId: current.google_event_id,
+      creatorUserId,
+      reason:
+        "Admin excluiu reunião sem cancelar no Google (token revogado ou falha de API).",
+    });
+    if (creatorUserId) {
+      try {
+        await markGoogleCalendarReconnectRequired(creatorUserId);
+      } catch {
+        /* conexão já removida */
+      }
+    }
+  }
 
   const supabase = await createServer();
   const { error } = await supabase

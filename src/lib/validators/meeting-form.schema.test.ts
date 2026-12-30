@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMeetingFormPayload,
+  formDataToMeetingFormInput,
   meetingFormClientSchema,
   meetingFormSchema,
 } from "@/lib/validators/meeting-form";
@@ -10,6 +11,28 @@ describe("meeting-form validators (module + onboarding)", () => {
   it("schemas exportados são utilizáveis", () => {
     expect(meetingFormSchema).toBeDefined();
     expect(meetingFormClientSchema).toBeDefined();
+  });
+
+  it("google_calendar_send_invites default false no client e FormData sem campo", () => {
+    const client = meetingFormClientSchema.parse({
+      title: "Sync",
+      scheduled_at: "2026-11-26T15:00:00.000Z",
+      visibility: "interno",
+      kind: "general",
+      attendee_ids: [],
+    });
+    expect(client.google_calendar_send_invites).toBe(false);
+
+    const fd = new FormData();
+    fd.set("title", "Sync");
+    fd.set("scheduled_at", "2026-11-26T15:00:00.000Z");
+    fd.set("visibility", "interno");
+    fd.set("kind", "general");
+    const raw = formDataToMeetingFormInput(fd);
+    expect(
+      meetingFormSchema.safeParse({ ...raw, attendee_ids: [] }).success,
+    ).toBe(true);
+    expect(raw.google_calendar_send_invites).toBe(false);
   });
 
   it("parse payload de onboarding no client schema", () => {

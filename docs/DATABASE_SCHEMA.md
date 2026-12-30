@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-30 (`task_webhook_outbound`, `partner_commission_rules_v2`, `delivery_system_settings`)
+**Última análise**: 2026-12-30 (`google_calendar_integration`, `task_webhook_outbound`, `partner_commission_rules_v2`, `delivery_system_settings`)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -681,6 +681,13 @@ Registro temporal ligado à Operação. Visibility própria (Inv. 05).
 | `granola_suggestion_text` | text | sugestão editável (import/cola) |
 | `granola_captured_at` | timestamptz | opcional; quando houve captura de sugestão |
 | `granola_source_ref` | text | opcional; ref externa (ex. id no Granola) |
+| `google_event_id` | text | ID do evento no Google Calendar |
+| `google_event_html_link` | text | link HTML do evento |
+| `google_meet_link` | text | link Google Meet gerado |
+| `google_calendar_sync_status` | enum | `synced` \| `pending` \| `failed` \| `skipped` |
+| `google_calendar_sync_error` | text | último erro de sync (truncado) |
+| `google_calendar_send_invites` | boolean default false | controla `sendUpdates` na API Google |
+| `google_calendar_creator_user_id` | uuid → auth.users SET NULL | calendário do criador após primeira sync |
 | `created_at`, `updated_at` | timestamptz | |
 
 Trigger `set_meetings_updated_at` + index `idx_meetings_operation_scheduled` (operation_id, scheduled_at DESC).
@@ -848,6 +855,29 @@ SLA prometido vive em `operations.response_hours/resolution_hours`. Breach calcu
 | `closed_via` | text | fechamento automático (ex. `ntfy:tag:resolved`) |
 | `ntfy_last_message_id` | text | idempotência / rastreio ntfy |
 | `created_at`, `updated_at` | timestamptz | |
+
+### `google_calendar_connections` — OAuth Calendar (por usuário)
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| `user_id` | uuid PK → auth.users CASCADE | uma linha por usuário autenticado |
+| `account_email` | text NOT NULL | e-mail da conta Google conectada |
+| `calendar_id` | text NOT NULL default `primary` | calendário alvo dos eventos |
+| `calendar_summary` | text | nome legível do calendário |
+| `access_token_ciphertext`, `refresh_token_ciphertext` | text | OAuth cifrado (VAULT_ENCRYPTION_KEY) |
+| `token_expires_at` | timestamptz | refresh antes do expiry |
+| `scopes` | text | escopos OAuth concedidos |
+| `reconnect_required_at` | timestamptz | usuário deve reconectar OAuth (ex. órfão Google) |
+
+RLS: `user_id = auth.uid()` (FOR ALL). Leitura de ciphertext só server-side (sync do criador via service role).
+
+**`meetings`:** colunas `google_*` e `google_calendar_*` só mutáveis via `service_role` (trigger `trg_meetings_protect_google_calendar`); `google_calendar_creator_user_id` write-once.
+
+### `google_calendar_orphan_events` — auditoria de eventos órfãos
+
+Registro quando admin exclui reunião sem cancelar no Google. RLS: admin SELECT.
+
+---
 
 ### `operation_ntfy_topics` — mapeamento tópico → operação
 

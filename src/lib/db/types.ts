@@ -2122,11 +2122,106 @@ export type Database = {
           },
         ]
       }
+      google_calendar_connections: {
+        Row: {
+          access_token_ciphertext: string
+          access_token_key_version: number
+          account_email: string
+          calendar_id: string
+          calendar_summary: string | null
+          created_at: string
+          refresh_token_ciphertext: string
+          refresh_token_key_version: number
+          reconnect_required_at: string | null
+          scopes: string
+          token_expires_at: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token_ciphertext: string
+          access_token_key_version?: number
+          account_email: string
+          calendar_id?: string
+          calendar_summary?: string | null
+          created_at?: string
+          reconnect_required_at?: string | null
+          refresh_token_ciphertext: string
+          refresh_token_key_version?: number
+          scopes?: string
+          token_expires_at: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token_ciphertext?: string
+          access_token_key_version?: number
+          account_email?: string
+          calendar_id?: string
+          calendar_summary?: string | null
+          created_at?: string
+          reconnect_required_at?: string | null
+          refresh_token_ciphertext?: string
+          refresh_token_key_version?: number
+          scopes?: string
+          token_expires_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      google_calendar_orphan_events: {
+        Row: {
+          created_at: string
+          creator_user_id: string | null
+          google_event_id: string
+          id: string
+          meeting_id: string
+          operation_id: string
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          creator_user_id?: string | null
+          google_event_id: string
+          id?: string
+          meeting_id: string
+          operation_id: string
+          reason: string
+        }
+        Update: {
+          created_at?: string
+          creator_user_id?: string | null
+          google_event_id?: string
+          id?: string
+          meeting_id?: string
+          operation_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_google_calendar_orphan_events_operation"
+            columns: ["operation_id"]
+            isOneToOne: false
+            referencedRelation: "operations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meetings: {
         Row: {
           auto_create_tasks_from_next_steps: boolean
           created_at: string
           ended_at: string | null
+          google_calendar_creator_user_id: string | null
+          google_calendar_send_invites: boolean
+          google_calendar_sync_error: string | null
+          google_calendar_sync_status:
+            | Database["public"]["Enums"]["google_calendar_sync_status"]
+            | null
+          google_event_html_link: string | null
+          google_event_id: string | null
+          google_meet_link: string | null
           granola_captured_at: string | null
           granola_source_ref: string | null
           granola_suggestion_text: string | null
@@ -2143,6 +2238,15 @@ export type Database = {
           auto_create_tasks_from_next_steps?: boolean
           created_at?: string
           ended_at?: string | null
+          google_calendar_creator_user_id?: string | null
+          google_calendar_send_invites?: boolean
+          google_calendar_sync_error?: string | null
+          google_calendar_sync_status?:
+            | Database["public"]["Enums"]["google_calendar_sync_status"]
+            | null
+          google_event_html_link?: string | null
+          google_event_id?: string | null
+          google_meet_link?: string | null
           granola_captured_at?: string | null
           granola_source_ref?: string | null
           granola_suggestion_text?: string | null
@@ -2159,6 +2263,15 @@ export type Database = {
           auto_create_tasks_from_next_steps?: boolean
           created_at?: string
           ended_at?: string | null
+          google_calendar_creator_user_id?: string | null
+          google_calendar_send_invites?: boolean
+          google_calendar_sync_error?: string | null
+          google_calendar_sync_status?:
+            | Database["public"]["Enums"]["google_calendar_sync_status"]
+            | null
+          google_event_html_link?: string | null
+          google_event_id?: string | null
+          google_meet_link?: string | null
           granola_captured_at?: string | null
           granola_source_ref?: string | null
           granola_suggestion_text?: string | null
@@ -4780,6 +4893,11 @@ export type Database = {
         | "ativo"
         | "pausado"
         | "encerrado"
+      google_calendar_sync_status:
+        | "synced"
+        | "pending"
+        | "failed"
+        | "skipped"
       meeting_kind: "general" | "onboarding"
       mcp_agent_token_scope: "read" | "write"
     }
@@ -5077,6 +5195,12 @@ export const Constants = {
         "ativo",
         "pausado",
         "encerrado",
+      ],
+      google_calendar_sync_status: [
+        "synced",
+        "pending",
+        "failed",
+        "skipped",
       ],
       meeting_kind: ["general", "onboarding"],
       mcp_agent_token_scope: ["read", "write"],

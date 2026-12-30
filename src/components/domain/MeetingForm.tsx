@@ -110,6 +110,8 @@ export function MeetingForm(props: Props): React.JSX.Element {
             : [{ description: "", due_date: "", assignee_person_id: "", frente_id: "" }],
         auto_create_tasks_from_next_steps:
           props.initialData.auto_create_tasks_from_next_steps ?? true,
+        google_calendar_send_invites:
+          props.initialData.google_calendar_send_invites ?? false,
       }
     : {
         title:
@@ -132,6 +134,7 @@ export function MeetingForm(props: Props): React.JSX.Element {
           { description: "", due_date: "", assignee_person_id: "", frente_id: "" },
         ],
         auto_create_tasks_from_next_steps: true,
+        google_calendar_send_invites: false,
       };
 
   const {
@@ -208,13 +211,15 @@ export function MeetingForm(props: Props): React.JSX.Element {
     mapErrorToFields(result.code, result.error, setError, setGeneralError);
   }
 
-  async function handleDelete() {
+  async function runDelete(forceGoogleOrphan: boolean): Promise<void> {
     if (!isEdit) return;
-    if (!window.confirm("Remover esta reunião? Decisões associadas perderão o link.")) return;
+    const meetingId = props.initialData.id;
     setIsDeleting(true);
     setGeneralError(null);
     setInfoNotice(null);
-    const result = await deleteMeetingAction(props.initialData.id);
+    const result = await deleteMeetingAction(meetingId, {
+      ...(forceGoogleOrphan ? { forceGoogleOrphan: true } : {}),
+    });
     if (result.ok) {
       router.push(`/operations/${result.data.operationId}`);
       router.refresh();
@@ -222,6 +227,24 @@ export function MeetingForm(props: Props): React.JSX.Element {
       setGeneralError(result.error);
       setIsDeleting(false);
     }
+  }
+
+  async function handleDelete() {
+    if (!isEdit) return;
+    if (!window.confirm("Remover esta reunião? Decisões associadas perderão o link.")) return;
+    await runDelete(false);
+  }
+
+  async function handleForceDeleteDespiteGoogle() {
+    if (!isEdit || !isAdmin) return;
+    if (
+      !window.confirm(
+        "Excluir mesmo assim? O evento pode continuar no Google Calendar do criador. A conta dele será marcada para reconectar.",
+      )
+    ) {
+      return;
+    }
+    await runDelete(true);
   }
 
   const cancelHref = `/operations/${props.operationId}`;
@@ -569,6 +592,21 @@ export function MeetingForm(props: Props): React.JSX.Element {
         )}
       </fieldset>
 
+      <label className="flex items-center gap-2 text-sm text-ink-soft">
+        <input
+          type="checkbox"
+          className="rounded border-line"
+          {...register("google_calendar_send_invites")}
+          disabled={busy}
+        />
+        Enviar convite aos participantes
+      </label>
+      <p className="text-xs text-mute -mt-1">
+        Quando marcado, o Google Calendar envia convites por e-mail aos
+        participantes com e-mail cadastrado. Desmarque para salvar ou remarcar
+        sem notificar.
+      </p>
+
       <div className="flex items-center justify-between pt-2">
         <div className="flex items-center gap-2">
           <Button type="submit" variant="primary" disabled={busy}>
@@ -581,15 +619,27 @@ export function MeetingForm(props: Props): React.JSX.Element {
           </Link>
         </div>
         {isEdit && isAdmin && (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={handleDelete}
-            disabled={busy}
-            className="text-critical hover:text-critical hover:bg-critical-bg"
-          >
-            {isDeleting ? "Removendo..." : "Remover"}
-          </Button>
+          <div className="flex flex-col items-end gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={handleDelete}
+              disabled={busy}
+              className="text-critical hover:text-critical hover:bg-critical-bg"
+            >
+              {isDeleting ? "Removendo..." : "Remover"}
+            </Button>
+            {generalError?.includes("Google Calendar") && (
+              <button
+                type="button"
+                onClick={handleForceDeleteDespiteGoogle}
+                disabled={busy}
+                className="text-xs text-critical underline hover:no-underline"
+              >
+                Excluir mesmo assim (órfão no Google)
+              </button>
+            )}
+          </div>
         )}
       </div>
     </form>
