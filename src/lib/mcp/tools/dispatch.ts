@@ -150,6 +150,7 @@ import {
   mcpAddMeetingAgendaItem,
   mcpAddMeetingNextStep,
   mcpCreateAllocation,
+  mcpActivatePartnerCommissionRulesV2,
   mcpCreateOperationCost,
   mcpDeleteOperationCost,
   mcpCreateQuickWin,
@@ -957,6 +958,11 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "update_operation_cost": {
       return flattenResult(await mcpUpdateOperationCost(ctx, args));
+    }
+    case "activate_partner_commission_rules_v2": {
+      return flattenResult(
+        await mcpActivatePartnerCommissionRulesV2(ctx, args),
+      );
     }
     case "end_operation_cost": {
       return flattenResult(await mcpEndOperationCost(ctx, args));

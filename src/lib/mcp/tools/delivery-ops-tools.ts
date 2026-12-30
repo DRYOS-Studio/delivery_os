@@ -34,6 +34,9 @@ import {
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
+import { syncPendingDisbursementsAfterCostChange } from "@/lib/db/sync-commission-disbursements";
+import { shouldRecalculatePartnerCommissionPendings } from "@/lib/utils/operation-cost-commission-sync";
 import { z } from "zod";
 
 type AgendaItemUpdate = Database["public"]["Tables"]["meeting_agenda_items"]["Update"];
@@ -406,7 +409,7 @@ export async function mcpListOperationCosts(
   const { data, error } = await ctx.supabase
     .from("operation_costs")
     .select(
-      "id, operation_id, label, amount, category, recurrence, started_at, ended_at, notes, commission_percent, referral_partner_id, referral_partners(name)",
+      "id, operation_id, label, amount, category, recurrence, started_at, ended_at, notes, commission_percent, commission_mode, referral_partner_id, referral_partners(name)",
     )
     .eq("operation_id", opId)
     .is("voided_at", null)
@@ -423,6 +426,7 @@ function mcpMonthlyCostLine(c: OperationCostRow) {
     label: c.label,
     amount: c.amount,
     commission_percent: c.commissionPercent,
+    commission_mode: c.commissionMode ?? null,
     recurrence: c.recurrence,
     started_at: c.startedAt,
     ended_at: c.endedAt,
@@ -532,8 +536,25 @@ export async function mcpCreateOperationCost(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
   const { operation_id, ...c } = parsed.data;
+  const rules = await loadPartnerCommissionRulesContext(ctx.supabase);
+  if (
+    c.category === "comissoes" &&
+    "commission_mode" in c &&
+    c.commission_mode === "fixed_monthly" &&
+    !rules.rulesV2Activated
+  ) {
+    return {
+      ok: false,
+      message:
+        "Comissão fixa mensal bloqueada até activate_partner_commission_rules_v2.",
+    };
+  }
   const isPercentCommission =
     c.category === "comissoes" && c.commission_percent !== undefined;
+  const isFixedCommission =
+    c.category === "comissoes" &&
+    "commission_mode" in c &&
+    c.commission_mode === "fixed_monthly";
   const insertRow: Database["public"]["Tables"]["operation_costs"]["Insert"] = {
     operation_id,
     category: c.category,
@@ -548,9 +569,15 @@ export async function mcpCreateOperationCost(
   if (isPercentCommission) {
     insertRow.commission_percent = c.commission_percent ?? null;
     insertRow.amount = null;
+    insertRow.commission_mode = "percent";
+  } else if (isFixedCommission) {
+    insertRow.amount = c.amount ?? 0;
+    insertRow.commission_percent = null;
+    insertRow.commission_mode = "fixed_monthly";
   } else {
     insertRow.amount = c.amount ?? 0;
     insertRow.commission_percent = null;
+    insertRow.commission_mode = null;
   }
   const { data, error } = await ctx.supabase
     .from("operation_costs")
@@ -573,12 +600,58 @@ export async function mcpUpdateOperationCost(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
   const id = parsed.data.cost_id;
+  const rules = await loadPartnerCommissionRulesContext(ctx.supabase);
+  if (
+    parsed.data.commission_mode === "fixed_monthly" &&
+    !rules.rulesV2Activated
+  ) {
+    return {
+      ok: false,
+      message:
+        "Comissão fixa mensal bloqueada até activate_partner_commission_rules_v2.",
+    };
+  }
+  const { data: existingCost } = await ctx.supabase
+    .from("operation_costs")
+    .select(
+      "category, recurrence, referral_partner_id, commission_mode, commission_percent, amount",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (!existingCost) {
+    return { ok: false, message: "Custo não encontrado." };
+  }
+  if (parsed.data.commission_mode === "fixed_monthly") {
+    const partnerId =
+      parsed.data.referral_partner_id ?? existingCost.referral_partner_id;
+    if (!partnerId) {
+      return { ok: false, message: "Parceiro obrigatório para comissão fixa." };
+    }
+    const recurrence = parsed.data.recurrence ?? existingCost.recurrence;
+    if (recurrence !== "mensal") {
+      return {
+        ok: false,
+        message: "Comissão fixa exige recorrência mensal.",
+      };
+    }
+  }
   const patch: Database["public"]["Tables"]["operation_costs"]["Update"] = {};
   if (parsed.data.category !== undefined) patch.category = parsed.data.category;
   if (parsed.data.label !== undefined) patch.label = parsed.data.label;
-  if (parsed.data.commission_percent !== undefined) {
+  if (parsed.data.commission_mode === "fixed_monthly") {
+    patch.commission_mode = "fixed_monthly";
+    patch.commission_percent = null;
+    if (parsed.data.amount !== undefined) patch.amount = parsed.data.amount;
+  } else if (parsed.data.commission_mode === "percent") {
+    patch.commission_mode = "percent";
+    patch.amount = null;
+    if (parsed.data.commission_percent !== undefined) {
+      patch.commission_percent = parsed.data.commission_percent;
+    }
+  } else if (parsed.data.commission_percent !== undefined) {
     patch.commission_percent = parsed.data.commission_percent;
     patch.amount = null;
+    patch.commission_mode = "percent";
   } else if (parsed.data.amount !== undefined) {
     patch.amount = parsed.data.amount;
     patch.commission_percent = null;
@@ -588,6 +661,11 @@ export async function mcpUpdateOperationCost(
   if (parsed.data.ended_at !== undefined) patch.ended_at = parsed.data.ended_at;
   if (parsed.data.referral_partner_id !== undefined) {
     patch.referral_partner_id = parsed.data.referral_partner_id;
+  } else if (
+    parsed.data.commission_mode === "fixed_monthly" &&
+    existingCost.referral_partner_id
+  ) {
+    patch.referral_partner_id = existingCost.referral_partner_id;
   }
   applyClearable(patch, "notes", parsed.data.notes);
   if (Object.keys(patch).length === 0) {
@@ -598,7 +676,89 @@ export async function mcpUpdateOperationCost(
     .update(patch)
     .eq("id", id);
   if (error) return { ok: false, message: error.message };
+  const afterCategory = patch.category ?? existingCost.category;
+  const afterMode =
+    patch.commission_mode ?? existingCost.commission_mode;
+  const afterPct =
+    patch.commission_percent !== undefined
+      ? patch.commission_percent
+      : existingCost.commission_percent;
+  const afterAmount =
+    patch.amount !== undefined ? patch.amount : existingCost.amount;
+  if (
+    shouldRecalculatePartnerCommissionPendings(
+      {
+        category: existingCost.category,
+        commission_mode: existingCost.commission_mode,
+        commission_percent:
+          existingCost.commission_percent === null
+            ? null
+            : Number(existingCost.commission_percent),
+        amount:
+          existingCost.amount === null ? null : Number(existingCost.amount),
+      },
+      {
+        category: afterCategory,
+        commission_mode: afterMode,
+        commission_percent:
+          afterPct === null || afterPct === undefined ? null : Number(afterPct),
+        amount:
+          afterAmount === null || afterAmount === undefined
+            ? null
+            : Number(afterAmount),
+      },
+    )
+  ) {
+    await syncPendingDisbursementsAfterCostChange(id, ctx.supabase);
+  }
   return { ok: true, data: { id } };
+}
+
+function parseActivateConversions(
+  raw: unknown,
+): { ok: true; conversions: { cost_id: string; amount: number }[] } | { ok: false; message: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: false, message: "conversions é obrigatório (array de {cost_id, amount})." };
+  }
+  if (!Array.isArray(raw)) {
+    return { ok: false, message: "conversions deve ser um array." };
+  }
+  const conversions: { cost_id: string; amount: number }[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") {
+      return { ok: false, message: "Cada item de conversions deve ser um objeto." };
+    }
+    const cost_id = (item as { cost_id?: unknown }).cost_id;
+    const amount = (item as { amount?: unknown }).amount;
+    if (typeof cost_id !== "string" || !cost_id.trim()) {
+      return { ok: false, message: "cost_id inválido em conversions." };
+    }
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+      return { ok: false, message: "amount inválido em conversions." };
+    }
+    conversions.push({ cost_id: cost_id.trim(), amount });
+  }
+  return { ok: true, conversions };
+}
+
+export async function mcpActivatePartnerCommissionRulesV2(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<McpToolResult<Record<string, unknown>>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const parsedConv = parseActivateConversions(args.conversions);
+  if (!parsedConv.ok) return { ok: false, message: parsedConv.message };
+  const { data, error } = await ctx.supabase.rpc(
+    "activate_partner_commission_rules_v2",
+    { p_conversions: parsedConv.conversions },
+  );
+  if (error) return { ok: false, message: error.message };
+  const payload =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : { result: data };
+  return { ok: true, data: payload };
 }
 
 export async function mcpDeleteOperationCost(

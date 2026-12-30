@@ -1206,6 +1206,30 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "activate_partner_commission_rules_v2",
+    access: "admin",
+    idempotent: false,
+    description:
+      "Virada de comissão parceiro v2: converte custos percentuais elegíveis para fixo (pares cost_id + amount), backfill de repasses, religa vínculos e recalcula pendentes. Idempotente se já ativado.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversions: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              cost_id: { type: "string" },
+              amount: { type: "number" },
+            },
+            required: ["cost_id", "amount"],
+          },
+        },
+      },
+      required: ["conversions"],
+    },
+  },
+  {
     name: "void_operation_cost",
     access: "admin",
     idempotent: true,

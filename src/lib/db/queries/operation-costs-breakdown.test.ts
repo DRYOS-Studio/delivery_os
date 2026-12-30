@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { computeBreakdown } from "@/lib/db/queries/operation-costs";
 import { computeMargin } from "@/lib/utils/margin";
+import {
+  PARTNER_COMMISSION_CTX_LEGACY,
+  PARTNER_COMMISSION_CTX_V2,
+} from "@/lib/utils/partner-commission-test-context";
 
 describe("computeBreakdown com imposto", () => {
   it("inclui imposto no total mensal e na margem (3000 × 6% = 180)", () => {
@@ -8,7 +12,11 @@ describe("computeBreakdown com imposto", () => {
       "00000000-0000-4000-8000-000000000001",
       [],
       [],
-      { chargedRevenue: 3000, taxRatePct: 6 },
+      {
+        chargedRevenue: 3000,
+        taxRatePct: 6,
+        commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
+      },
     );
     expect(breakdown.taxMonthlyAmount).toBe(180);
     expect(breakdown.totalMonthly).toBe(180);
@@ -57,6 +65,7 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      commissionRules: PARTNER_COMMISSION_CTX_V2,
     });
     expect(breakdown.adHocMonthly).toBe(800);
     expect(breakdown.categorySubtotals.time).toBe(500);
@@ -67,7 +76,7 @@ describe("computeBreakdown com imposto", () => {
     expect(margin.value).toBe(2020);
   });
 
-  it("comissão % sobre MRR líquido de imposto (282 + imposto 180)", () => {
+  it("comissão % sobre base com 10% ref (270 + imposto 180)", () => {
     const opId = "00000000-0000-4000-8000-000000000001";
     const costs = [
       {
@@ -77,7 +86,8 @@ describe("computeBreakdown com imposto", () => {
         category: "comissoes" as const,
         amount: null,
         commissionPercent: 10,
-        monthlyAmount: 282,
+        monthlyAmount: 270,
+        commissionMode: "percent" as const,
         recurrence: "mensal" as const,
         startedAt: "2026-01-01",
         endedAt: null,
@@ -91,14 +101,15 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      commissionRules: PARTNER_COMMISSION_CTX_V2,
     });
     expect(breakdown.taxMonthlyAmount).toBe(180);
-    expect(breakdown.categorySubtotals.comissoes).toBe(282);
-    expect(breakdown.adHocMonthly).toBe(282);
-    expect(breakdown.totalMonthly).toBe(462);
+    expect(breakdown.categorySubtotals.comissoes).toBe(270);
+    expect(breakdown.adHocMonthly).toBe(270);
+    expect(breakdown.totalMonthly).toBe(450);
   });
 
-  it("comissão % com tax_rate 0 na operação ainda usa 6% ref: 282", () => {
+  it("comissão % com tax_rate 0 na operação ainda usa 10% ref: 270", () => {
     const opId = "00000000-0000-4000-8000-000000000001";
     const costs = [
       {
@@ -108,7 +119,8 @@ describe("computeBreakdown com imposto", () => {
         category: "comissoes" as const,
         amount: null,
         commissionPercent: 10,
-        monthlyAmount: 0,
+        monthlyAmount: 270,
+        commissionMode: "percent" as const,
         recurrence: "mensal" as const,
         startedAt: "2026-01-01",
         endedAt: null,
@@ -122,9 +134,10 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: null,
+      commissionRules: PARTNER_COMMISSION_CTX_V2,
     });
     expect(breakdown.taxMonthlyAmount).toBe(0);
-    expect(breakdown.categorySubtotals.comissoes).toBe(282);
+    expect(breakdown.categorySubtotals.comissoes).toBe(270);
   });
 
   it("projeção soma custos vigentes e futuros mensais", () => {
@@ -166,10 +179,12 @@ describe("computeBreakdown com imposto", () => {
     const current = computeBreakdown(opId, [active], [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
     });
     const projected = computeBreakdown(opId, [active, upcoming], [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
     });
     expect(current.adHocMonthly).toBe(500);
     expect(projected.adHocMonthly).toBe(1300);

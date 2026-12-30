@@ -5,6 +5,7 @@ import {
   collectCommissionUpcomingEvents,
   commissionRowsForCashFlow,
 } from "@/lib/utils/commission-cash-flow-events";
+import { PARTNER_COMMISSION_CTX_V2 } from "@/lib/utils/partner-commission-test-context";
 import {
   computeProjected30dWindow,
   computeRealCashFlowSummary,
@@ -147,6 +148,7 @@ describe("comissões upcomingEvents — Dr. Victor", () => {
           paid_amount: 9400,
           paid_at: "2026-12-10",
           status: "paga",
+          charge_type: "mensalidade",
         },
       ],
       [
@@ -154,11 +156,14 @@ describe("comissões upcomingEvents — Dr. Victor", () => {
           id: "cost-victor",
           operation_id: "op-1",
           commission_percent: 6,
+          amount: null,
+          commission_mode: "percent",
           referral_partner_id: "partner-victor",
           label: "Dr. Victor Pinheiro",
         },
       ],
       new Map([["partner-victor", 15]]),
+      PARTNER_COMMISSION_CTX_V2,
     );
 
     const events = collectCommissionUpcomingEvents(

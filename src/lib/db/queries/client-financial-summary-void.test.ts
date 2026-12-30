@@ -4,6 +4,7 @@ import {
   isOperationCostInMonthlyBreakdown,
   type OperationCostRow,
 } from "@/lib/db/queries/operation-costs";
+import { PARTNER_COMMISSION_CTX_LEGACY } from "@/lib/utils/partner-commission-test-context";
 import { computeMargin } from "@/lib/utils/margin";
 
 describe("consolidado do cliente e custos anulados", () => {
@@ -64,13 +65,21 @@ describe("consolidado do cliente e custos anulados", () => {
       opId,
       [activeItem],
       [],
-      { chargedRevenue: 3000, taxRatePct: 0 },
+      {
+        chargedRevenue: 3000,
+        taxRatePct: 0,
+        commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
+      },
     );
     const ifVoidedIncluded = computeBreakdown(
       opId,
       [activeItem, voidedDuplicateItem],
       [],
-      { chargedRevenue: 3000, taxRatePct: 0 },
+      {
+        chargedRevenue: 3000,
+        taxRatePct: 0,
+        commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
+      },
     );
 
     expect(consolidated.totalMonthly).toBe(500);

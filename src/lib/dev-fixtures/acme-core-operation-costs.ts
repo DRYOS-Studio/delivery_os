@@ -1,20 +1,20 @@
 import type { OperationMonthlyCostsSnapshot } from "@/lib/db/queries/operation-costs";
 import type { OperationDetail } from "@/lib/db/queries/operations";
 
-/** Espelha exemplo Rafael: MRR 3000, imposto 6%, comissão 10% → R$ 282/mês. */
+/** Espelha exemplo Rafael: MRR 3000, imposto 6%, comissão 10% (base 10% ref) → R$ 270/mês após virada. */
 export const ACME_CORE_OPERATION_ID =
   "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 const today = new Date().toISOString().slice(0, 10);
 
 export const acmeCoreCostsBreakdown: OperationMonthlyCostsSnapshot = {
-  fixedCost: 1682,
+  fixedCost: 1670,
   categorySubtotals: {
-    comissoes: 282,
+    comissoes: 270,
     infra: 200,
     time: 1200,
   },
-  adHocMonthly: 1682,
+  adHocMonthly: 1670,
   adHocOnceTotal: 0,
   adHocItems: [
     {
@@ -23,7 +23,8 @@ export const acmeCoreCostsBreakdown: OperationMonthlyCostsSnapshot = {
       label: "Comissão parceiro",
       amount: null,
       commissionPercent: 10,
-      monthlyAmount: 282,
+      commissionMode: "percent",
+      monthlyAmount: 270,
       category: "comissoes",
       recurrence: "mensal",
       startedAt: today,
@@ -85,7 +86,7 @@ export const acmeCoreCostsBreakdown: OperationMonthlyCostsSnapshot = {
   allocationsTotal: 1920,
   taxRatePct: 6,
   taxMonthlyAmount: 180,
-  totalMonthly: 3782,
+  totalMonthly: 3770,
   chargedRevenue: 3000,
   upcomingCosts: [],
   projectedBreakdown: null,

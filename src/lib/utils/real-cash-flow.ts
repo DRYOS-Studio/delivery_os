@@ -55,6 +55,7 @@ export type CashFlowCommissionProjectionInput = {
   paidCharges: PaidChargeForCommission[];
   commissionCosts: CommissionCostForCharge[];
   partnerPaymentDays: Map<string, number | null>;
+  commissionRules: import("@/lib/utils/partner-commission-rules").PartnerCommissionRulesContext;
 };
 
 export type CashFlowTaxFinancialInput = {
@@ -90,6 +91,8 @@ export type CashFlowUpcomingEvent = {
   direction: "in" | "out";
   label: string;
   kind: "charge" | "disbursement" | "payable" | "das" | "commission";
+  /** Identidade estável para deduplicar (ex.: id do repasse). */
+  sourceKey?: string;
 };
 
 export type CashFlowUpcomingEventWithBalance = CashFlowUpcomingEvent & {
@@ -454,13 +457,14 @@ export function computeProjected30dWindow(
       input.commissionProjection.paidCharges,
       input.commissionProjection.commissionCosts,
       input.commissionProjection.partnerPaymentDays,
+      input.commissionProjection.commissionRules,
     );
     for (const ev of collectCommissionUpcomingEvents(
       merged,
       input.asOf,
       windowEnd,
     )) {
-      const key = `${ev.date}:${ev.amount}:${ev.kind}`;
+      const key = ev.sourceKey ?? `${ev.date}:${ev.amount}:${ev.kind}`;
       if (commissionKeys.has(key)) continue;
       commissionKeys.add(key);
       projected30dOut += ev.amount;

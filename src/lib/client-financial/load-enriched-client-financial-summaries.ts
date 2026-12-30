@@ -1,4 +1,6 @@
 import { createServer } from "@/lib/db/client";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
+import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
 import type { ClientChargeRow } from "@/lib/db/queries/client-charges";
 import type { ClientFinancialSummary } from "@/lib/db/queries/client-financial-summary";
 import { getClientFinancialSummariesForClients } from "@/lib/db/queries/client-financial-summary";
@@ -135,6 +137,7 @@ async function loadVigentOperationCostsByOp(
   finByOp: Map<string, OpFinanceRow>,
   supabase: SupabaseClient<Database>,
   asOfDate: string,
+  commissionRules: PartnerCommissionRulesContext,
 ): Promise<Map<string, OperationCostRow[]>> {
   const out = new Map<string, OperationCostRow[]>();
   if (opIds.length === 0) return out;
@@ -158,7 +161,7 @@ async function loadVigentOperationCostsByOp(
       opFin?.tax_rate_pct === null || opFin?.tax_rate_pct === undefined
         ? null
         : Number(opFin.tax_rate_pct);
-    const cost = mapCost(r, { chargedRevenue: mrr, taxRatePct });
+    const cost = mapCost(r, commissionRules, { chargedRevenue: mrr, taxRatePct });
     const list = out.get(opId) ?? [];
     list.push(cost);
     out.set(opId, list);
@@ -172,11 +175,14 @@ function buildMarginBreakdownsByOp(
   finByOp: Map<string, OpFinanceRow>,
   vigentCostsByOp: Map<string, OperationCostRow[]>,
   allocsByOp: Map<string, AllocJoin[]>,
+  commissionRules: PartnerCommissionRulesContext,
 ): Map<string, OperationCostBreakdown> {
   const out = new Map<string, OperationCostBreakdown>();
   for (const opId of opIds) {
     const op = finByOp.get(opId);
-    const finance = op ? breakdownFinanceForRecurring(op) : undefined;
+    const finance = op
+      ? { ...breakdownFinanceForRecurring(op), commissionRules }
+      : undefined;
     out.set(
       opId,
       computeBreakdown(
@@ -195,6 +201,7 @@ async function loadUpcomingCostsByOp(
   finByOp: Map<string, OpFinanceRow>,
   supabase: SupabaseClient<Database>,
   today: string,
+  commissionRules: PartnerCommissionRulesContext,
 ): Promise<Map<string, OperationCostRow[]>> {
   const out = new Map<string, OperationCostRow[]>();
   if (opIds.length === 0) return out;
@@ -216,7 +223,7 @@ async function loadUpcomingCostsByOp(
       opFin?.tax_rate_pct === null || opFin?.tax_rate_pct === undefined
         ? null
         : Number(opFin.tax_rate_pct);
-    const cost = mapCost(r, { chargedRevenue: mrr, taxRatePct });
+    const cost = mapCost(r, commissionRules, { chargedRevenue: mrr, taxRatePct });
     const list = out.get(opId) ?? [];
     list.push(cost);
     out.set(opId, list);
@@ -240,8 +247,12 @@ function breakdownFinanceForRecurring(op: OpFinanceRow) {
 function emptyBreakdownForOp(
   op: OpFinanceRow,
   allocs: AllocJoin[],
+  commissionRules: PartnerCommissionRulesContext,
 ): OperationCostBreakdown {
-  return computeBreakdown(op.id, [], allocs, breakdownFinanceForRecurring(op));
+  return computeBreakdown(op.id, [], allocs, {
+    ...breakdownFinanceForRecurring(op),
+    commissionRules,
+  });
 }
 
 function projectedBreakdownForOp(
@@ -249,12 +260,13 @@ function projectedBreakdownForOp(
   current: OperationCostBreakdown,
   upcoming: OperationCostRow[],
   allocs: AllocJoin[],
+  commissionRules: PartnerCommissionRulesContext,
 ): OperationCostBreakdown {
   return computeBreakdown(
     op.id,
     [...current.adHocItems, ...upcoming],
     allocs,
-    breakdownFinanceForRecurring(op),
+    { ...breakdownFinanceForRecurring(op), commissionRules },
   );
 }
 
@@ -280,6 +292,7 @@ function enrichOne(
   upcomingByOp: Map<string, OperationCostRow[]>,
   charges: ClientChargeRow[],
   asOfDate: string,
+  commissionRules: PartnerCommissionRulesContext,
 ): EnrichedClientFinancialSummary {
   const isInternal = isDryosInternalFinancialClient(clientSlug);
 
@@ -288,7 +301,7 @@ function enrichOne(
   const opSlices = ops.map((op) => {
     const b =
       breakdowns.get(op.id) ??
-      emptyBreakdownForOp(op, allocsByOp.get(op.id) ?? []);
+      emptyBreakdownForOp(op, allocsByOp.get(op.id) ?? [], commissionRules);
     const { mrr, taxRatePct } = opMrrAndTax(op);
     return { mrr, taxRatePct, breakdown: b };
   });
@@ -304,7 +317,7 @@ function enrichOne(
     for (const op of ops) {
       const current =
         breakdowns.get(op.id) ??
-        emptyBreakdownForOp(op, allocsByOp.get(op.id) ?? []);
+        emptyBreakdownForOp(op, allocsByOp.get(op.id) ?? [], commissionRules);
       const upcoming = upcomingByOp.get(op.id) ?? [];
       const { mrr, taxRatePct } = opMrrAndTax(op);
       const allocs = allocsByOp.get(op.id) ?? [];
@@ -320,7 +333,13 @@ function enrichOne(
       projectedSlices.push({
         mrr,
         taxRatePct,
-        breakdown: projectedBreakdownForOp(op, current, upcoming, allocs),
+        breakdown: projectedBreakdownForOp(
+          op,
+          current,
+          upcoming,
+          allocs,
+          commissionRules,
+        ),
       });
     }
   }
@@ -385,16 +404,25 @@ export async function loadEnrichedClientFinancialSummaries(
     for (const op of ops) finByOp.set(op.id, op);
   }
 
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
+
   const [allocsByOp, vigentCostsByOp, upcomingByOp] = await Promise.all([
     loadAllocationJoinsByOp(opIds, supabase, asOfDate),
-    loadVigentOperationCostsByOp(opIds, finByOp, supabase, asOfDate),
-    loadUpcomingCostsByOp(opIds, finByOp, supabase, asOfDate),
+    loadVigentOperationCostsByOp(
+      opIds,
+      finByOp,
+      supabase,
+      asOfDate,
+      commissionRules,
+    ),
+    loadUpcomingCostsByOp(opIds, finByOp, supabase, asOfDate, commissionRules),
   ]);
   const breakdowns = buildMarginBreakdownsByOp(
     opIds,
     finByOp,
     vigentCostsByOp,
     allocsByOp,
+    commissionRules,
   );
 
   const out = new Map<string, EnrichedClientFinancialSummary>();
@@ -416,6 +444,7 @@ export async function loadEnrichedClientFinancialSummaries(
         upcomingByOp,
         charges,
         asOfDate,
+        commissionRules,
       ),
     );
   }

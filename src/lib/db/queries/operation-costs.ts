@@ -3,6 +3,8 @@ import {
   categorySubtotals,
   type OperationCostCategory,
 } from "@/lib/utils/operation-cost-category";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
+import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
 import { resolveOperationCostMonthlyAmount } from "@/lib/utils/operation-cost-amount";
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
 import { sumTaxableRevenueByOperationForMonth } from "@/lib/utils/operation-taxable-revenue";
@@ -25,6 +27,7 @@ export type OperationCostRow = {
   /** Valor fixo em R$; null em comissões percentuais novas. */
   amount: number | null;
   commissionPercent: number | null;
+  commissionMode?: Database["public"]["Enums"]["operation_cost_commission_mode"] | null;
   /** Valor mensal efetivo (R$), derivado de amount ou % sobre MRR líquido de imposto. */
   monthlyAmount: number;
   category: OperationCostCategory;
@@ -79,6 +82,9 @@ export type RawCostRow = {
   label: string;
   amount: number | string | null;
   commission_percent: number | string | null;
+  commission_mode:
+    | Database["public"]["Enums"]["operation_cost_commission_mode"]
+    | null;
   category: OperationCostCategory;
   recurrence: CostRecurrence;
   started_at: string;
@@ -92,7 +98,8 @@ export type RawCostRow = {
 
 export function mapCost(
   r: RawCostRow,
-  finance?: { chargedRevenue?: number | null; taxRatePct?: number | null },
+  commissionRules: PartnerCommissionRulesContext,
+  finance: { chargedRevenue?: number | null; taxRatePct?: number | null } = {},
 ): OperationCostRow {
   const amount =
     r.amount === null || r.amount === undefined ? null : Number(r.amount);
@@ -106,6 +113,7 @@ export function mapCost(
     label: r.label,
     amount,
     commissionPercent,
+    commissionMode: r.commission_mode ?? null,
     category: r.category,
     recurrence: r.recurrence,
     startedAt: r.started_at,
@@ -126,8 +134,10 @@ export function mapCost(
       category: base.category,
       amount: base.amount,
       commissionPercent: base.commissionPercent,
+      commissionMode: base.commissionMode,
     },
     finance,
+    commissionRules,
   );
   return { ...base, monthlyAmount };
 }
@@ -189,7 +199,7 @@ export async function listOperationCosts(
   operationId: string,
 ): Promise<OperationCostRow[]> {
   const supabase = await createServer();
-  const [opRes, costsRes] = await Promise.all([
+  const [opRes, costsRes, commissionRules] = await Promise.all([
     supabase
       .from("operation_financials")
       .select("monthly_recurring_revenue, tax_rate_pct")
@@ -200,6 +210,7 @@ export async function listOperationCosts(
     )
       .eq("operation_id", operationId)
       .order("started_at", { ascending: false }),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
   if (opRes.error)
     throw new Error(`listOperationCosts.operation: ${opRes.error.message}`);
@@ -215,7 +226,7 @@ export async function listOperationCosts(
       ? null
       : Number(opRes.data.tax_rate_pct);
   return (costsRes.data ?? []).map((r) =>
-    mapCost(r as RawCostRow, { chargedRevenue, taxRatePct }),
+    mapCost(r as RawCostRow, commissionRules, { chargedRevenue, taxRatePct }),
   );
 }
 
@@ -246,7 +257,8 @@ export async function getOperationCost(
     fin?.tax_rate_pct === null || fin?.tax_rate_pct === undefined
       ? null
       : Number(fin.tax_rate_pct);
-  return mapCost(row, { chargedRevenue: mrr, taxRatePct });
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
+  return mapCost(row, commissionRules, { chargedRevenue: mrr, taxRatePct });
 }
 
 type PersonCompensationJoin = {
@@ -292,6 +304,7 @@ export type OperationCostBreakdownInput = {
   taxRatePct?: number | null;
   /** Base mensal de imposto (soma de cobranças). Se omitida, usa chargedRevenue (MRR). */
   taxBaseRevenue?: number | null;
+  commissionRules: PartnerCommissionRulesContext;
 };
 
 export function computeBreakdown(
@@ -312,6 +325,10 @@ export function computeBreakdown(
         : Number(finance.taxRatePct),
   };
 
+  if (!finance?.commissionRules) {
+    throw new Error("computeBreakdown: commissionRules obrigatório.");
+  }
+  const commissionRules = finance.commissionRules;
   const enrichedItems = adHocItems.map((c) => ({
     ...c,
     monthlyAmount: resolveOperationCostMonthlyAmount(
@@ -319,8 +336,10 @@ export function computeBreakdown(
         category: c.category,
         amount: c.amount ?? null,
         commissionPercent: c.commissionPercent ?? null,
+        commissionMode: c.commissionMode ?? null,
       },
       financeContext,
+      commissionRules,
     ),
   }));
 
@@ -442,7 +461,8 @@ export async function getOperationMonthlyCosts(
   const today = todayISO();
   const refYm = today.slice(0, 7);
 
-  const [opRes, costsRes, upcomingRes, allocRes, chargesRes] = await Promise.all([
+  const [opRes, costsRes, upcomingRes, allocRes, chargesRes, commissionRules] =
+    await Promise.all([
     supabase
       .from("operation_financials")
       .select("monthly_recurring_revenue, tax_rate_pct")
@@ -474,6 +494,7 @@ export async function getOperationMonthlyCosts(
       .select("operation_id, status, competence, amount, discount_amount")
       .eq("operation_id", operationId)
       .neq("status", "cancelada"),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
   if (opRes.error)
     throw new Error(
@@ -506,10 +527,10 @@ export async function getOperationMonthlyCosts(
       ? null
       : Number(opRes.data.tax_rate_pct);
   const adHocItems = (costsRes.data ?? []).map((r) =>
-    mapCost(r as RawCostRow, { chargedRevenue, taxRatePct }),
+    mapCost(r as RawCostRow, commissionRules, { chargedRevenue, taxRatePct }),
   );
   const upcomingCosts = (upcomingRes.data ?? []).map((r) =>
-    mapCost(r as RawCostRow, { chargedRevenue, taxRatePct }),
+    mapCost(r as RawCostRow, commissionRules, { chargedRevenue, taxRatePct }),
   );
   const allocRows = (allocRes.data ?? []) as unknown as AllocJoin[];
   const taxByOp = sumTaxableRevenueByOperationForMonth(
@@ -524,7 +545,12 @@ export async function getOperationMonthlyCosts(
   );
   const taxBaseRevenue = taxByOp.get(operationId) ?? 0;
 
-  const finance = { chargedRevenue, taxRatePct, taxBaseRevenue };
+  const finance = {
+    chargedRevenue,
+    taxRatePct,
+    taxBaseRevenue,
+    commissionRules,
+  };
   const breakdown = computeBreakdown(
     operationId,
     adHocItems,
@@ -562,6 +588,7 @@ export async function getOperationsMonthlyCostsBatch(
   if (uniqueIds.length === 0) return new Map();
 
   const supabase = supabaseClient ?? (await createServer());
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
   const today = todayISO();
 
   const refYm = refYmOverride ?? today.slice(0, 7);
@@ -662,7 +689,7 @@ export async function getOperationsMonthlyCostsBatch(
       opMeta?.tax_rate_pct === null || opMeta?.tax_rate_pct === undefined
         ? null
         : Number(opMeta.tax_rate_pct);
-    const cost = mapCost(raw, {
+    const cost = mapCost(raw, commissionRules, {
       chargedRevenue: chargedForOp,
       taxRatePct: taxForOp,
     });
@@ -706,6 +733,7 @@ export async function getOperationsMonthlyCostsBatch(
           chargedRevenue,
           taxRatePct,
           taxBaseRevenue: taxByOp.get(opId) ?? 0,
+          commissionRules,
         },
       ),
     );
@@ -731,7 +759,7 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
   const opIds = (opsRes.data ?? []).map((o) => o.id);
   if (opIds.length === 0) return 0;
 
-  const [finRes, costsRes, allocRes] = await Promise.all([
+  const [finRes, costsRes, allocRes, commissionRules] = await Promise.all([
     supabase
       .from("operation_financials")
       .select("operation_id, monthly_recurring_revenue, tax_rate_pct")
@@ -755,6 +783,7 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
       .is("frente.operation.archived_at", null)
       .in("frente.operation.status", ACTIVE_STATUSES)
       .or(`end_date.is.null,end_date.gt.${today}`),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
   if (finRes.error)
     throw new Error(
@@ -785,7 +814,7 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
       fin?.tax_rate_pct === null || fin?.tax_rate_pct === undefined
         ? null
         : Number(fin.tax_rate_pct);
-    const cost = mapCost(row, {
+    const cost = mapCost(row, commissionRules, {
       chargedRevenue: chargedForOp,
       taxRatePct: taxForOp,
     });
@@ -819,7 +848,7 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
       op.id,
       costsByOp.get(op.id) ?? [],
       allocsByOp.get(op.id) ?? [],
-      { chargedRevenue, taxRatePct },
+      { chargedRevenue, taxRatePct, commissionRules },
     );
     total += breakdown.totalMonthly;
   }

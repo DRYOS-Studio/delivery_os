@@ -8,6 +8,9 @@ import {
   getOperationCost,
   voidOperationCost,
 } from "@/lib/db/queries/operation-costs";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
+import { syncPendingDisbursementsAfterCostChange } from "@/lib/db/sync-commission-disbursements";
+import { shouldRecalculatePartnerCommissionPendings } from "@/lib/utils/operation-cost-commission-sync";
 import {
   operationCostCreateSchema,
   operationCostSchema,
@@ -28,6 +31,9 @@ function parseFormData(formData: FormData) {
     notes: ((formData.get("notes") as string | null) ?? "").trim(),
     referral_partner_id: (
       (formData.get("referral_partner_id") as string | null) ?? ""
+    ).trim(),
+    commission_mode: (
+      (formData.get("commission_mode") as string | null) ?? ""
     ).trim(),
   };
 }
@@ -55,6 +61,7 @@ function rowFromValidated(data: OperationCostOutput): {
   label: string;
   amount: number | null;
   commission_percent: number | null;
+  commission_mode: "percent" | "fixed_monthly" | null;
   recurrence: OperationCostOutput["recurrence"];
   started_at: string;
   ended_at: string | null;
@@ -65,6 +72,10 @@ function rowFromValidated(data: OperationCostOutput): {
     data.category === "comissoes" &&
     "commission_percent" in data &&
     data.commission_percent !== undefined;
+  const isFixedCommission =
+    data.category === "comissoes" &&
+    "commission_mode" in data &&
+    data.commission_mode === "fixed_monthly";
   const amount =
     "amount" in data && data.amount !== undefined ? data.amount : null;
   return {
@@ -72,6 +83,11 @@ function rowFromValidated(data: OperationCostOutput): {
     label: data.label,
     amount: isPercentCommission ? null : amount,
     commission_percent: isPercentCommission ? data.commission_percent : null,
+    commission_mode: isPercentCommission
+      ? "percent"
+      : isFixedCommission
+        ? "fixed_monthly"
+        : null,
     recurrence: data.recurrence,
     started_at: data.started_at,
     ended_at: data.ended_at ?? null,
@@ -100,6 +116,16 @@ export async function createOperationCostAction(
   const row = rowFromValidated(v.data);
 
   const supabase = await createServer();
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
+  if (
+    row.commission_mode === "fixed_monthly" &&
+    !commissionRules.rulesV2Activated
+  ) {
+    return err(
+      "Comissão fixa mensal só após a virada partner_commission_rules_v2.",
+      "validation_commission_mode",
+    );
+  }
   const { data, error } = await supabase
     .from("operation_costs")
     .insert({
@@ -108,6 +134,7 @@ export async function createOperationCostAction(
       label: row.label,
       amount: row.amount,
       commission_percent: row.commission_percent,
+      commission_mode: row.commission_mode,
       recurrence: row.recurrence,
       started_at: row.started_at,
       ended_at: row.ended_at,
@@ -138,6 +165,16 @@ export async function updateOperationCostAction(
   const row = rowFromValidated(v.data);
 
   const supabase = await createServer();
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
+  if (
+    row.commission_mode === "fixed_monthly" &&
+    !commissionRules.rulesV2Activated
+  ) {
+    return err(
+      "Comissão fixa mensal só após a virada partner_commission_rules_v2.",
+      "validation_commission_mode",
+    );
+  }
   const { error } = await supabase
     .from("operation_costs")
     .update({
@@ -145,6 +182,7 @@ export async function updateOperationCostAction(
       label: row.label,
       amount: row.amount,
       commission_percent: row.commission_percent,
+      commission_mode: row.commission_mode,
       recurrence: row.recurrence,
       started_at: row.started_at,
       ended_at: row.ended_at,
@@ -154,6 +192,24 @@ export async function updateOperationCostAction(
     .eq("id", id);
   if (error) return dbErr(error, "updateOperationCostAction");
 
+  if (
+    shouldRecalculatePartnerCommissionPendings(
+      {
+        category: current.category,
+        commission_mode: current.commissionMode ?? null,
+        commission_percent: current.commissionPercent,
+        amount: current.amount,
+      },
+      {
+        category: row.category,
+        commission_mode: row.commission_mode,
+        commission_percent: row.commission_percent,
+        amount: row.amount,
+      },
+    )
+  ) {
+    await syncPendingDisbursementsAfterCostChange(id, supabase);
+  }
   await revalidateForOp(current.operationId);
   return ok({ id, operationId: current.operationId });
 }

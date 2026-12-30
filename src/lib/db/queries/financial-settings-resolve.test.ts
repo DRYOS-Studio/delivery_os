@@ -44,6 +44,8 @@ function emptySupabase(): SupabaseClient<Database> {
   ]) {
     chain[method] = link;
   }
+  chain.maybeSingle = () =>
+    Promise.resolve({ data: null, error: null } as const);
   chain.then = (
     onFulfilled: (value: typeof result) => unknown,
     onRejected?: (reason: unknown) => unknown,

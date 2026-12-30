@@ -1,4 +1,5 @@
 import { createServer } from "@/lib/db/client";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { financialSettingsForLoader } from "@/lib/db/queries/financial-settings-for-loader";
@@ -47,18 +48,19 @@ export async function loadRealCashFlowSummary(
     payables,
     commissionCostsRes,
     partnersRes,
+    commissionRules,
   ] = await Promise.all([
     supabase
       .from("client_charges")
       .select(
-        `id, operation_id, status, competence, due_date, amount, discount_amount, paid_at, paid_amount, gateway_fee, net_received, settled_at,
+        `id, operation_id, charge_type, status, competence, due_date, amount, discount_amount, paid_at, paid_amount, gateway_fee, net_received, settled_at,
         operations ( client:clients!fk_operations_client_id ( name ) )`,
       )
       .neq("status", "cancelada"),
     supabase
       .from("client_charge_disbursements")
       .select(
-        `id, amount, paid_at, due_date, category, operation_cost_id, client_charge_id,
+        `id, amount, paid_at, due_date, category, operation_cost_id, client_charge_id, referral_partner_id,
         referral_partners(commission_payment_day),
         client_charges(paid_at, status)`,
       ),
@@ -67,7 +69,7 @@ export async function loadRealCashFlowSummary(
     supabase
       .from("operation_costs")
       .select(
-        "id, operation_id, commission_percent, referral_partner_id, label",
+        "id, operation_id, commission_percent, amount, commission_mode, referral_partner_id, label",
       )
       .eq("category", "comissoes")
       .is("voided_at", null),
@@ -75,6 +77,7 @@ export async function loadRealCashFlowSummary(
       .from("referral_partners")
       .select("id, commission_payment_day")
       .is("archived_at", null),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
 
   if (chargesRes.error) throw new Error(chargesRes.error.message);
@@ -110,6 +113,7 @@ export async function loadRealCashFlowSummary(
       due_date: raw.due_date as string | null,
       operation_cost_id: raw.operation_cost_id as string | null,
       client_charge_id: raw.client_charge_id as string,
+      referral_partner_id: raw.referral_partner_id as string | null,
       charge_paid_at: charge?.paid_at ?? null,
       commission_payment_day: partner?.commission_payment_day ?? null,
     };
@@ -124,6 +128,8 @@ export async function loadRealCashFlowSummary(
         ch.paid_amount === null ? null : Number(ch.paid_amount),
       paid_at: ch.paid_at as string | null,
       status: ch.status as string,
+      charge_type: ch.charge_type as string,
+      competence: ch.competence as string,
     }));
 
   const summary = computeRealCashFlowSummary({
@@ -164,10 +170,16 @@ export async function loadRealCashFlowSummary(
           c.commission_percent === null
             ? null
             : Number(c.commission_percent),
+        amount: c.amount === null ? null : Number(c.amount),
+        commission_mode: c.commission_mode as
+          | "percent"
+          | "fixed_monthly"
+          | null,
         referral_partner_id: c.referral_partner_id as string | null,
         label: c.label as string,
       })),
       partnerPaymentDays,
+      commissionRules,
     },
     asOf,
   });
