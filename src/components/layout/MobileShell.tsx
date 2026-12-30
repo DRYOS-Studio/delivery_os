@@ -58,7 +58,7 @@ export function MobileShell({ sidebar, children, isAdmin = false }: Props) {
           </span>
         </div>
         <div className="flex items-center gap-1">
-          {isAdmin ? <FinancialPrivacyAppChrome placement="mobile" /> : null}
+          {isAdmin ? <FinancialPrivacyAppChrome /> : null}
           <button
             type="button"
             onClick={openPalette}

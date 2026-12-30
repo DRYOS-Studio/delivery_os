@@ -14,8 +14,9 @@ export function FinancialPrivacyFormGuard(): null {
     const onSubmitCapture = (e: Event): void => {
       const target = e.target;
       if (!(target instanceof HTMLFormElement)) return;
-      if (!formHasFinancialPrivacyFields(target)) return;
       const submitLock = formHasFinancialPrivacySubmitLock(target);
+      const hasFinancialFields = formHasFinancialPrivacyFields(target);
+      if (!submitLock && !hasFinancialFields) return;
       if (
         submitLock &&
         target.getAttribute(FINANCIAL_PRIVACY_SUBMIT_PENDING_ATTR) === "true"
@@ -24,7 +25,10 @@ export function FinancialPrivacyFormGuard(): null {
         e.stopImmediatePropagation();
         return;
       }
-      if (!validateFinancialPrivacyFieldsInForm(target)) {
+      if (
+        hasFinancialFields &&
+        !validateFinancialPrivacyFieldsInForm(target)
+      ) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;

@@ -113,21 +113,27 @@ export function ClientChargesSection({
     router.refresh();
   }
 
-  async function onMarkPaid(chargeId: string, form: HTMLFormElement) {
+  async function onMarkPaid(
+    chargeId: string,
+    form: HTMLFormElement,
+  ): Promise<void> {
     setError(null);
     setBusy(`pay-${chargeId}`);
-    const res = await markClientChargePaidAction(
-      clientId,
-      chargeId,
-      new FormData(form),
-    );
-    setBusy(null);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await markClientChargePaidAction(
+        clientId,
+        chargeId,
+        new FormData(form),
+      );
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setPayFormChargeId(null);
+      router.refresh();
+    } finally {
+      setBusy(null);
     }
-    setPayFormChargeId(null);
-    router.refresh();
   }
 
   async function onDelete(chargeId: string) {
@@ -320,7 +326,7 @@ export function ClientChargesSection({
               onDelete={(id) => void onDelete(id)}
               onCancel={(id) => void onCancel(id)}
               onUndoPayment={(id) => void onUndoPayment(id)}
-              onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+              onMarkPaid={onMarkPaid}
               onOpenPayForm={(id) => setPayFormChargeId(id)}
               onClosePayForm={() => setPayFormChargeId(null)}
             />
@@ -342,7 +348,7 @@ export function ClientChargesSection({
                 onDelete={(id) => void onDelete(id)}
                 onCancel={(id) => void onCancel(id)}
                 onUndoPayment={(id) => void onUndoPayment(id)}
-                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onMarkPaid={onMarkPaid}
                 onOpenPayForm={(id) => setPayFormChargeId(id)}
                 onClosePayForm={() => setPayFormChargeId(null)}
               />
@@ -364,7 +370,7 @@ export function ClientChargesSection({
                 onDelete={(id) => void onDelete(id)}
                 onCancel={(id) => void onCancel(id)}
                 onUndoPayment={(id) => void onUndoPayment(id)}
-                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onMarkPaid={onMarkPaid}
                 onOpenPayForm={(id) => setPayFormChargeId(id)}
                 onClosePayForm={() => setPayFormChargeId(null)}
               />
@@ -386,7 +392,7 @@ export function ClientChargesSection({
                 onDelete={(id) => void onDelete(id)}
                 onCancel={(id) => void onCancel(id)}
                 onUndoPayment={(id) => void onUndoPayment(id)}
-                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onMarkPaid={onMarkPaid}
                 onOpenPayForm={(id) => setPayFormChargeId(id)}
                 onClosePayForm={() => setPayFormChargeId(null)}
               />
@@ -443,7 +449,7 @@ function ChargeList({
   onDelete: (id: string) => void;
   onCancel: (id: string) => void;
   onUndoPayment: (id: string) => void;
-  onMarkPaid: (id: string, form: HTMLFormElement) => void;
+  onMarkPaid: (id: string, form: HTMLFormElement) => Promise<void>;
   onOpenPayForm: (id: string) => void;
   onClosePayForm: () => void;
 }): React.JSX.Element {
@@ -493,7 +499,7 @@ function ClientChargeRowItem({
   onDelete: () => void;
   onCancel: () => void;
   onUndoPayment: () => void;
-  onMarkPaid: (form: HTMLFormElement) => void;
+  onMarkPaid: (form: HTMLFormElement) => Promise<void>;
   onOpenPayForm: () => void;
   onClosePayForm: () => void;
 }): React.JSX.Element {

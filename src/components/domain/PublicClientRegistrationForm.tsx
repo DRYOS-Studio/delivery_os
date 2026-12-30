@@ -35,10 +35,9 @@ import {
 import { ClientCustomFieldInputs } from "@/components/domain/ClientCustomFieldInputs";
 import { validateCustomFieldMap } from "@/lib/client-custom-fields/value";
 import {
-  clearFinancialPrivacyFormSubmitPending,
+  bindFinancialPrivacyBaseSyntheticSubmit,
   financialPrivacySubmitLockFormProps,
   validateFinancialPrivacyFieldsInForm,
-  withFinancialPrivacySubmitPendingClear,
 } from "@/lib/financial-privacy/form-submit";
 import type { ClientCustomFieldDefinitionRow } from "@/lib/validators/client-custom-field";
 
@@ -266,21 +265,10 @@ export function PublicClientRegistrationForm({
       <form
         ref={formRef}
         {...financialPrivacySubmitLockFormProps()}
-        onSubmit={handleSubmit(
-          (data) => {
-            const formEl = formRef.current;
-            if (formEl) {
-              void withFinancialPrivacySubmitPendingClear(formEl, () =>
-                onSubmit(data),
-              );
-            } else {
-              void onSubmit(data);
-            }
-          },
+        onSubmit={bindFinancialPrivacyBaseSyntheticSubmit(
+          handleSubmit,
+          onSubmit,
           (errors) => {
-            if (formRef.current) {
-              clearFinancialPrivacyFormSubmitPending(formRef.current);
-            }
             onInvalid(errors);
           },
         )}
