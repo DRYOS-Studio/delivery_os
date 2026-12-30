@@ -12,6 +12,7 @@ import {
   updateOperationAction,
 } from "@/lib/actions/operations";
 import type { OperationDetail } from "@/lib/db/queries/operations";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { formatMoneyBR, parseMoneyBR } from "@/lib/utils/money";
 import {
   CATALOG_GROUP_LABELS,
@@ -74,11 +75,15 @@ export function OperationForm(props: Props): React.JSX.Element {
   const router = useRouter();
   const isEdit = props.mode === "edit";
   const isAdmin = props.isAdmin ?? false;
+  const financialHidden = useFinancialValuesHidden();
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
   const [mrrInput, setMrrInput] = useState(
     isEdit
-      ? formatMrrInput(props.initialData.monthlyRecurringRevenue)
+      ? formatMrrInput(
+          props.initialData.monthlyRecurringRevenue,
+          financialHidden,
+        )
       : "",
   );
   const [nameTouched, setNameTouched] = useState(isEdit);
@@ -613,9 +618,9 @@ export function OperationForm(props: Props): React.JSX.Element {
   );
 }
 
-function formatMrrInput(value: number | null): string {
+function formatMrrInput(value: number | null, hidden: boolean): string {
   if (value === null || value === undefined) return "";
-  return formatMoneyBR(value);
+  return formatMoneyBR(value, { hidden });
 }
 
 function mapErrorToFields(

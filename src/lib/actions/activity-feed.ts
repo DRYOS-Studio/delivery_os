@@ -9,6 +9,7 @@ import {
   buildActivityFormatContext,
   type ActivityResolveMaps,
 } from "@/lib/db/queries/activity-resolve";
+import { getServerFinancialValuesHidden } from "@/lib/financial-privacy/server";
 import type { ActivityFormatContext } from "@/lib/utils/activity-format";
 import type { ActivityListFilters } from "@/lib/utils/activity-filters";
 import { createServer } from "@/lib/db/client";
@@ -28,7 +29,10 @@ function mapToRecord(m: Map<string, string>): Record<string, string> {
   return Object.fromEntries(m);
 }
 
-function serializeContext(ctx: ActivityResolveMaps): ActivityFormatContext {
+async function serializeContext(
+  ctx: ActivityResolveMaps,
+): Promise<ActivityFormatContext> {
+  const financialHidden = await getServerFinancialValuesHidden();
   return {
     persons: mapToRecord(ctx.persons),
     frentes: mapToRecord(ctx.frentes),
@@ -36,6 +40,7 @@ function serializeContext(ctx: ActivityResolveMaps): ActivityFormatContext {
     clients: mapToRecord(ctx.clients),
     areas: mapToRecord(ctx.areas),
     profileNames: mapToRecord(ctx.profileNames),
+    financialHidden,
   };
 }
 
@@ -82,6 +87,6 @@ export async function fetchActivityFeedAction(
 
   return ok({
     events,
-    context: serializeContext(context),
+    context: await serializeContext(context),
   });
 }

@@ -4,6 +4,7 @@ import {
   statusLabel,
   type OperationStatus,
 } from "@/lib/utils/operation-status";
+import { formatFinancialPercent } from "@/lib/utils/financial-percent";
 import { formatMoneyBR } from "@/lib/utils/money";
 import {
   operationCostCategoryLabel,
@@ -19,6 +20,7 @@ export type ActivityFormatContext = {
   clients: Record<string, string>;
   areas: Record<string, string>;
   profileNames: Record<string, string>;
+  financialHidden?: boolean;
 };
 
 function mapGet(store: Record<string, string>, id: string): string | undefined {
@@ -179,10 +181,11 @@ function resolveEntityName(
     fieldKey === "monthly_recurring_revenue" ||
     fieldKey === "monthly_fixed_cost"
   ) {
-    if (typeof v === "number") return formatMoneyBR(v);
+    const moneyOpts = ctx.financialHidden ? { hidden: true as const } : undefined;
+    if (typeof v === "number") return formatMoneyBR(v, moneyOpts);
     if (typeof v === "string") {
       const n = Number(v);
-      if (Number.isFinite(n)) return formatMoneyBR(n);
+      if (Number.isFinite(n)) return formatMoneyBR(n, moneyOpts);
     }
   }
 
@@ -313,17 +316,24 @@ function monthlyCostPayloadMeta(
   return { category: label, amount };
 }
 
-function formatCostValueMeta(meta: {
-  amount?: number;
-  percent?: number;
-}): string {
+function formatCostValueMeta(
+  meta: {
+    amount?: number;
+    percent?: number;
+  },
+  financialHidden?: boolean,
+): string {
+  const pctOpts = financialHidden
+    ? { hidden: true as const, fractionDigits: 1 as const }
+    : { fractionDigits: 1 as const };
   if (meta.percent !== undefined) {
-    return `${meta.percent.toLocaleString("pt-BR", {
-      maximumFractionDigits: 3,
-    })}%`;
+    return formatFinancialPercent(meta.percent, pctOpts);
   }
   if (meta.amount !== undefined) {
-    return formatMoneyBR(meta.amount);
+    return formatMoneyBR(
+      meta.amount,
+      financialHidden ? { hidden: true as const } : undefined,
+    );
   }
   return "—";
 }
@@ -331,35 +341,32 @@ function formatCostValueMeta(meta: {
 function formatOperationCostSentence(
   event: ActivityEventRow,
   actor: string,
+  ctx: ActivityFormatContext,
 ): string | null {
   if (event.subjectType !== "operation_cost") return null;
   const meta = monthlyCostPayloadMeta(event);
   if (!meta) return null;
+  const fh = ctx.financialHidden;
 
   if (event.action === "created") {
-    return `${actor} adicionou custo ${meta.category} ${formatCostValueMeta(meta)}`;
+    return `${actor} adicionou custo ${meta.category} ${formatCostValueMeta(meta, fh)}`;
   }
   if (event.action === "deleted") {
-    return `${actor} removeu custo ${meta.category} ${formatCostValueMeta(meta)}`;
+    return `${actor} removeu custo ${meta.category} ${formatCostValueMeta(meta, fh)}`;
   }
   if (event.action === "updated" && event.fieldKey === "commission_percent") {
-    const before = resolveEntityName("amount", event.oldValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
-    const after = resolveEntityName("amount", event.newValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
-    return `${actor} alterou comissão ${meta.category}: ${before}% → ${after}%`;
+    const pctOpts = fh
+      ? { hidden: true as const, fractionDigits: 1 as const }
+      : { fractionDigits: 1 as const };
+    const before = formatFinancialPercent(
+      Number(jsonScalar(event.oldValue)),
+      pctOpts,
+    );
+    const after = formatFinancialPercent(
+      Number(jsonScalar(event.newValue)),
+      pctOpts,
+    );
+    return `${actor} alterou comissão ${meta.category}: ${before} → ${after}`;
   }
   if (event.action === "updated" && event.fieldKey === "amount") {
     const before = resolveEntityName("amount", event.oldValue, {
@@ -391,7 +398,7 @@ function formatCreatedSentence(
   actor: string,
   ctx: ActivityFormatContext,
 ): string {
-  const costLine = formatOperationCostSentence(event, actor);
+  const costLine = formatOperationCostSentence(event, actor, ctx);
   if (costLine && event.action === "created") return costLine;
 
   const payload = extractCreatedPayload(event.newValue);
@@ -504,7 +511,7 @@ export function formatActivitySentence(
 ): string {
   const actor = formatActivityActorLabel(event, ctx);
 
-  const costLine = formatOperationCostSentence(event, actor);
+  const costLine = formatOperationCostSentence(event, actor, ctx);
   if (costLine) return costLine;
 
   if (event.action === "created") {
