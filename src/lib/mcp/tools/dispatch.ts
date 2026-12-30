@@ -60,6 +60,13 @@ import {
   mcpListOperationNtfyTopics,
 } from "@/lib/mcp/tools/operation-ntfy-topics-tools";
 import {
+  mcpCreateTaskWebhookDestination,
+  mcpListTaskWebhookDeliveries,
+  mcpListTaskWebhookDestinations,
+  mcpTestTaskWebhookDestination,
+  mcpUpdateTaskWebhookDestination,
+} from "@/lib/mcp/tools/task-webhook-tools";
+import {
   mcpBeginClientContractUpload,
   mcpCreateClientContract,
   mcpFinalizeClientContractUpload,
@@ -946,6 +953,21 @@ export async function dispatchMcpTool(input: DispatchInput): Promise<unknown> {
     }
     case "list_ntfy_unmapped_alerts": {
       return flattenResult(await mcpListNtfyUnmappedAlerts(ctx, args));
+    }
+    case "list_task_webhook_destinations": {
+      return flattenResult(await mcpListTaskWebhookDestinations(ctx));
+    }
+    case "create_task_webhook_destination": {
+      return flattenResult(await mcpCreateTaskWebhookDestination(ctx, args));
+    }
+    case "update_task_webhook_destination": {
+      return flattenResult(await mcpUpdateTaskWebhookDestination(ctx, args));
+    }
+    case "test_task_webhook_destination": {
+      return flattenResult(await mcpTestTaskWebhookDestination(ctx, args));
+    }
+    case "list_task_webhook_deliveries": {
+      return flattenResult(await mcpListTaskWebhookDeliveries(ctx, args));
     }
     case "list_operation_costs": {
       return flattenResult(await mcpListOperationCosts(ctx, args));

@@ -57,7 +57,7 @@ function deadlockError() {
 }
 
 function makeSupabase(rpcImpl: () => Promise<{ error: unknown }>) {
-  const rpc = vi.fn(rpcImpl);
+  const rpc = vi.fn(async () => rpcImpl());
   const insertTasks = vi.fn(() => ({
     select: () => ({ single: async () => ({ data: { id: TASK_ID, operation_id: OP_ID }, error: null }) }),
   }));

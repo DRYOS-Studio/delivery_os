@@ -11,6 +11,7 @@ import { createServer } from "@/lib/db/client";
 import { getTask } from "@/lib/db/queries/tasks";
 import { removeStoredTaskFiles } from "@/lib/tasks/task-file-store";
 import { TASK_FILES_BUCKET } from "@/lib/tasks/task-files";
+import { scheduleTaskWebhookDispatchAfter } from "@/lib/integrations/task-webhooks/schedule-dispatch";
 import { z } from "zod";
 
 const bodySchema = z
@@ -62,6 +63,7 @@ export async function createTaskCommentAction(
   if (!data) return err("Falha ao criar comentário.", "no_data");
 
   revalidateTaskPaths(task.operationId, task.frenteId, taskId);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ id: data.id });
 }
 

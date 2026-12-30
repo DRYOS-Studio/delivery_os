@@ -14,6 +14,7 @@ import {
   Layers,
   Lock,
   Package,
+  Plug,
   Settings,
   Skull,
   Trophy,
@@ -163,6 +164,12 @@ export function SidebarNav({
       { href: "/admin/client-fields", label: "Campos cliente", icon: ListChecks },
       { href: "/admin/parceiros", label: "Parceiros", icon: Handshake },
       { href: "/admin/financeiro", label: "Financeiro", icon: Landmark },
+      {
+        href: "/admin/integrations",
+        label: "Integrações",
+        icon: Plug,
+        exactMatch: true,
+      },
       { href: "/admin", label: "Admin", icon: Settings, exactMatch: true },
     ],
   };

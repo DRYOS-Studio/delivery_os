@@ -3654,6 +3654,171 @@ export type Database = {
           },
         ]
       }
+      task_webhook_destinations: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          event_task_comment_added: boolean
+          event_task_completed: boolean
+          event_task_created: boolean
+          event_task_status_changed: boolean
+          id: string
+          name: string
+          signing_secret_prefix: string | null
+          target_url: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          event_task_comment_added?: boolean
+          event_task_completed?: boolean
+          event_task_created?: boolean
+          event_task_status_changed?: boolean
+          id?: string
+          name: string
+          signing_secret_prefix?: string | null
+          target_url: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          event_task_comment_added?: boolean
+          event_task_completed?: boolean
+          event_task_created?: boolean
+          event_task_status_changed?: boolean
+          id?: string
+          name?: string
+          signing_secret_prefix?: string | null
+          target_url?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      task_webhook_destination_secrets: {
+        Row: {
+          destination_id: string
+          secret_prefix: string
+          signing_secret: string
+          updated_at: string
+        }
+        Insert: {
+          destination_id: string
+          secret_prefix: string
+          signing_secret: string
+          updated_at?: string
+        }
+        Update: {
+          destination_id?: string
+          secret_prefix?: string
+          signing_secret?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_task_webhook_destination_secrets_destination"
+            columns: ["destination_id"]
+            isOneToOne: true
+            referencedRelation: "task_webhook_destinations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_webhook_outbox: {
+        Row: {
+          actor_snapshot: Json
+          attempt_count: number
+          comment_id: string | null
+          created_at: string
+          delivered_at: string | null
+          destination_id: string
+          event_type: string
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          last_http_status: number | null
+          last_response_excerpt: string | null
+          locked_until: string | null
+          next_attempt_at: string
+          occurred_at: string
+          payload: Json
+          status: Database["public"]["Enums"]["task_webhook_outbox_status"]
+          task_id: string | null
+          task_new_status: string | null
+          task_previous_status: string | null
+          updated_at: string
+        }
+        Insert: {
+          actor_snapshot?: Json
+          attempt_count?: number
+          comment_id?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          destination_id: string
+          event_type: string
+          id?: string
+          idempotency_key: string
+          last_error?: string | null
+          last_http_status?: number | null
+          last_response_excerpt?: string | null
+          locked_until?: string | null
+          next_attempt_at?: string
+          occurred_at?: string
+          payload?: Json
+          status?: Database["public"]["Enums"]["task_webhook_outbox_status"]
+          task_id?: string | null
+          task_new_status?: string | null
+          task_previous_status?: string | null
+          updated_at?: string
+        }
+        Update: {
+          actor_snapshot?: Json
+          attempt_count?: number
+          comment_id?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          destination_id?: string
+          event_type?: string
+          id?: string
+          idempotency_key?: string
+          last_error?: string | null
+          last_http_status?: number | null
+          last_response_excerpt?: string | null
+          locked_until?: string | null
+          next_attempt_at?: string
+          occurred_at?: string
+          payload?: Json
+          status?: Database["public"]["Enums"]["task_webhook_outbox_status"]
+          task_id?: string | null
+          task_new_status?: string | null
+          task_previous_status?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_task_webhook_outbox_comment"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "task_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_task_webhook_outbox_destination"
+            columns: ["destination_id"]
+            isOneToOne: false
+            referencedRelation: "task_webhook_destinations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_task_webhook_outbox_task"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_checklist_items: {
         Row: {
           created_at: string
@@ -4203,6 +4368,69 @@ export type Database = {
         Args: { p_task_id: string; p_person_ids: string[] }
         Returns: undefined
       }
+      task_webhook_actor_snapshot: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      create_task_webhook_destination: {
+        Args: {
+          p_name: string
+          p_target_url: string
+          p_signing_secret: string
+          p_enabled?: boolean
+          p_event_task_created?: boolean
+          p_event_task_status_changed?: boolean
+          p_event_task_completed?: boolean
+          p_event_task_comment_added?: boolean
+        }
+        Returns: Json
+      }
+      update_task_webhook_destination: {
+        Args: {
+          p_id: string
+          p_name?: string | null
+          p_target_url?: string | null
+          p_enabled?: boolean | null
+          p_event_task_created?: boolean | null
+          p_event_task_status_changed?: boolean | null
+          p_event_task_completed?: boolean | null
+          p_event_task_comment_added?: boolean | null
+          p_signing_secret?: string | null
+        }
+        Returns: Json
+      }
+      enqueue_task_webhook_test: {
+        Args: { p_destination_id: string }
+        Returns: Json
+      }
+      claim_task_webhook_outbox_batch: {
+        Args: { p_limit?: number }
+        Returns: {
+          outbox_id: string
+          destination_id: string
+          target_url: string
+          signing_secret: string
+          event_type: string
+          task_id: string | null
+          comment_id: string | null
+          occurred_at: string
+          actor_snapshot: Json
+          task_previous_status: string | null
+          task_new_status: string | null
+          payload: Json
+          attempt_count: number
+        }[]
+      }
+      finish_task_webhook_outbox_delivery: {
+        Args: {
+          p_outbox_id: string
+          p_ok: boolean
+          p_http_status?: number
+          p_response_excerpt?: string
+          p_error?: string
+        }
+        Returns: undefined
+      }
       promote_step: {
         Args: {
           p_step: string
@@ -4469,6 +4697,12 @@ export type Database = {
       sla_incident_status: "open" | "responded" | "resolved" | "cancelled"
       sla_problem_origin: "dryos" | "client" | "vendor" | "unclassified"
       sla_severity: "low" | "medium" | "high"
+      task_webhook_outbox_status:
+        | "pending"
+        | "processing"
+        | "delivered"
+        | "failed"
+        | "dead"
       task_status_semantic:
         | "open"
         | "in_progress"
@@ -4745,6 +4979,13 @@ export const Constants = {
       sla_incident_status: ["open", "responded", "resolved", "cancelled"],
       sla_problem_origin: ["dryos", "client", "vendor", "unclassified"],
       sla_severity: ["low", "medium", "high"],
+      task_webhook_outbox_status: [
+        "pending",
+        "processing",
+        "delivered",
+        "failed",
+        "dead",
+      ],
       task_status_semantic: [
         "open",
         "in_progress",

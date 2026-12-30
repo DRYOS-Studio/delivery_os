@@ -3,6 +3,10 @@ import { getCachedMcpResult, setCachedMcpResult } from "@/lib/mcp/idempotency";
 import { jsonRpcError, jsonRpcResult, toolText, type JsonRpcId } from "@/lib/mcp/jsonrpc";
 import { resolveMcpCallerJwt } from "@/lib/mcp/resolve-caller-jwt";
 import { dispatchMcpTool } from "@/lib/mcp/tools/dispatch";
+import {
+  scheduleTaskWebhookDispatchAfter,
+  TASK_WEBHOOK_DISPATCH_MCP_TOOLS,
+} from "@/lib/integrations/task-webhooks/schedule-dispatch";
 import { MCP_TOOL_DEFINITIONS, mcpToolIsIdempotent } from "@/lib/mcp/tools/registry";
 import { idempotencyKeyFromArgs } from "@/lib/mcp/tools/shared";
 import { createUserSupabase } from "@/lib/mcp/supabase-user-client";
@@ -173,6 +177,14 @@ export async function POST(req: NextRequest) {
       ) {
         const msg = (out as { error?: string }).error ?? "Erro.";
         return jsonRpcError(id ?? null, notFound ? -32002 : forbidden ? -32003 : -32000, msg, notFound ? 404 : forbidden ? 403 : 400);
+      }
+
+      if (toolName && TASK_WEBHOOK_DISPATCH_MCP_TOOLS.has(toolName)) {
+        try {
+          scheduleTaskWebhookDispatchAfter();
+        } catch {
+          /* fora de request scope em testes isolados */
+        }
       }
 
       return jsonRpcResult(id ?? null, toolText(out));

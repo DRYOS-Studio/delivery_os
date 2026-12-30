@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-30 (`partner_commission_rules_v2`, `delivery_system_settings`)
+**Última análise**: 2026-12-30 (`task_webhook_outbound`, `partner_commission_rules_v2`, `delivery_system_settings`)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -27,6 +27,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Quick Wins** | `quick_wins`, `quick_win_impacts` | 2 |
 | **Profiles** | `profiles` | 1 |
 | **Integração (MCP)** | `profile_agent_tokens`, `mcp_idempotent_responses` | 2 |
+| **Integração (webhooks tarefa)** | `task_webhook_destinations`, `task_webhook_destination_secrets`, `task_webhook_outbox` | 3 |
 | **Auth · Scope** | `operation_members`, `profile_areas`, `areas`, `area_clients`, `area_operations` | 5 |
 | **Operação · Custos** | `operation_costs` | 1 |
 | **Catálogo · Produtos** | `service_products` | 1 |
@@ -38,7 +39,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
 | **Financeiro Dryos** | `company_payables`, `accounts_payable`, `financial_settings`, `financial_liabilities`, `contract_price_steps`, `asaas_webhook_events` | 6 |
 | **Sistema (Delivery)** | `delivery_system_settings` | 1 |
-| **Total atual** | | **67** |
+| **Total atual** | | **71** |
 
 ---
 

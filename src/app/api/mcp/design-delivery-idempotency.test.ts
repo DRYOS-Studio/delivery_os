@@ -17,7 +17,12 @@ describe("Design delivery uses actual MCP transport and generic cache", () => {
     expect(first.status).toBe(200); expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual(await first.json());
     expect(f.rpc).toHaveBeenCalledTimes(1);
-    expect(f.rpc).toHaveBeenCalledWith("register_design_delivery_version", { p_task_id: id, p_delivery_url: null, p_delivery_description: "Arte descrita", p_note: null });
+    expect(f.rpc).toHaveBeenCalledWith("register_design_delivery_version", {
+      p_task_id: id,
+      p_delivery_url: null,
+      p_delivery_description: "Arte descrita",
+      p_note: null,
+    });
   });
   it("preserves database refusal message in JSON-RPC and does not cache denial", async () => {
     f.rpc.mockResolvedValue({ data: null, error: { message: "Sem permissão para enviar entrega nesta tarefa." } });
