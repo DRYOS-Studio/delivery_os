@@ -1,3 +1,4 @@
+/** Despacho dedicado (GET + CRON_SECRET). No Hobby não há cron neste path — use o job diário em /api/cron/notifications ou agende aqui no Pro (ex. a cada 2 min). */
 import { NextResponse } from "next/server";
 import { createAdmin } from "@/lib/db/client";
 import { dispatchTaskWebhookBatch } from "@/lib/integrations/task-webhooks/dispatch";

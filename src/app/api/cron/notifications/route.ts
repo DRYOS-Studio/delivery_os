@@ -14,6 +14,7 @@ import {
   buildFrenteStalePayload,
   buildSlaBreachPayload,
 } from "@/lib/notifications/payload";
+import { dispatchTaskWebhookBatch } from "@/lib/integrations/task-webhooks/dispatch";
 import { resolveGlobalDigestWebhook } from "@/lib/notifications/webhook-resolve";
 
 export const dynamic = "force-dynamic";
@@ -166,6 +167,22 @@ export async function GET(req: Request) {
     );
   }
 
+  const appBaseUrl =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
+  let taskWebhooks: Awaited<ReturnType<typeof dispatchTaskWebhookBatch>> | {
+    error: string;
+  } = { claimed: 0, delivered: 0, failed: 0 };
+  try {
+    taskWebhooks = await dispatchTaskWebhookBatch(supabase, {
+      appBaseUrl,
+      limit: 50,
+    });
+  } catch (e) {
+    taskWebhooks = {
+      error: e instanceof Error ? e.message : "task_webhook_dispatch_failed",
+    };
+  }
+
   return NextResponse.json({
     stale: { detected: staleDetected, success: staleSuccess, failed: staleFail },
     sla: { detected: slaDetected, success: slaSuccess, failed: slaFail },
@@ -175,5 +192,6 @@ export async function GET(req: Request) {
       success: digestSuccess,
       failed: digestFail,
     },
+    task_webhooks: taskWebhooks,
   });
 }
