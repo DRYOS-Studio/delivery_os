@@ -9,13 +9,17 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { computeFloatingMenuPosition } from "@/lib/utils/floating-menu-position";
+import {
+  computeFloatingMenuPosition,
+  isAnchorVisibleInViewport,
+} from "@/lib/utils/floating-menu-position";
+import type { MenuDismissReason } from "@/lib/tasks/status-line-menu-keyboard";
 import { cn } from "@/lib/utils/cn";
 
 type Props = {
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
-  onDismiss: () => void;
+  onDismiss: (reason: MenuDismissReason) => void;
   children: React.ReactNode;
   className?: string;
 } & Omit<React.ComponentPropsWithoutRef<"div">, "children">;
@@ -32,9 +36,11 @@ export function PortalFloatingSurface({
   className,
   ...rest
 }: Props): React.JSX.Element | null {
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
-    null,
-  );
+  const [placement, setPlacement] = useState<{
+    top: number;
+    left: number;
+    maxHeight?: number;
+  } | null>(null);
   const [mounted, setMounted] = useState(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
 
@@ -47,8 +53,17 @@ export function PortalFloatingSurface({
     const surface = surfaceRef.current;
     if (!anchor || !surface) return;
     const anchorRect = anchor.getBoundingClientRect();
+    if (
+      !isAnchorVisibleInViewport(anchorRect, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      })
+    ) {
+      onDismiss("anchor-hidden");
+      return;
+    }
     const floatingRect = surface.getBoundingClientRect();
-    setCoords(
+    setPlacement(
       computeFloatingMenuPosition({
         anchor: anchorRect,
         floating: {
@@ -61,11 +76,11 @@ export function PortalFloatingSurface({
         },
       }),
     );
-  }, [anchorRef]);
+  }, [anchorRef, onDismiss]);
 
   useLayoutEffect(() => {
     if (!open) {
-      setCoords(null);
+      setPlacement(null);
       return;
     }
     updatePosition();
@@ -88,10 +103,10 @@ export function PortalFloatingSurface({
       const target = e.target as Node;
       if (anchorRef.current?.contains(target)) return;
       if (surfaceRef.current?.contains(target)) return;
-      onDismiss();
+      onDismiss("outside");
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onDismiss();
+      if (e.key === "Escape") onDismiss("escape");
     }
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -108,13 +123,19 @@ export function PortalFloatingSurface({
       ref={surfaceRef}
       {...rest}
       className={cn(
-        "fixed z-50 border border-line bg-card shadow-md",
-        coords ? "visible" : "invisible",
+        "fixed z-50 border border-line bg-card shadow-md overflow-y-auto",
+        placement ? "visible" : "invisible",
         className,
       )}
       style={
-        coords
-          ? { top: coords.top, left: coords.left }
+        placement
+          ? {
+              top: placement.top,
+              left: placement.left,
+              ...(placement.maxHeight !== undefined
+                ? { maxHeight: placement.maxHeight }
+                : {}),
+            }
           : { top: 0, left: 0 }
       }
     >
