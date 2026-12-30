@@ -6,6 +6,7 @@ import {
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
 import { createAdmin } from "@/lib/db/client";
+import { validateWebhookDestinationUrl } from "@/lib/notifications/webhook-url-dns";
 import { dispatchTaskWebhookBatch } from "@/lib/integrations/task-webhooks/dispatch";
 
 const DESTINATION_SELECT =
@@ -55,6 +56,10 @@ export async function mcpCreateTaskWebhookDestination(
     };
   }
   const d = parsed.data;
+  const urlProblem = await validateWebhookDestinationUrl(d.target_url);
+  if (urlProblem) {
+    return { ok: false, message: `URL inválida: ${urlProblem}.` };
+  }
   const { data, error } = await ctx.supabase.rpc("create_task_webhook_destination", {
     p_name: d.name,
     p_target_url: d.target_url,
@@ -90,6 +95,12 @@ export async function mcpUpdateTaskWebhookDestination(
     };
   }
   const d = parsed.data;
+  if (d.target_url) {
+    const urlProblem = await validateWebhookDestinationUrl(d.target_url);
+    if (urlProblem) {
+      return { ok: false, message: `URL inválida: ${urlProblem}.` };
+    }
+  }
   const { data, error } = await ctx.supabase.rpc("update_task_webhook_destination", {
     p_id: d.destination_id,
     p_name: d.name ?? null,

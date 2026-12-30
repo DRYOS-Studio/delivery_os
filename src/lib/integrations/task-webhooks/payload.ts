@@ -55,6 +55,8 @@ export function buildTaskWebhookPayload(input: {
   appBaseUrl: string;
   actorSnapshot: TaskWebhookActorSnapshot;
   previousStatus: string | null;
+  /** Status no instante do evento (outbox); prevalece sobre task.status ao enviar. */
+  eventStatus: string | null;
   task: TaskRow | null;
   extraPayload?: Record<string, unknown>;
 }): TaskWebhookPayload {
@@ -94,6 +96,11 @@ export function buildTaskWebhookPayload(input: {
     areaId: input.task.area_id,
   });
   const taskUrl = `${input.appBaseUrl.replace(/\/$/, "")}${path}`;
+  const statusAtEvent =
+    input.eventStatus ??
+    (typeof input.extraPayload?.new_status === "string"
+      ? input.extraPayload.new_status
+      : input.task.status);
 
   return {
     event: input.eventType,
@@ -103,7 +110,7 @@ export function buildTaskWebhookPayload(input: {
     task: {
       id: input.task.id,
       title: input.task.title,
-      status: input.task.status,
+      status: statusAtEvent,
       previous_status: input.previousStatus,
       due_date: input.task.due_date,
       operation_id: input.task.operation_id,

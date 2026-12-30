@@ -6,6 +6,7 @@ import { requireAdminAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
 import { dispatchTaskWebhookBatch } from "@/lib/integrations/task-webhooks/dispatch";
 import { createAdmin } from "@/lib/db/client";
+import { validateWebhookDestinationUrl } from "@/lib/notifications/webhook-url-dns";
 import {
   taskWebhookDestinationCreateSchema,
   taskWebhookDestinationSchema,
@@ -33,6 +34,11 @@ export async function createTaskWebhookDestinationAction(
   });
   if (!parsed.success) {
     return err(parsed.error.issues[0]?.message ?? "Dados inválidos.");
+  }
+
+  const urlProblem = await validateWebhookDestinationUrl(parsed.data.target_url);
+  if (urlProblem) {
+    return err(`URL inválida: ${urlProblem}.`, "validation_failed");
   }
 
   const supabase = await createServer();
@@ -89,6 +95,11 @@ export async function updateTaskWebhookDestinationAction(
   });
   if (!parsed.success) {
     return err(parsed.error.issues[0]?.message ?? "Dados inválidos.");
+  }
+
+  const urlProblem = await validateWebhookDestinationUrl(parsed.data.target_url);
+  if (urlProblem) {
+    return err(`URL inválida: ${urlProblem}.`, "validation_failed");
   }
 
   const supabase = await createServer();

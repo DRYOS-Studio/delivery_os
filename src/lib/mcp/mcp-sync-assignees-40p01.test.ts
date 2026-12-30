@@ -57,12 +57,7 @@ function deadlockError() {
 }
 
 function makeSupabase(rpcImpl: () => Promise<{ error: unknown }>) {
-  const rpc = vi.fn(async (name: string) => {
-    if (name === "set_task_webhook_actor_context") {
-      return { error: null };
-    }
-    return rpcImpl();
-  });
+  const rpc = vi.fn(async () => rpcImpl());
   const insertTasks = vi.fn(() => ({
     select: () => ({ single: async () => ({ data: { id: TASK_ID, operation_id: OP_ID }, error: null }) }),
   }));
@@ -213,7 +208,7 @@ describe("rota /api/mcp com 40P01 (resposta pública, cache)", () => {
     expect(text).toContain(TASK_ID);
     expect(text).toContain("não recrie a tarefa");
     expectNoInternal(text);
-    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(1);
     expect(state.setCached).not.toHaveBeenCalled();
   });
 
@@ -229,7 +224,7 @@ describe("rota /api/mcp com 40P01 (resposta pública, cache)", () => {
     expect(body.error.message).toBe(FIXED);
     expect(body.result).toBeUndefined();
     expectNoLeak(text);
-    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(1);
     expect(state.setCached).not.toHaveBeenCalled();
   });
 
@@ -238,7 +233,7 @@ describe("rota /api/mcp com 40P01 (resposta pública, cache)", () => {
     state.supabase = supabase;
     const res = await call("update_task", { ...updateArgs, idempotency_key: "chave-update-0002" });
     expect(res.status).toBe(200);
-    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(1);
     expect(state.setCached).toHaveBeenCalledTimes(1);
   });
 

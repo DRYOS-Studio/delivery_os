@@ -27,7 +27,7 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Quick Wins** | `quick_wins`, `quick_win_impacts` | 2 |
 | **Profiles** | `profiles` | 1 |
 | **Integração (MCP)** | `profile_agent_tokens`, `mcp_idempotent_responses` | 2 |
-| **Integração (webhooks tarefa)** | `task_webhook_destinations`, `task_webhook_destination_secrets`, `task_webhook_outbox`, `task_webhook_actor_hints` | 4 |
+| **Integração (webhooks tarefa)** | `task_webhook_destinations`, `task_webhook_destination_secrets`, `task_webhook_outbox` | 3 |
 | **Auth · Scope** | `operation_members`, `profile_areas`, `areas`, `area_clients`, `area_operations` | 5 |
 | **Operação · Custos** | `operation_costs` | 1 |
 | **Catálogo · Produtos** | `service_products` | 1 |

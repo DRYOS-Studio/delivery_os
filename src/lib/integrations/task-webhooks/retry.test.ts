@@ -16,8 +16,9 @@ describe("task webhook retry policy (migration contract)", () => {
     expect(sql).toContain("IF v_attempts >= 5 THEN");
   });
 
-  it("usa backoff exponencial em minutos", () => {
+  it("usa backoff exponencial a partir de ~90s (1ª retry ~1–2 min)", () => {
     expect(sql).toContain("next_attempt_at = now() + v_backoff");
-    expect(sql).toContain("* interval '1 minute'");
+    expect(sql).toContain("interval '90 seconds'");
+    expect(sql).toContain("power(2, greatest(v_attempts - 1, 0))");
   });
 });

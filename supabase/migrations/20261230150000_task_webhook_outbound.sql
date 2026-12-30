@@ -38,12 +38,20 @@ CREATE TABLE IF NOT EXISTS public.task_webhook_destination_secrets (
 COMMENT ON TABLE public.task_webhook_destination_secrets IS
   'integration: segredo HMAC por destino. Sem policies authenticated — leitura só service_role no dispatch.';
 
-CREATE TYPE public.task_webhook_outbox_status AS ENUM (
-  'pending',
-  'delivered',
-  'failed',
-  'dead'
-);
+DO $$
+BEGIN
+  CREATE TYPE public.task_webhook_outbox_status AS ENUM (
+    'pending',
+    'processing',
+    'delivered',
+    'failed',
+    'dead'
+  );
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+ALTER TYPE public.task_webhook_outbox_status ADD VALUE IF NOT EXISTS 'processing';
 
 CREATE TABLE IF NOT EXISTS public.task_webhook_outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -54,10 +62,12 @@ CREATE TABLE IF NOT EXISTS public.task_webhook_outbox (
   occurred_at timestamptz NOT NULL DEFAULT now(),
   actor_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
   task_previous_status text,
+  task_new_status text,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   status public.task_webhook_outbox_status NOT NULL DEFAULT 'pending',
   attempt_count integer NOT NULL DEFAULT 0,
   next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz,
   last_http_status integer,
   last_response_excerpt text,
   last_error text,
@@ -89,12 +99,22 @@ CREATE TABLE IF NOT EXISTS public.task_webhook_outbox (
   CONSTRAINT uq_task_webhook_outbox_idempotency UNIQUE (idempotency_key)
 );
 
+ALTER TABLE public.task_webhook_outbox
+  ADD COLUMN IF NOT EXISTS task_new_status text;
+ALTER TABLE public.task_webhook_outbox
+  ADD COLUMN IF NOT EXISTS locked_until timestamptz;
+
 COMMENT ON TABLE public.task_webhook_outbox IS
   'integration: fila outbox de webhooks de tarefa. Escrita via trigger; dispatch service_role. Admin lê entregas.';
+COMMENT ON COLUMN public.task_webhook_outbox.task_new_status IS
+  'Status da tarefa no momento do evento (snapshot); envio não relê tasks.status.';
+COMMENT ON COLUMN public.task_webhook_outbox.locked_until IS
+  'Lease de claim atômico (processing). Expirada → linha reabre para retry.';
 
+DROP INDEX IF EXISTS idx_task_webhook_outbox_dispatch;
 CREATE INDEX IF NOT EXISTS idx_task_webhook_outbox_dispatch
-  ON public.task_webhook_outbox (status, next_attempt_at)
-  WHERE status IN ('pending', 'failed');
+  ON public.task_webhook_outbox (status, next_attempt_at, locked_until)
+  WHERE status IN ('pending', 'failed', 'processing');
 
 CREATE INDEX IF NOT EXISTS idx_task_webhook_outbox_destination_created
   ON public.task_webhook_outbox (destination_id, created_at DESC);
@@ -109,46 +129,7 @@ CREATE TRIGGER set_task_webhook_outbox_updated_at
   BEFORE UPDATE ON public.task_webhook_outbox
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
--- ── Actor (perfil ou token MCP) ─────────────────────────────────────────────
-
-CREATE UNLOGGED TABLE IF NOT EXISTS public.task_webhook_actor_hints (
-  profile_id uuid PRIMARY KEY,
-  mcp_token_id uuid NOT NULL,
-  set_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT fk_task_webhook_actor_hints_profile
-    FOREIGN KEY (profile_id) REFERENCES public.profiles (id) ON DELETE CASCADE,
-  CONSTRAINT fk_task_webhook_actor_hints_token
-    FOREIGN KEY (mcp_token_id) REFERENCES public.profile_agent_tokens (id) ON DELETE CASCADE
-);
-
-COMMENT ON TABLE public.task_webhook_actor_hints IS
-  'integration: hint efêmero profile→token MCP para actor em webhook (MCP usa várias round-trips HTTP).';
-
-CREATE OR REPLACE FUNCTION public.set_task_webhook_actor_context(p_mcp_token_id uuid DEFAULT NULL)
-RETURNS void
-LANGUAGE plpgsql
-SECURITY INVOKER
-SET search_path = public
-AS $$
-BEGIN
-  IF p_mcp_token_id IS NOT NULL THEN
-    PERFORM set_config('deliveryos.mcp_token_id', p_mcp_token_id::text, true);
-    IF auth.uid() IS NOT NULL THEN
-      INSERT INTO public.task_webhook_actor_hints (profile_id, mcp_token_id, set_at)
-      VALUES (auth.uid(), p_mcp_token_id, now())
-      ON CONFLICT (profile_id) DO UPDATE
-      SET mcp_token_id = EXCLUDED.mcp_token_id,
-          set_at = now();
-    END IF;
-  END IF;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.set_task_webhook_actor_context(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.set_task_webhook_actor_context(uuid) TO authenticated, service_role;
-
-COMMENT ON FUNCTION public.set_task_webhook_actor_context(uuid) IS
-  'integration: SET LOCAL deliveryos.mcp_token_id para actor em triggers de webhook (MCP).';
+-- ── Actor (perfil da sessão; sem hint MCP) ───────────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.task_webhook_actor_snapshot()
 RETURNS jsonb
@@ -159,38 +140,8 @@ SET search_path = public
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
-  v_mcp_raw text := nullif(current_setting('deliveryos.mcp_token_id', true), '');
-  v_mcp_id uuid;
   v_display text;
-  v_token_name text;
 BEGIN
-  IF v_mcp_raw IS NOT NULL THEN
-    BEGIN
-      v_mcp_id := v_mcp_raw::uuid;
-    EXCEPTION WHEN invalid_text_representation THEN
-      v_mcp_id := NULL;
-    END;
-  END IF;
-
-  IF v_mcp_id IS NULL AND v_uid IS NOT NULL THEN
-    SELECT h.mcp_token_id INTO v_mcp_id
-    FROM public.task_webhook_actor_hints h
-    WHERE h.profile_id = v_uid
-      AND h.set_at >= now() - interval '5 minutes';
-  END IF;
-
-  IF v_mcp_id IS NOT NULL THEN
-    SELECT t.name INTO v_token_name
-    FROM public.profile_agent_tokens t
-    WHERE t.id = v_mcp_id;
-    RETURN jsonb_build_object(
-      'kind', 'mcp_token',
-      'mcp_token_id', v_mcp_id,
-      'mcp_token_name', v_token_name,
-      'profile_id', v_uid
-    );
-  END IF;
-
   IF v_uid IS NOT NULL THEN
     SELECT p.display_name INTO v_display FROM public.profiles p WHERE p.id = v_uid;
     RETURN jsonb_build_object(
@@ -199,20 +150,23 @@ BEGIN
       'display_name', coalesce(nullif(btrim(v_display), ''), 'Membro')
     );
   END IF;
-
   RETURN jsonb_build_object('kind', 'system');
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.task_webhook_actor_snapshot() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.task_webhook_actor_snapshot() TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.task_webhook_actor_snapshot() FROM anon, authenticated;
 
--- ── Enfileiramento ─────────────────────────────────────────────────────────
+COMMENT ON FUNCTION public.task_webhook_actor_snapshot() IS
+  'integration: actor de webhook a partir de auth.uid() na transação da mutação.';
+
+-- ── Enfileiramento (só triggers / service_role) ───────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.task_webhook_enqueue_for_task(
   p_task_id uuid,
   p_event_type text,
   p_previous_status text DEFAULT NULL,
+  p_new_status text DEFAULT NULL,
   p_payload_extra jsonb DEFAULT '{}'::jsonb,
   p_comment_id uuid DEFAULT NULL
 )
@@ -242,8 +196,6 @@ BEGIN
       CONTINUE;
     ELSIF p_event_type = 'task.comment_added' AND NOT d.event_task_comment_added THEN
       CONTINUE;
-    ELSIF p_event_type = 'task.webhook_test' THEN
-      NULL;
     ELSIF p_event_type NOT IN (
       'task.created', 'task.status_changed', 'task.completed',
       'task.comment_added', 'task.webhook_test'
@@ -263,6 +215,7 @@ BEGIN
       occurred_at,
       actor_snapshot,
       task_previous_status,
+      task_new_status,
       payload,
       idempotency_key
     )
@@ -274,6 +227,7 @@ BEGIN
       now(),
       v_actor,
       p_previous_status,
+      p_new_status,
       coalesce(p_payload_extra, '{}'::jsonb),
       v_key
     )
@@ -282,8 +236,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.task_webhook_enqueue_for_task(uuid, text, text, jsonb, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.task_webhook_enqueue_for_task(uuid, text, text, jsonb, uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.task_webhook_enqueue_for_task(uuid, text, text, text, jsonb, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.task_webhook_enqueue_for_task(uuid, text, text, text, jsonb, uuid) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.task_webhook_enqueue_for_task(uuid, text, text, text, jsonb, uuid) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.trg_task_webhook_outbox_tasks()
 RETURNS trigger
@@ -293,25 +248,40 @@ SET search_path = public
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    PERFORM public.task_webhook_enqueue_for_task(NEW.id, 'task.created', NULL, '{}'::jsonb);
-    IF public.task_status_is_done(NEW.status) THEN
-      PERFORM public.task_webhook_enqueue_for_task(NEW.id, 'task.completed', NULL, '{}'::jsonb);
-    END IF;
+    BEGIN
+      PERFORM public.task_webhook_enqueue_for_task(
+        NEW.id, 'task.created', NULL, NEW.status, '{}'::jsonb
+      );
+      IF public.task_status_is_done(NEW.status) THEN
+        PERFORM public.task_webhook_enqueue_for_task(
+          NEW.id, 'task.completed', NULL, NEW.status, '{}'::jsonb
+        );
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'task_webhook_enqueue tasks INSERT %: %', NEW.id, SQLERRM;
+    END;
     RETURN NEW;
   END IF;
 
   IF TG_OP = 'UPDATE' THEN
     IF NEW.status IS DISTINCT FROM OLD.status THEN
-      PERFORM public.task_webhook_enqueue_for_task(
-        NEW.id,
-        'task.status_changed',
-        OLD.status,
-        jsonb_build_object('new_status', NEW.status)
-      );
-      IF public.task_status_is_done(NEW.status)
-         AND NOT public.task_status_is_done(OLD.status) THEN
-        PERFORM public.task_webhook_enqueue_for_task(NEW.id, 'task.completed', OLD.status, '{}'::jsonb);
-      END IF;
+      BEGIN
+        PERFORM public.task_webhook_enqueue_for_task(
+          NEW.id,
+          'task.status_changed',
+          OLD.status,
+          NEW.status,
+          jsonb_build_object('new_status', NEW.status)
+        );
+        IF public.task_status_is_done(NEW.status)
+           AND NOT public.task_status_is_done(OLD.status) THEN
+          PERFORM public.task_webhook_enqueue_for_task(
+            NEW.id, 'task.completed', OLD.status, NEW.status, '{}'::jsonb
+          );
+        END IF;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'task_webhook_enqueue tasks UPDATE %: %', NEW.id, SQLERRM;
+      END;
     END IF;
     RETURN NEW;
   END IF;
@@ -331,15 +301,23 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_status text;
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    PERFORM public.task_webhook_enqueue_for_task(
-      NEW.task_id,
-      'task.comment_added',
-      NULL,
-      jsonb_build_object('comment_id', NEW.id),
-      NEW.id
-    );
+    BEGIN
+      SELECT t.status INTO v_status FROM public.tasks t WHERE t.id = NEW.task_id;
+      PERFORM public.task_webhook_enqueue_for_task(
+        NEW.task_id,
+        'task.comment_added',
+        NULL,
+        v_status,
+        jsonb_build_object('comment_id', NEW.id),
+        NEW.id
+      );
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'task_webhook_enqueue comment %: %', NEW.id, SQLERRM;
+    END;
   END IF;
   RETURN NEW;
 END;
@@ -387,13 +365,13 @@ BEGIN
     event_task_completed, event_task_comment_added
   )
   VALUES (
-  btrim(p_name),
-  btrim(p_target_url),
-  coalesce(p_enabled, true),
-  coalesce(p_event_task_created, true),
-  coalesce(p_event_task_status_changed, true),
-  coalesce(p_event_task_completed, true),
-  coalesce(p_event_task_comment_added, false)
+    btrim(p_name),
+    btrim(p_target_url),
+    coalesce(p_enabled, true),
+    coalesce(p_event_task_created, true),
+    coalesce(p_event_task_status_changed, true),
+    coalesce(p_event_task_completed, true),
+    coalesce(p_event_task_comment_added, false)
   )
   RETURNING id INTO v_id;
 
@@ -402,15 +380,12 @@ BEGIN
   INSERT INTO public.task_webhook_destination_secrets (destination_id, signing_secret, secret_prefix)
   VALUES (v_id, v_secret, v_prefix);
 
-  RETURN jsonb_build_object(
-    'ok', true,
-    'id', v_id,
-    'secret_prefix', v_prefix
-  );
+  RETURN jsonb_build_object('ok', true, 'id', v_id, 'secret_prefix', v_prefix);
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.create_task_webhook_destination(text, text, text, boolean, boolean, boolean, boolean, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.create_task_webhook_destination(text, text, text, boolean, boolean, boolean, boolean, boolean) FROM anon;
 GRANT EXECUTE ON FUNCTION public.create_task_webhook_destination(text, text, text, boolean, boolean, boolean, boolean, boolean) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.update_task_webhook_destination(
@@ -441,6 +416,14 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'code', 'not_found');
   END IF;
 
+  v_secret := nullif(btrim(coalesce(p_signing_secret, '')), '');
+  IF v_secret IS NOT NULL AND char_length(v_secret) < 16 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'secret_too_short');
+  END IF;
+  IF v_secret IS NOT NULL AND char_length(v_secret) > 256 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'secret_too_long');
+  END IF;
+
   UPDATE public.task_webhook_destinations d
   SET
     name = coalesce(nullif(btrim(p_name), ''), d.name),
@@ -453,11 +436,7 @@ BEGIN
     updated_at = now()
   WHERE d.id = p_id;
 
-  v_secret := nullif(btrim(coalesce(p_signing_secret, '')), '');
   IF v_secret IS NOT NULL THEN
-    IF char_length(v_secret) < 16 THEN
-      RETURN jsonb_build_object('ok', false, 'code', 'secret_too_short');
-    END IF;
     v_prefix := left(v_secret, 8);
     INSERT INTO public.task_webhook_destination_secrets (destination_id, signing_secret, secret_prefix, updated_at)
     VALUES (p_id, v_secret, v_prefix, now())
@@ -473,6 +452,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.update_task_webhook_destination(uuid, text, text, boolean, boolean, boolean, boolean, boolean, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.update_task_webhook_destination(uuid, text, text, boolean, boolean, boolean, boolean, boolean, text) FROM anon;
 GRANT EXECUTE ON FUNCTION public.update_task_webhook_destination(uuid, text, text, boolean, boolean, boolean, boolean, boolean, text) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.enqueue_task_webhook_test(p_destination_id uuid)
@@ -519,9 +499,10 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.enqueue_task_webhook_test(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.enqueue_task_webhook_test(uuid) FROM anon;
 GRANT EXECUTE ON FUNCTION public.enqueue_task_webhook_test(uuid) TO authenticated;
 
--- Dispatch: claim + mark (service_role)
+-- Dispatch: claim com lease + finish (service_role)
 CREATE OR REPLACE FUNCTION public.claim_task_webhook_outbox_batch(p_limit integer DEFAULT 20)
 RETURNS TABLE (
   outbox_id uuid,
@@ -534,6 +515,7 @@ RETURNS TABLE (
   occurred_at timestamptz,
   actor_snapshot jsonb,
   task_previous_status text,
+  task_new_status text,
   payload jsonb,
   attempt_count integer
 )
@@ -542,21 +524,39 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  UPDATE public.task_webhook_outbox o
+  SET
+    status = CASE WHEN o.attempt_count >= 5 THEN 'dead'::public.task_webhook_outbox_status ELSE 'failed' END,
+    locked_until = NULL,
+    next_attempt_at = now() + interval '90 seconds',
+    updated_at = now()
+  WHERE o.status = 'processing'
+    AND o.locked_until IS NOT NULL
+    AND o.locked_until < now();
+
   RETURN QUERY
   WITH picked AS (
     SELECT o.id
     FROM public.task_webhook_outbox o
+    INNER JOIN public.task_webhook_destinations d
+      ON d.id = o.destination_id AND d.enabled = true
+    INNER JOIN public.task_webhook_destination_secrets s
+      ON s.destination_id = d.id
     WHERE o.status IN ('pending', 'failed')
-      AND o.next_attempt_at <= now()
       AND o.attempt_count < 5
+      AND o.next_attempt_at <= now()
+      AND (o.locked_until IS NULL OR o.locked_until < now())
     ORDER BY o.next_attempt_at ASC, o.created_at ASC
-    FOR UPDATE SKIP LOCKED
+    FOR UPDATE OF o SKIP LOCKED
     LIMIT greatest(1, least(coalesce(p_limit, 20), 50))
   ),
   bumped AS (
     UPDATE public.task_webhook_outbox o
-    SET attempt_count = o.attempt_count + 1,
-        updated_at = now()
+    SET
+      status = 'processing',
+      locked_until = now() + interval '5 minutes',
+      attempt_count = o.attempt_count + 1,
+      updated_at = now()
     FROM picked p
     WHERE o.id = p.id
     RETURNING o.*
@@ -572,16 +572,17 @@ BEGIN
     b.occurred_at,
     b.actor_snapshot,
     b.task_previous_status,
+    b.task_new_status,
     b.payload,
     b.attempt_count
   FROM bumped b
-  JOIN public.task_webhook_destinations d ON d.id = b.destination_id
-  JOIN public.task_webhook_destination_secrets s ON s.destination_id = b.destination_id
-  WHERE d.enabled = true;
+  INNER JOIN public.task_webhook_destinations d ON d.id = b.destination_id AND d.enabled = true
+  INNER JOIN public.task_webhook_destination_secrets s ON s.destination_id = d.id;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.claim_task_webhook_outbox_batch(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.claim_task_webhook_outbox_batch(integer) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_task_webhook_outbox_batch(integer) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.finish_task_webhook_outbox_delivery(
@@ -610,6 +611,7 @@ BEGIN
   IF p_ok THEN
     UPDATE public.task_webhook_outbox
     SET status = 'delivered',
+        locked_until = NULL,
         delivered_at = now(),
         last_http_status = p_http_status,
         last_response_excerpt = left(coalesce(p_response_excerpt, ''), 500),
@@ -622,6 +624,7 @@ BEGIN
   IF v_attempts >= 5 THEN
     UPDATE public.task_webhook_outbox
     SET status = 'dead',
+        locked_until = NULL,
         last_http_status = p_http_status,
         last_response_excerpt = left(coalesce(p_response_excerpt, ''), 500),
         last_error = left(coalesce(p_error, 'delivery_failed'), 500),
@@ -630,9 +633,14 @@ BEGIN
     RETURN;
   END IF;
 
-  v_backoff := (power(2, greatest(v_attempts, 1)) * interval '1 minute');
+  v_backoff := interval '90 seconds' * power(2, greatest(v_attempts - 1, 0));
+  IF v_backoff > interval '1 hour' THEN
+    v_backoff := interval '1 hour';
+  END IF;
+
   UPDATE public.task_webhook_outbox
   SET status = 'failed',
+      locked_until = NULL,
       next_attempt_at = now() + v_backoff,
       last_http_status = p_http_status,
       last_response_excerpt = left(coalesce(p_response_excerpt, ''), 500),
@@ -643,6 +651,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.finish_task_webhook_outbox_delivery(uuid, boolean, integer, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.finish_task_webhook_outbox_delivery(uuid, boolean, integer, text, text) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.finish_task_webhook_outbox_delivery(uuid, boolean, integer, text, text) TO service_role;
 
 -- ── RLS ────────────────────────────────────────────────────────────────────
@@ -656,8 +665,6 @@ CREATE POLICY task_webhook_destinations_admin_all ON public.task_webhook_destina
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
-
--- secrets: nenhum acesso authenticated (dispatch via SECURITY DEFINER + service_role)
 
 DROP POLICY IF EXISTS task_webhook_outbox_admin_select ON public.task_webhook_outbox;
 CREATE POLICY task_webhook_outbox_admin_select ON public.task_webhook_outbox
@@ -676,7 +683,7 @@ CREATE POLICY task_webhook_destination_secrets_service ON public.task_webhook_de
   USING (true)
   WITH CHECK (true);
 
-REVOKE ALL ON TABLE public.task_webhook_destination_secrets FROM authenticated, anon;
+REVOKE ALL ON TABLE public.task_webhook_destination_secrets FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.task_webhook_destination_secrets TO service_role;
 
 NOTIFY pgrst, 'reload schema';

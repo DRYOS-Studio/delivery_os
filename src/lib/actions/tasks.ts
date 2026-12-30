@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { scheduleTaskWebhookDispatchAfter } from "@/lib/integrations/task-webhooks/schedule-dispatch";
 import { type ActionResult, dbErr, err, ok } from "@/lib/actions/_types";
 import { requireAdminAction, requireUserAction } from "@/lib/auth/server";
 import { createServer } from "@/lib/db/client";
@@ -218,6 +219,7 @@ export async function createTaskAction(
   notifyTaskAssignedWhatsAppFireAndForget(row.id, data.assignee_person_ids);
 
   revalidateForTask(row.operation_id, frenteId);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ id: row.id, frenteId });
 }
 
@@ -267,6 +269,7 @@ export async function createAreaTaskAction(
   notifyTaskAssignedWhatsAppFireAndForget(row.id, data.assignee_person_ids);
 
   revalidateForTask(operationId, null);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ id: row.id });
 }
 
@@ -324,6 +327,7 @@ export async function updateTaskAction(
   }
 
   revalidateForTask(current.operationId, current.frenteId);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ id: taskId, frenteId: current.frenteId });
 }
 
@@ -357,6 +361,7 @@ export async function changeTaskStatusAction(
   }
 
   revalidateForTask(current.operationId, current.frenteId);
+  scheduleTaskWebhookDispatchAfter();
   return ok({ id: taskId });
 }
 

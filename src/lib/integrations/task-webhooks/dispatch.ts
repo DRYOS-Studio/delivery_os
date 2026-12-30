@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { checkWebhookUrl } from "@/lib/notifications/webhook-url";
+import { validateWebhookDestinationUrl } from "@/lib/notifications/webhook-url-dns";
 import {
   buildTaskWebhookPayload,
   parseActorSnapshot,
@@ -30,6 +30,7 @@ export type ClaimedOutboxRow = {
   occurred_at: string;
   actor_snapshot: unknown;
   task_previous_status: string | null;
+  task_new_status: string | null;
   payload: unknown;
   attempt_count: number;
 };
@@ -62,7 +63,7 @@ async function deliverOne(
   row: ClaimedOutboxRow,
   appBaseUrl: string,
 ): Promise<{ ok: boolean }> {
-  const urlProblem = checkWebhookUrl(row.target_url);
+  const urlProblem = await validateWebhookDestinationUrl(row.target_url);
   if (urlProblem) {
     await supabase.rpc("finish_task_webhook_outbox_delivery", {
       p_outbox_id: row.outbox_id,
@@ -84,6 +85,7 @@ async function deliverOne(
     appBaseUrl,
     actorSnapshot: actor,
     previousStatus: row.task_previous_status,
+    eventStatus: row.task_new_status,
     task: taskRow,
   };
   if (row.payload && typeof row.payload === "object") {

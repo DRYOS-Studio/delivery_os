@@ -3739,11 +3739,13 @@ export type Database = {
           last_error: string | null
           last_http_status: number | null
           last_response_excerpt: string | null
+          locked_until: string | null
           next_attempt_at: string
           occurred_at: string
           payload: Json
           status: Database["public"]["Enums"]["task_webhook_outbox_status"]
           task_id: string | null
+          task_new_status: string | null
           task_previous_status: string | null
           updated_at: string
         }
@@ -3760,11 +3762,13 @@ export type Database = {
           last_error?: string | null
           last_http_status?: number | null
           last_response_excerpt?: string | null
+          locked_until?: string | null
           next_attempt_at?: string
           occurred_at?: string
           payload?: Json
           status?: Database["public"]["Enums"]["task_webhook_outbox_status"]
           task_id?: string | null
+          task_new_status?: string | null
           task_previous_status?: string | null
           updated_at?: string
         }
@@ -3781,11 +3785,13 @@ export type Database = {
           last_error?: string | null
           last_http_status?: number | null
           last_response_excerpt?: string | null
+          locked_until?: string | null
           next_attempt_at?: string
           occurred_at?: string
           payload?: Json
           status?: Database["public"]["Enums"]["task_webhook_outbox_status"]
           task_id?: string | null
+          task_new_status?: string | null
           task_previous_status?: string | null
           updated_at?: string
         }
@@ -3812,24 +3818,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      task_webhook_actor_hints: {
-        Row: {
-          mcp_token_id: string
-          profile_id: string
-          set_at: string
-        }
-        Insert: {
-          mcp_token_id: string
-          profile_id: string
-          set_at?: string
-        }
-        Update: {
-          mcp_token_id?: string
-          profile_id?: string
-          set_at?: string
-        }
-        Relationships: []
       }
       task_checklist_items: {
         Row: {
@@ -4380,10 +4368,6 @@ export type Database = {
         Args: { p_task_id: string; p_person_ids: string[] }
         Returns: undefined
       }
-      set_task_webhook_actor_context: {
-        Args: { p_mcp_token_id?: string | null }
-        Returns: undefined
-      }
       task_webhook_actor_snapshot: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -4432,6 +4416,7 @@ export type Database = {
           occurred_at: string
           actor_snapshot: Json
           task_previous_status: string | null
+          task_new_status: string | null
           payload: Json
           attempt_count: number
         }[]
@@ -4712,7 +4697,12 @@ export type Database = {
       sla_incident_status: "open" | "responded" | "resolved" | "cancelled"
       sla_problem_origin: "dryos" | "client" | "vendor" | "unclassified"
       sla_severity: "low" | "medium" | "high"
-      task_webhook_outbox_status: "pending" | "delivered" | "failed" | "dead"
+      task_webhook_outbox_status:
+        | "pending"
+        | "processing"
+        | "delivered"
+        | "failed"
+        | "dead"
       task_status_semantic:
         | "open"
         | "in_progress"
@@ -4989,7 +4979,13 @@ export const Constants = {
       sla_incident_status: ["open", "responded", "resolved", "cancelled"],
       sla_problem_origin: ["dryos", "client", "vendor", "unclassified"],
       sla_severity: ["low", "medium", "high"],
-      task_webhook_outbox_status: ["pending", "delivered", "failed", "dead"],
+      task_webhook_outbox_status: [
+        "pending",
+        "processing",
+        "delivered",
+        "failed",
+        "dead",
+      ],
       task_status_semantic: [
         "open",
         "in_progress",

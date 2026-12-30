@@ -16,11 +16,8 @@ describe("Design delivery uses actual MCP transport and generic cache", () => {
     const first = await POST(request()), retry = await POST(request());
     expect(first.status).toBe(200); expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual(await first.json());
-    expect(f.rpc).toHaveBeenCalledTimes(2);
-    expect(f.rpc).toHaveBeenNthCalledWith(1, "set_task_webhook_actor_context", {
-      p_mcp_token_id: id,
-    });
-    expect(f.rpc).toHaveBeenNthCalledWith(2, "register_design_delivery_version", {
+    expect(f.rpc).toHaveBeenCalledTimes(1);
+    expect(f.rpc).toHaveBeenCalledWith("register_design_delivery_version", {
       p_task_id: id,
       p_delivery_url: null,
       p_delivery_description: "Arte descrita",
