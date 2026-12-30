@@ -11,20 +11,34 @@ const ALLOWLIST_SUBSTRINGS = [
   "src/lib/financial-privacy/",
   "src/components/financial-privacy/",
   "src/lib/financial-privacy/loose-formatters-allowlist.test.ts",
+  "src/lib/client-custom-fields/value.ts",
   "src/test/",
   "src/lib/mcp/",
   "src/lib/dev-fixtures/",
-  "src/lib/utils/activity-format.ts",
-  "src/lib/client-custom-fields/value.ts",
   ".test.ts",
   ".test.tsx",
 ];
 
-const PATTERNS = [
-  /Intl\.NumberFormat\s*\(\s*["']pt-BR["']\s*,\s*\{[\s\S]*?currency/,
-  /style:\s*["']currency["']/,
-  /formatMoneyBR\s*\(/,
-  /\bR\$\s*[•{]/,
+/** Padrões ligados a valores monetários/percentuais renderizados — não progresso de vilão. */
+const PATTERNS: Array<{ re: RegExp; label: string }> = [
+  {
+    re: /Intl\.NumberFormat\s*\(\s*["']pt-BR["']\s*,\s*\{[\s\S]*?currency/,
+    label: "Intl currency",
+  },
+  { re: /style:\s*["']currency["']/, label: "style currency" },
+  { re: /formatMoneyBR\s*\(/, label: "formatMoneyBR" },
+  {
+    re: /\.toLocaleString\s*\(\s*["']pt-BR["']\s*,\s*\{[\s\S]*?(currency|minimumFractionDigits|maximumFractionDigits)/,
+    label: "toLocaleString monetário",
+  },
+  {
+    re: /\$\{[^}]*\b(amount|mrr|money|price|valor|fee|cost|margin|discount|paid|net|tax|commission|tax_rate|taxRate|percent)[^}]*\}\s*%/i,
+    label: "template % financeiro",
+  },
+  {
+    re: /(value|amount|mrr|total|saldo|líquido|bruto|meta)[^.\n]{0,40}\$\{[^}]+\}[^.\n]{0,8}R\$|R\$\s*\$\{/i,
+    label: "literal R$ com interpolação",
+  },
 ];
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -49,14 +63,14 @@ function isAllowed(path: string): boolean {
 }
 
 describe("formatadores soltos fora da allowlist", () => {
-  it("não há Intl currency / formatMoneyBR / R$ hardcoded em UI", () => {
+  it("não há formatadores financeiros soltos na UI", () => {
     const violations: string[] = [];
     for (const file of walk(SRC_ROOT)) {
       if (isAllowed(file)) continue;
       const src = readFileSync(file, "utf8");
-      for (const pattern of PATTERNS) {
-        if (pattern.test(src)) {
-          violations.push(`${file.replace(REPO_ROOT + "/", "")} → ${pattern}`);
+      for (const { re, label } of PATTERNS) {
+        if (re.test(src)) {
+          violations.push(`${file.replace(REPO_ROOT + "/", "")} → ${label}`);
           break;
         }
       }

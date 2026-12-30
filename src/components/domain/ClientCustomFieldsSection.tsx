@@ -1,5 +1,3 @@
-"use client";
-
 import { FinancialCustomFieldValue } from "@/components/financial-privacy/FinancialCustomFieldValue";
 import type { ClientCustomFieldValueEntry } from "@/lib/db/queries/client-custom-fields";
 

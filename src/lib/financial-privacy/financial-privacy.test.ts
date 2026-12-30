@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MASK_FINANCIAL_PERCENT, MASK_MONEY_BRL } from "@/lib/financial-privacy/constants";
-import { formatFinancialPercent, formatFinancialPercentWhole } from "@/lib/utils/financial-percent";
+import {
+  formatFinancialPercent,
+  formatFinancialPercentWhole,
+  parseFinancialPercentInput,
+} from "@/lib/utils/financial-percent";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 describe("formatMoneyBR privacy", () => {
@@ -31,5 +35,27 @@ describe("formatFinancialPercent privacy", () => {
   it("formata percentual quando visível", () => {
     expect(formatFinancialPercent(40.25)).toBe("40,3%");
     expect(formatFinancialPercentWhole(12)).toBe("12%");
+  });
+});
+
+describe("parseFinancialPercentInput", () => {
+  it("aceita ponto e vírgula", () => {
+    expect(parseFinancialPercentInput("6.5")).toEqual({
+      kind: "ok",
+      value: 6.5,
+    });
+    expect(parseFinancialPercentInput("6,5")).toEqual({
+      kind: "ok",
+      value: 6.5,
+    });
+  });
+
+  it("vazio vira null", () => {
+    expect(parseFinancialPercentInput("")).toEqual({ kind: "empty" });
+    expect(parseFinancialPercentInput("  ")).toEqual({ kind: "empty" });
+  });
+
+  it("inválido não vira número", () => {
+    expect(parseFinancialPercentInput("abc")).toEqual({ kind: "invalid" });
   });
 });

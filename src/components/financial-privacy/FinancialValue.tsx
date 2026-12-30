@@ -91,7 +91,6 @@ export function FinancialValue({
       className={cn("tabular-nums", className)}
       title={hidden ? ariaLabel : title ?? visible}
       aria-label={ariaLabel}
-      suppressHydrationWarning
     >
       {shown}
     </span>

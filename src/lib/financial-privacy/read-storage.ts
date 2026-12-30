@@ -1,8 +1,20 @@
 import {
   FINANCIAL_VALUES_HIDDEN_COOKIE,
   FINANCIAL_VALUES_HIDDEN_COOKIE_MAX_AGE_SEC,
+  FINANCIAL_PRIVACY_BROADCAST_CHANNEL,
   FINANCIAL_VALUES_HIDDEN_STORAGE_KEY,
 } from "@/lib/financial-privacy/constants";
+
+function notifyFinancialPrivacyPeers(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const bc = new BroadcastChannel(FINANCIAL_PRIVACY_BROADCAST_CHANNEL);
+    bc.postMessage({ t: Date.now() });
+    bc.close();
+  } catch {
+    /* sem BroadcastChannel */
+  }
+}
 
 export function readFinancialHiddenFromStorage(): boolean {
   if (typeof window === "undefined") return false;
@@ -43,4 +55,5 @@ export function writeFinancialHiddenCookie(hidden: boolean): void {
 export function persistFinancialHiddenPreference(hidden: boolean): void {
   writeFinancialHiddenCookie(hidden);
   writeFinancialHiddenToStorage(hidden);
+  notifyFinancialPrivacyPeers();
 }

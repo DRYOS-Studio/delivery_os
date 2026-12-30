@@ -80,11 +80,13 @@ export function ClientCustomFieldInputs({
                 <FinancialPrivacyMoneyInput
                   id={fid}
                   disabled={disabled}
+                  required={required}
                   className={inputClass}
                   numericValue={safeNum}
                   onNumericValueChange={(n) =>
                     setField(def.field_key, n === null ? "" : String(n))
                   }
+                  aria-required={required}
                 />
               </Field>
             );

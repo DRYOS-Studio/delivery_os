@@ -7,10 +7,11 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
+  type PropsWithChildren,
 } from "react";
 import { readFinancialHiddenFromCookie } from "@/lib/financial-privacy/cookie-client";
 import {
+  FINANCIAL_PRIVACY_BROADCAST_CHANNEL,
   FINANCIAL_VALUES_HIDDEN_STORAGE_KEY,
 } from "@/lib/financial-privacy/constants";
 import { persistFinancialHiddenPreference } from "@/lib/financial-privacy/read-storage";
@@ -25,15 +26,12 @@ const FinancialPrivacyContext = createContext<FinancialPrivacyContextValue | nul
   null,
 );
 
-type Props = {
-  initialHidden: boolean;
-  children: ReactNode;
-};
-
 export function FinancialPrivacyProvider({
   initialHidden,
   children,
-}: Props): React.JSX.Element {
+}: PropsWithChildren<{
+  initialHidden: boolean;
+}>): React.JSX.Element {
   const [hidden, setHiddenState] = useState(initialHidden);
 
   const syncFromCookie = useCallback(() => {
@@ -47,7 +45,21 @@ export function FinancialPrivacyProvider({
       }
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel(FINANCIAL_PRIVACY_BROADCAST_CHANNEL);
+      bc.onmessage = () => {
+        syncFromCookie();
+      };
+    } catch {
+      /* ambiente sem BroadcastChannel */
+    }
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      bc?.close();
+    };
   }, [syncFromCookie]);
 
   const setHidden = useCallback((next: boolean) => {

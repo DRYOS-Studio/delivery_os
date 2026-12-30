@@ -1,5 +1,3 @@
-"use client";
-
 import { Edit2, FileText, Users } from "lucide-react";
 import Link from "next/link";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
@@ -205,7 +203,7 @@ function MarginChip({ margin }: { margin: MarginResult }) {
           <FinancialValue
             kind="percent"
             value={margin.pct}
-            fractionDigits={1}
+            maximumFractionDigits={0}
           />
           )
         </span>

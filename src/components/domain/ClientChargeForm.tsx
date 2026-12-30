@@ -11,6 +11,10 @@ import {
   type ClientChargeDiscountKind,
 } from "@/lib/utils/client-charge-amount";
 import { Button } from "@/components/ui/Button";
+import {
+  FinancialPrivacyMoneyInput,
+  FinancialPrivacyPercentInput,
+} from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { canSetChargeBillingStatus } from "@/lib/utils/client-charge-rules";
 
@@ -34,9 +38,15 @@ export function ClientChargeForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<ClientChargeDiscountKind>(charge.discountKind);
-  const [amount, setAmount] = useState(String(charge.amount));
-  const [discountInput, setDiscountInput] = useState(
-    charge.discountInput !== null ? String(charge.discountInput) : "",
+  const [amountNum, setAmountNum] = useState<number | null>(charge.amount);
+  const [discountNum, setDiscountNum] = useState<number | null>(
+    charge.discountInput,
+  );
+  const [gatewayFeeNum, setGatewayFeeNum] = useState<number | null>(
+    charge.gatewayFee ?? null,
+  );
+  const [netReceivedNum, setNetReceivedNum] = useState<number | null>(
+    charge.netReceived ?? null,
   );
 
   const canEditBillingStatus =
@@ -44,13 +54,11 @@ export function ClientChargeForm({
     !(charge.paidAmount !== null && charge.paidAmount > 0);
 
   const previewNet = useMemo(() => {
-    const gross = Number(amount);
-    if (!Number.isFinite(gross) || gross <= 0) return 0;
-    const input =
-      discountInput.trim() === "" ? null : Number(discountInput.replace(",", "."));
-    const disc = computeDiscountAmount(gross, kind, input);
+    const gross = amountNum;
+    if (gross === null || !Number.isFinite(gross) || gross <= 0) return 0;
+    const disc = computeDiscountAmount(gross, kind, discountNum);
     return clientChargeNetDue(gross, disc);
-  }, [amount, discountInput, kind]);
+  }, [amountNum, discountNum, kind]);
 
   async function onSubmit(formData: FormData) {
     setError(null);
@@ -100,14 +108,12 @@ export function ClientChargeForm({
           </select>
         </Field>
         <Field label="Valor bruto (R$)" htmlFor="amount" required>
-          <input
+          <FinancialPrivacyMoneyInput
             id="amount"
             name="amount"
-            type="number"
-            step="0.01"
             required
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            numericValue={amountNum}
+            onNumericValueChange={setAmountNum}
             className={inputCn}
             disabled={busy}
           />
@@ -131,16 +137,26 @@ export function ClientChargeForm({
             label={kind === "percent" ? "Percentual (%)" : "Valor do desconto (R$)"}
             htmlFor="discount_input"
           >
-            <input
-              id="discount_input"
-              name="discount_input"
-              type="number"
-              step="0.01"
-              value={discountInput}
-              onChange={(e) => setDiscountInput(e.target.value)}
-              className={inputCn}
-              disabled={busy}
-            />
+            {kind === "percent" ? (
+              <FinancialPrivacyPercentInput
+                id="discount_input"
+                name="discount_input"
+                numericValue={discountNum}
+                onNumericValueChange={setDiscountNum}
+                maximumFractionDigits={2}
+                className={inputCn}
+                disabled={busy}
+              />
+            ) : (
+              <FinancialPrivacyMoneyInput
+                id="discount_input"
+                name="discount_input"
+                numericValue={discountNum}
+                onNumericValueChange={setDiscountNum}
+                className={inputCn}
+                disabled={busy}
+              />
+            )}
           </Field>
         )}
         <p className="text-sm text-mute">
@@ -188,23 +204,21 @@ export function ClientChargeForm({
         {(charge.paidAmount ?? 0) > 0 && (
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Taxa gateway (R$)" htmlFor="gateway_fee">
-              <input
+              <FinancialPrivacyMoneyInput
                 id="gateway_fee"
                 name="gateway_fee"
-                type="number"
-                step="0.01"
-                defaultValue={charge.gatewayFee ?? ""}
+                numericValue={gatewayFeeNum}
+                onNumericValueChange={setGatewayFeeNum}
                 className={inputCn}
                 disabled={busy}
               />
             </Field>
             <Field label="Líquido em caixa (R$)" htmlFor="net_received">
-              <input
+              <FinancialPrivacyMoneyInput
                 id="net_received"
                 name="net_received"
-                type="number"
-                step="0.01"
-                defaultValue={charge.netReceived ?? ""}
+                numericValue={netReceivedNum}
+                onNumericValueChange={setNetReceivedNum}
                 className={inputCn}
                 disabled={busy}
               />

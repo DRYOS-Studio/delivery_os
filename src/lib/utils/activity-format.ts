@@ -4,8 +4,12 @@ import {
   statusLabel,
   type OperationStatus,
 } from "@/lib/utils/operation-status";
+import {
+  displayFinancialCurrency,
+  displayFinancialPercentMaxDigits,
+} from "@/lib/financial-privacy/format-display";
+import { stringifyActivityJson } from "@/lib/financial-privacy/mask-financial-deep";
 import { formatFinancialPercent } from "@/lib/utils/financial-percent";
-import { formatMoneyBR } from "@/lib/utils/money";
 import {
   operationCostCategoryLabel,
   type OperationCostCategory,
@@ -172,13 +176,25 @@ function resolveEntityName(
 
   if (
     fieldKey === "monthly_recurring_revenue" ||
-    fieldKey === "monthly_fixed_cost"
+    fieldKey === "monthly_fixed_cost" ||
+    fieldKey === "monthly_value"
   ) {
-    const moneyOpts = ctx.financialHidden ? { hidden: true as const } : undefined;
-    if (typeof v === "number") return formatMoneyBR(v, moneyOpts);
+    const hidden = !!ctx.financialHidden;
+    if (typeof v === "number") return displayFinancialCurrency(v, hidden);
     if (typeof v === "string") {
       const n = Number(v);
-      if (Number.isFinite(n)) return formatMoneyBR(n, moneyOpts);
+      if (Number.isFinite(n)) return displayFinancialCurrency(n, hidden);
+    }
+  }
+
+  if (fieldKey === "commission_percent") {
+    const hidden = !!ctx.financialHidden;
+    const toPct = (n: number) =>
+      displayFinancialPercentMaxDigits(n, hidden, 3);
+    if (typeof v === "number" && Number.isFinite(v)) return toPct(v);
+    if (typeof v === "string") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return toPct(n);
     }
   }
 
@@ -238,6 +254,7 @@ function resolveEntityName(
   if (typeof v === "number" && Number.isFinite(v)) {
     const moneyKeys = [
       "amount",
+      "monthly_value",
       "monthly_recurring_revenue",
       "monthly_fixed_cost",
       "hourly_rate",
@@ -245,12 +262,10 @@ function resolveEntityName(
       "net_due",
       "paid_amount",
       "discount_amount",
+      "open_amount",
     ];
     if (fieldKey && moneyKeys.includes(fieldKey)) {
-      return formatMoneyBR(
-        v,
-        ctx.financialHidden ? { hidden: true as const } : undefined,
-      );
+      return displayFinancialCurrency(v, !!ctx.financialHidden);
     }
     return String(v);
   }
@@ -259,11 +274,11 @@ function resolveEntityName(
     return String(v);
   }
 
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
+  if (typeof v === "object" && v !== null) {
+    return stringifyActivityJson(v, !!ctx.financialHidden);
   }
+
+  return String(v);
 }
 
 function subjectTypeLabel(t: ActivitySubjectType): string {
@@ -347,17 +362,12 @@ function formatCostValueMeta(
   },
   financialHidden?: boolean,
 ): string {
-  const pctOpts = financialHidden
-    ? { hidden: true as const, fractionDigits: 1 as const }
-    : { fractionDigits: 1 as const };
+  const hidden = !!financialHidden;
   if (meta.percent !== undefined) {
-    return formatFinancialPercent(meta.percent, pctOpts);
+    return displayFinancialPercentMaxDigits(meta.percent, hidden, 3);
   }
   if (meta.amount !== undefined) {
-    return formatMoneyBR(
-      meta.amount,
-      financialHidden ? { hidden: true as const } : undefined,
-    );
+    return displayFinancialCurrency(meta.amount, hidden);
   }
   return "—";
 }
@@ -379,16 +389,15 @@ function formatOperationCostSentence(
     return `${actor} removeu custo ${meta.category} ${formatCostValueMeta(meta, fh)}`;
   }
   if (event.action === "updated" && event.fieldKey === "commission_percent") {
-    const pctOpts = fh
-      ? { hidden: true as const, fractionDigits: 1 as const }
-      : { fractionDigits: 1 as const };
-    const before = formatFinancialPercent(
+    const before = displayFinancialPercentMaxDigits(
       Number(jsonScalar(event.oldValue)),
-      pctOpts,
+      !!fh,
+      3,
     );
-    const after = formatFinancialPercent(
+    const after = displayFinancialPercentMaxDigits(
       Number(jsonScalar(event.newValue)),
-      pctOpts,
+      !!fh,
+      3,
     );
     return `${actor} alterou comissão ${meta.category}: ${before} → ${after}`;
   }
@@ -523,6 +532,9 @@ export function formatActivityFieldJson(
 ): string {
   const raw = side === "old" ? event.oldValue : event.newValue;
   if (raw === null || raw === undefined) return "—";
+  if (typeof raw === "object") {
+    return stringifyActivityJson(raw, hidden);
+  }
   const merged: ActivityFormatContext = { ...ctx, financialHidden: hidden };
   return resolveEntityName(event.fieldKey, raw, merged);
 }

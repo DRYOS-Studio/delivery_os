@@ -343,6 +343,7 @@ export function CostForm(props: Props): React.JSX.Element {
             <FinancialPrivacyPercentInput
               id="commission_percent"
               numericValue={percentNumeric}
+              maximumFractionDigits={3}
               onNumericValueChange={(next) => {
                 setPercentNumeric(next);
                 setValue(
@@ -491,8 +492,14 @@ function CostCommissionBaseHint({
   const base = computePartnerCommissionBaseOnPaid(operationMrr, refPct);
   return (
     <span>
-      Base = recebido menos {refPct}% de referência (imposto real da operação não
-      entra). MRR <FinancialValue kind="currency" value={operationMrr} /> → base{" "}
+      Base = recebido menos{" "}
+      <FinancialValue
+        kind="percent"
+        value={refPct}
+        maximumFractionDigits={2}
+      />{" "}
+      de referência (imposto real da operação não entra). MRR{" "}
+      <FinancialValue kind="currency" value={operationMrr} /> → base{" "}
       <FinancialValue kind="currency" value={base} />.
     </span>
   );

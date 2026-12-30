@@ -12,3 +12,6 @@ export const MASK_MONEY_BRL = "R$ •••••";
 
 /** Máscara para percentuais financeiros (margem, comissão, meta…). */
 export const MASK_FINANCIAL_PERCENT = "••%";
+
+/** Fallback de sync entre abas quando storage event não dispara. */
+export const FINANCIAL_PRIVACY_BROADCAST_CHANNEL = "dryos-financial-privacy";

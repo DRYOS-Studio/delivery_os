@@ -159,7 +159,7 @@ export function CostsTabClient({
                   <FinancialValue
                     kind="percent"
                     value={taxRatePct}
-                    fractionDigits={2}
+                    maximumFractionDigits={2}
                   />
                   )
                 </>
@@ -193,7 +193,7 @@ export function CostsTabClient({
                   <FinancialValue
                     kind="percent"
                     value={projectedMargin.pct}
-                    fractionDigits={1}
+                    maximumFractionDigits={1}
                   />
                 ) : (
                   "—"

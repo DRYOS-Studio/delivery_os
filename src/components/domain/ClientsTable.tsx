@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { Button } from "@/components/ui/Button";

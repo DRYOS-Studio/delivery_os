@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ClientChargeDisbursementsPanel } from "@/components/domain/ClientChargeDisbursementsPanel";
 import type { ClientContractRow } from "@/lib/db/queries/client-contracts";
 import type { ClientChargeRow } from "@/lib/db/queries/client-charges";
@@ -33,6 +33,7 @@ import {
 import { summarizeClientCash } from "@/lib/utils/client-cash-summary";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 
 type Props = {
@@ -477,6 +478,10 @@ function ClientChargeRowItem({
   onOpenPayForm: () => void;
   onClosePayForm: () => void;
 }): React.JSX.Element {
+  const [paidAmount, setPaidAmount] = useState<number | null>(c.openAmount);
+  useEffect(() => {
+    if (payFormOpen) setPaidAmount(c.openAmount);
+  }, [payFormOpen, c.openAmount]);
   const canDelete = canHardDeleteClientCharge(c);
   const canUndo = canUndoClientChargePayment(c);
   const hasPay = chargeHasPaymentRecorded(c);
@@ -502,11 +507,15 @@ function ClientChargeRowItem({
           {showDiscount && (
             <p className="text-xs text-mute">
               Desconto{" "}
-              {c.discountKind === "percent" && c.discountInput !== null
-                ? `${c.discountInput}%`
-                : (
-                    <FinancialValue kind="currency" value={c.discountAmount} />
-                  )}{" "}
+              {c.discountKind === "percent" && c.discountInput !== null ? (
+                <FinancialValue
+                  kind="percent"
+                  value={c.discountInput}
+                  maximumFractionDigits={2}
+                />
+              ) : (
+                <FinancialValue kind="currency" value={c.discountAmount} />
+              )}{" "}
               → líquido <FinancialValue kind="currency" value={c.netDue} />
             </p>
           )}
@@ -594,12 +603,12 @@ function ClientChargeRowItem({
           </label>
           <label className="text-xs text-mute">
             Valor pago (R$)
-            <input
+            <FinancialPrivacyMoneyInput
               name="paid_amount"
-              type="number"
-              step="0.01"
               required
-              defaultValue={c.openAmount}
+              numericValue={paidAmount}
+              onNumericValueChange={setPaidAmount}
+              disabled={busy !== null}
               className={fieldCn}
             />
           </label>

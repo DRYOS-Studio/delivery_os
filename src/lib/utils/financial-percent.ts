@@ -32,3 +32,40 @@ export function formatFinancialPercentWhole(
   if (options?.hidden) return MASK_FINANCIAL_PERCENT;
   return `${pct.toFixed(0)}%`;
 }
+
+export type ParseFinancialPercentResult =
+  | { kind: "empty" }
+  | { kind: "invalid" }
+  | { kind: "ok"; value: number };
+
+/** Aceita vírgula ou ponto decimal (ex.: 6,5 e 6.5); vazio → empty. */
+export function parseFinancialPercentInput(
+  input: string,
+): ParseFinancialPercentResult {
+  let trimmed = input.trim().replace(/%/g, "");
+  if (!trimmed) return { kind: "empty" };
+
+  let normalized: string;
+  if (trimmed.includes(",")) {
+    normalized = trimmed.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d+\.\d+$/.test(trimmed)) {
+    normalized = trimmed;
+  } else {
+    normalized = trimmed.replace(/\./g, "");
+  }
+
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return { kind: "invalid" };
+  const n = Number(normalized);
+  if (!Number.isFinite(n)) return { kind: "invalid" };
+  return { kind: "ok", value: n };
+}
+
+export function formatFinancialPercentEditable(
+  pct: number,
+  maximumFractionDigits: number,
+): string {
+  return pct.toLocaleString("pt-BR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits,
+  });
+}

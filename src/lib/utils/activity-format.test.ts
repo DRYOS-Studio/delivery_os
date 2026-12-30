@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { ActivityEventRow } from "@/lib/db/queries/activity";
 import {
   formatActivityActorLabel,
+  formatActivityFieldJson,
   formatActivitySentence,
   type ActivityFormatContext,
 } from "@/lib/utils/activity-format";
+import { MASK_MONEY_BRL } from "@/lib/financial-privacy/constants";
 
 const ctx: ActivityFormatContext = {
   persons: {
@@ -132,5 +134,37 @@ describe("formatActivityActorLabel", () => {
       ctx,
     );
     expect(label).toBe("Jonathan");
+  });
+});
+
+describe("privacidade financeira no histórico", () => {
+  it("mascara JSON técnico de criação de custo", () => {
+    const json = formatActivityFieldJson(
+      row({
+        action: "created",
+        subjectType: "operation_cost",
+        newValue: { category: "infra", amount: 1500 },
+      }),
+      "new",
+      true,
+      ctx,
+    );
+    expect(json).toContain(MASK_MONEY_BRL);
+    expect(json).not.toContain("1500");
+  });
+
+  it("mascara alteração de monthly_value no modo legível", () => {
+    const sentence = formatActivitySentence(
+      row({
+        action: "updated",
+        subjectType: "client_contract",
+        fieldKey: "monthly_value",
+        oldValue: 1000,
+        newValue: 2000,
+      }),
+      { ...ctx, financialHidden: true },
+    );
+    expect(sentence).toContain(MASK_MONEY_BRL);
+    expect(sentence).not.toMatch(/1\.?000/);
   });
 });

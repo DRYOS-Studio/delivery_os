@@ -5,7 +5,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import {
+  FinancialPrivacyMoneyInput,
+  FinancialPrivacyPercentInput,
+} from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import {
   FinancialPrivacyProvider,
   useFinancialPrivacy,
@@ -13,6 +16,7 @@ import {
 import { FinancialPrivacyToggle } from "@/components/financial-privacy/FinancialPrivacyToggle";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { MASK_MONEY_BRL } from "@/lib/financial-privacy/constants";
+import { stringifyActivityJson } from "@/lib/financial-privacy/mask-financial-deep";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -30,13 +34,17 @@ afterEach(() => {
   container.remove();
 });
 
-function renderUi(element: React.ReactElement, initialHidden = false): void {
+function renderUi(
+  element: React.ReactElement,
+  initialHidden = false,
+): void {
   act(() => {
     root.render(
-      createElement(FinancialPrivacyProvider, {
-        initialHidden,
-        children: element,
-      }),
+      createElement(
+        FinancialPrivacyProvider,
+        { initialHidden },
+        element,
+      ),
     );
   });
 }
@@ -78,7 +86,7 @@ describe("FinancialPrivacyToggle a11y", () => {
   });
 });
 
-describe("FinancialPrivacyMoneyInput foco", () => {
+describe("FinancialPrivacyMoneyInput", () => {
   it("revela valor ao focar quando oculto", () => {
     function Demo() {
       const [n, setN] = useState<number | null>(8500);
@@ -88,11 +96,139 @@ describe("FinancialPrivacyMoneyInput foco", () => {
       });
     }
     renderUi(createElement(Demo), true);
-    const input = container.querySelector("input:not([type=hidden])");
-    expect((input as HTMLInputElement).value).toBe(MASK_MONEY_BRL);
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    expect(input.value).toBe(MASK_MONEY_BRL);
     act(() => {
-      (input as HTMLInputElement | null)?.focus();
+      input.focus();
     });
-    expect((input as HTMLInputElement).value).toContain("8.500");
+    expect(input.value).toContain("8.500");
+  });
+
+  it("envia valor numérico real no submit, nunca a máscara", () => {
+    function Demo() {
+      const [n, setN] = useState<number | null>(1234.5);
+      return createElement(
+        "form",
+        { id: "f" },
+        createElement(FinancialPrivacyMoneyInput, {
+          name: "amount",
+          numericValue: n,
+          onNumericValueChange: setN,
+        }),
+      );
+    }
+    renderUi(createElement(Demo), true);
+    const hidden = container.querySelector(
+      'input[type="hidden"][name="amount"]',
+    ) as HTMLInputElement;
+    expect(hidden.value).toBe("1234.5");
+    expect(hidden.value).not.toContain("•");
+  });
+
+  it("permanece mascarado quando disabled", () => {
+    function Demo() {
+      return createElement(FinancialPrivacyMoneyInput, {
+        name: "amount",
+        numericValue: 500,
+        onNumericValueChange: () => undefined,
+        disabled: true,
+      });
+    }
+    renderUi(createElement(Demo), true);
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    expect(input.value).toBe(MASK_MONEY_BRL);
+    const hidden = container.querySelector(
+      'input[type="hidden"]',
+    ) as HTMLInputElement;
+    expect(hidden.disabled).toBe(true);
+  });
+});
+
+describe("FinancialPrivacyPercentInput", () => {
+  it("6.5 não vira 65", () => {
+    let last: number | null = -1;
+    function Demo() {
+      return createElement(FinancialPrivacyPercentInput, {
+        numericValue: null,
+        onNumericValueChange: (v) => {
+          last = v;
+        },
+      });
+    }
+    renderUi(createElement(Demo));
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    act(() => {
+      input.focus();
+      const proto = HTMLInputElement.prototype;
+      const desc = Object.getOwnPropertyDescriptor(proto, "value");
+      desc?.set?.call(input, "6.5");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(last).toBe(6.5);
+  });
+
+  it("blur sem edição preserva 12,125%", () => {
+    function Demo() {
+      const [n, setN] = useState<number | null>(12.125);
+      return createElement(FinancialPrivacyPercentInput, {
+        numericValue: n,
+        onNumericValueChange: setN,
+        maximumFractionDigits: 3,
+      });
+    }
+    renderUi(createElement(Demo));
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    act(() => {
+      input.focus();
+    });
+    act(() => {
+      input.blur();
+    });
+    expect(
+      (container.querySelector("input:not([type=hidden])") as HTMLInputElement)
+        .value,
+    ).toBe("12,125");
+  });
+
+  it("vazio vira null no blur", () => {
+    let last: number | null = 0;
+    function Demo() {
+      const [n, setN] = useState<number | null>(5);
+      return createElement(FinancialPrivacyPercentInput, {
+        numericValue: n,
+        onNumericValueChange: (v) => {
+          last = v;
+          setN(v);
+        },
+      });
+    }
+    renderUi(createElement(Demo));
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    act(() => {
+      input.focus();
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.blur();
+    });
+    expect(last).toBeNull();
+  });
+});
+
+describe("histórico mascarado", () => {
+  it("stringify cobre modo legível e técnico", () => {
+    const payload = { commission_percent: 6, discount: { amount: 10 } };
+    const hidden = stringifyActivityJson(payload, true);
+    expect(hidden).toContain("••%");
+    expect(hidden).not.toContain('"6"');
   });
 });
