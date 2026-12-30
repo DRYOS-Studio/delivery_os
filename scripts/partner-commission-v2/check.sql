@@ -175,3 +175,68 @@ SELECT 'CHECK activate_empty_conversions_idempotent ' || CASE
   WHEN (public.activate_partner_commission_rules_v2('[]'::jsonb) ->> 'noop') = 'true'
   THEN 'PASS' ELSE 'FAIL'
 END;
+
+\echo === Segurança: membro authenticator não executa virada/recálculo
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'partner_v2_member') THEN
+    CREATE ROLE partner_v2_member NOINHERIT LOGIN PASSWORD 'partner_v2_member' IN ROLE authenticated;
+  END IF;
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO partner_v2_member', current_database());
+END $$;
+INSERT INTO auth.users(id, email) VALUES
+('01111111-1111-4111-8111-111111111112', 'member@v2.invalid')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.profiles(id, role) VALUES
+('01111111-1111-4111-8111-111111111112', 'member')
+ON CONFLICT (id) DO UPDATE SET role = excluded.role;
+
+CREATE OR REPLACE FUNCTION public.partner_commission_v2_member_security_probe() RETURNS boolean
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  ok_activate boolean := false;
+  ok_recalc boolean := false;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', '01111111-1111-4111-8111-111111111112', true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  BEGIN
+    PERFORM public.activate_partner_commission_rules_v2('[]'::jsonb);
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLSTATE = '42501' THEN
+        ok_activate := true;
+      ELSE
+        RAISE;
+      END IF;
+  END;
+  IF NOT ok_activate THEN
+    RETURN false;
+  END IF;
+  BEGIN
+    PERFORM public.recalculate_pending_partner_commission_disbursements_for_cost(
+      'f2222222-2222-4222-8222-222222222222'::uuid
+    );
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLSTATE = '42501' THEN
+        ok_recalc := true;
+      ELSE
+        RAISE;
+      END IF;
+  END;
+  RETURN ok_recalc;
+END $$;
+ALTER FUNCTION public.partner_commission_v2_member_security_probe() OWNER TO partner_v2_member;
+
+BEGIN;
+SET SESSION AUTHORIZATION partner_v2_member;
+SELECT 'CHECK member_authenticator_forbidden_activate_recalc ' || CASE
+  WHEN public.partner_commission_v2_member_security_probe() THEN 'PASS' ELSE 'FAIL'
+END;
+RESET SESSION AUTHORIZATION;
+COMMIT;
+
+DROP FUNCTION public.partner_commission_v2_member_security_probe();

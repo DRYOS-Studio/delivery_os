@@ -91,6 +91,6 @@ describe("pickFixedCommissionDisbursement", () => {
       new Map([[partnerId, paidUnlinked]]),
       new Map([[costId, otherChargePending]]),
     );
-    expect(pick).toBeUndefined();
+    expect(pick?.id).toBe("paid-legacy");
   });
 });

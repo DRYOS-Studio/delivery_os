@@ -132,12 +132,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
   SELECT COALESCE(auth.role(), '') = 'service_role'
-    OR pg_has_role(CURRENT_USER, 'pg_database_owner', 'MEMBER')
     OR EXISTS (
       SELECT 1
       FROM pg_database d
       WHERE d.datname = current_database()
-        AND pg_get_userbyid(d.datdba) IN (SESSION_USER, CURRENT_USER)
+        AND pg_get_userbyid(d.datdba) = SESSION_USER
     )
     OR (
       auth.uid() IS NOT NULL

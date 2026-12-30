@@ -35,7 +35,7 @@ export function pickFixedCommissionDisbursement(
   fixedByCostMonth: Map<string, ExistingDisbursementRow>,
 ): ExistingDisbursementRow | undefined {
   const legacy = byPartnerLegacy.get(partnerId);
-  if (legacy?.paid_at && !legacy.operation_cost_id) return undefined;
+  if (legacy?.paid_at && !legacy.operation_cost_id) return legacy;
 
   const onCharge = byCostOnCharge.get(costId);
   if (onCharge?.paid_at) return fixedByCostMonth.get(costId);
