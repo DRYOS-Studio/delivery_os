@@ -1,4 +1,5 @@
 import { LogOut } from "lucide-react";
+import { DryosBrandMark } from "@/components/brand/DryosBrandMark";
 import { FinancialPrivacyToggle } from "@/components/financial-privacy/FinancialPrivacyToggle";
 import { signOutAction } from "@/lib/actions/auth";
 import { requirePartner } from "@/lib/auth/server";
@@ -14,9 +15,16 @@ export default async function PartnerLayout({
   return (
     <div className="min-h-screen bg-bg">
       <header className="sticky top-0 z-10 bg-surface border-b border-line px-4 py-3 flex items-center justify-between gap-3">
-        <div>
-          <span className="font-display text-base text-ink font-semibold">DRYOS Studio</span>
-          <p className="font-mono text-[10px] text-mute truncate max-w-[14rem]">{email}</p>
+        <div className="flex items-center gap-2 min-w-0">
+          <DryosBrandMark size="sm" />
+          <div className="min-w-0">
+            <span className="font-display text-base text-ink font-semibold">
+              DRYOS Studio
+            </span>
+            <p className="font-mono text-[10px] text-mute truncate max-w-[14rem]">
+              {email}
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <FinancialPrivacyToggle size="sm" />

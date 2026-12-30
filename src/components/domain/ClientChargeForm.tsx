@@ -18,7 +18,9 @@ import {
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import {
   interceptFinancialPrivacyFormSubmit,
-  validateFinancialPrivacyFieldsInForm,
+  validateFinancialPrivacyControl,
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
 } from "@/lib/financial-privacy/form-submit";
 import { canSetChargeBillingStatus } from "@/lib/utils/client-charge-rules";
 
@@ -95,11 +97,15 @@ export function ClientChargeForm({
         </p>
       )}
       <form
+        {...financialPrivacySubmitLockFormProps()}
         className="grid gap-3"
         onSubmit={(e) => {
           if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
-          void onSubmit(new FormData(e.currentTarget));
+          const form = e.currentTarget;
+          runFinancialPrivacySubmitWithPendingClear(form, () =>
+            onSubmit(new FormData(form)),
+          );
         }}
       >
         <Field label="Operação" htmlFor="operation_id">
@@ -138,10 +144,15 @@ export function ClientChargeForm({
             onChange={(e) => {
               const nextKind = e.target.value as ClientChargeDiscountKind;
               if (nextKind === kind) return;
-              const formEl = e.currentTarget.closest("form");
-              if (formEl && !validateFinancialPrivacyFieldsInForm(formEl)) {
-                e.target.value = kind;
-                return;
+              if (kind !== "none") {
+                const formEl = e.currentTarget.closest("form");
+                const discountEl = formEl?.querySelector(
+                  '#discount_input[data-financial-privacy-field="true"]',
+                );
+                if (discountEl && !validateFinancialPrivacyControl(discountEl)) {
+                  e.target.value = kind;
+                  return;
+                }
               }
               setKind(nextKind);
             }}

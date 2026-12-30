@@ -16,6 +16,10 @@ import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
+import {
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 
 type Props = {
   clientId: string;
@@ -49,11 +53,10 @@ export function ClientChargeDisbursementsPanel({
   const summarySuffix =
     rows.length > 0 ? ` (${rows.length})` : chargeHasPayment ? "" : " — após pagamento";
 
-  async function onAdd(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function onAdd(form: HTMLFormElement) {
     setError(null);
     setBusy("add");
-    const fd = new FormData(e.currentTarget);
+    const fd = new FormData(form);
     fd.set("client_charge_id", chargeId);
     fd.set("client_id", clientId);
     fd.set("category", category);
@@ -211,8 +214,14 @@ export function ClientChargeDisbursementsPanel({
               </ul>
             )}
             <form
-              onSubmit={(e) => void onAdd(e)}
+              {...financialPrivacySubmitLockFormProps()}
               className="grid sm:grid-cols-4 gap-2 items-end"
+              onSubmit={(e) => {
+                e.preventDefault();
+                runFinancialPrivacySubmitWithPendingClear(e.currentTarget, () =>
+                  onAdd(e.currentTarget),
+                );
+              }}
             >
               <label className="text-xs text-mute">
                 Categoria

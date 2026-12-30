@@ -4,6 +4,7 @@ import { Menu, Search, X } from "lucide-react";
 import { useCommandPalette } from "@/components/command/CommandPalette";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DryosBrandMark } from "@/components/brand/DryosBrandMark";
 import { FinancialPrivacyAppChrome } from "@/components/financial-privacy/FinancialPrivacyAppChrome";
 import { cn } from "@/lib/utils/cn";
 
@@ -50,15 +51,13 @@ export function MobileShell({ sidebar, children, isAdmin = false }: Props) {
       {/* Top-bar mobile — visível só abaixo de md */}
       <header className="md:hidden sticky top-0 z-30 flex items-center justify-between h-14 px-4 bg-surface border-b border-line">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-sm bg-ink text-bg flex items-center justify-center font-display font-semibold text-xs">
-            D
-          </div>
+          <DryosBrandMark size="sm" />
           <span className="font-display text-sm text-ink font-semibold">
             DRYOS Studio
           </span>
         </div>
         <div className="flex items-center gap-1">
-          {isAdmin ? <FinancialPrivacyAppChrome placement="mobile" /> : null}
+          {isAdmin ? <FinancialPrivacyAppChrome /> : null}
           <button
             type="button"
             onClick={openPalette}

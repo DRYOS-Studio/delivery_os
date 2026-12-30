@@ -35,7 +35,11 @@ import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
-import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
+import {
+  financialPrivacySubmitLockFormProps,
+  interceptFinancialPrivacyFormSubmit,
+  runFinancialPrivacySubmitWithPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 
 type Props = {
   clientId: string;
@@ -109,21 +113,27 @@ export function ClientChargesSection({
     router.refresh();
   }
 
-  async function onMarkPaid(chargeId: string, form: HTMLFormElement) {
+  async function onMarkPaid(
+    chargeId: string,
+    form: HTMLFormElement,
+  ): Promise<void> {
     setError(null);
     setBusy(`pay-${chargeId}`);
-    const res = await markClientChargePaidAction(
-      clientId,
-      chargeId,
-      new FormData(form),
-    );
-    setBusy(null);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    try {
+      const res = await markClientChargePaidAction(
+        clientId,
+        chargeId,
+        new FormData(form),
+      );
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setPayFormChargeId(null);
+      router.refresh();
+    } finally {
+      setBusy(null);
     }
-    setPayFormChargeId(null);
-    router.refresh();
   }
 
   async function onDelete(chargeId: string) {
@@ -206,7 +216,7 @@ export function ClientChargesSection({
           onClick={() => {
             setShowCreate((v) => {
               const next = !v;
-              if (!next) setCreateAmount(null);
+              setCreateAmount(null);
               return next;
             });
           }}
@@ -216,23 +226,27 @@ export function ClientChargesSection({
       </div>
       {showCreate && (
         <form
+          {...financialPrivacySubmitLockFormProps()}
           className="mb-6 grid gap-3 max-w-lg border border-line rounded p-4 bg-cream-paper"
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             if (!interceptFinancialPrivacyFormSubmit(e)) return;
             e.preventDefault();
-            setError(null);
-            setBusy("create");
-            const res = await createClientChargeAction(
-              clientId,
-              new FormData(e.currentTarget),
-            );
-            setBusy(null);
-            if (!res.ok) setError(res.error);
-            else {
-              setShowCreate(false);
-              setCreateAmount(null);
-              router.refresh();
-            }
+            const form = e.currentTarget;
+            runFinancialPrivacySubmitWithPendingClear(form, async () => {
+              setError(null);
+              setBusy("create");
+              const res = await createClientChargeAction(
+                clientId,
+                new FormData(form),
+              );
+              setBusy(null);
+              if (!res.ok) setError(res.error);
+              else {
+                setShowCreate(false);
+                setCreateAmount(null);
+                router.refresh();
+              }
+            });
           }}
         >
           <label className="text-xs text-mute">
@@ -312,7 +326,7 @@ export function ClientChargesSection({
               onDelete={(id) => void onDelete(id)}
               onCancel={(id) => void onCancel(id)}
               onUndoPayment={(id) => void onUndoPayment(id)}
-              onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+              onMarkPaid={onMarkPaid}
               onOpenPayForm={(id) => setPayFormChargeId(id)}
               onClosePayForm={() => setPayFormChargeId(null)}
             />
@@ -334,7 +348,7 @@ export function ClientChargesSection({
                 onDelete={(id) => void onDelete(id)}
                 onCancel={(id) => void onCancel(id)}
                 onUndoPayment={(id) => void onUndoPayment(id)}
-                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onMarkPaid={onMarkPaid}
                 onOpenPayForm={(id) => setPayFormChargeId(id)}
                 onClosePayForm={() => setPayFormChargeId(null)}
               />
@@ -356,7 +370,7 @@ export function ClientChargesSection({
                 onDelete={(id) => void onDelete(id)}
                 onCancel={(id) => void onCancel(id)}
                 onUndoPayment={(id) => void onUndoPayment(id)}
-                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onMarkPaid={onMarkPaid}
                 onOpenPayForm={(id) => setPayFormChargeId(id)}
                 onClosePayForm={() => setPayFormChargeId(null)}
               />
@@ -378,7 +392,7 @@ export function ClientChargesSection({
                 onDelete={(id) => void onDelete(id)}
                 onCancel={(id) => void onCancel(id)}
                 onUndoPayment={(id) => void onUndoPayment(id)}
-                onMarkPaid={(id, form) => void onMarkPaid(id, form)}
+                onMarkPaid={onMarkPaid}
                 onOpenPayForm={(id) => setPayFormChargeId(id)}
                 onClosePayForm={() => setPayFormChargeId(null)}
               />
@@ -435,7 +449,7 @@ function ChargeList({
   onDelete: (id: string) => void;
   onCancel: (id: string) => void;
   onUndoPayment: (id: string) => void;
-  onMarkPaid: (id: string, form: HTMLFormElement) => void;
+  onMarkPaid: (id: string, form: HTMLFormElement) => Promise<void>;
   onOpenPayForm: (id: string) => void;
   onClosePayForm: () => void;
 }): React.JSX.Element {
@@ -485,7 +499,7 @@ function ClientChargeRowItem({
   onDelete: () => void;
   onCancel: () => void;
   onUndoPayment: () => void;
-  onMarkPaid: (form: HTMLFormElement) => void;
+  onMarkPaid: (form: HTMLFormElement) => Promise<void>;
   onOpenPayForm: () => void;
   onClosePayForm: () => void;
 }): React.JSX.Element {
@@ -596,10 +610,14 @@ function ClientChargeRowItem({
 
       {canMarkPaid && payFormOpen && (
         <form
+          {...financialPrivacySubmitLockFormProps()}
           className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end border border-line rounded p-3 bg-cream-paper/60"
           onSubmit={(e) => {
             e.preventDefault();
-            onMarkPaid(e.currentTarget);
+            const form = e.currentTarget;
+            runFinancialPrivacySubmitWithPendingClear(form, () =>
+              onMarkPaid(form),
+            );
           }}
         >
           <label className="text-xs text-mute">

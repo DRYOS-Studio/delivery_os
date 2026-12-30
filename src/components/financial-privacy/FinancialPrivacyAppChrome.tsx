@@ -2,19 +2,7 @@
 
 import { FinancialPrivacyToggle } from "@/components/financial-privacy/FinancialPrivacyToggle";
 
-type Props = {
-  placement: "sidebar" | "mobile";
-};
-
-export function FinancialPrivacyAppChrome({
-  placement,
-}: Props): React.JSX.Element {
-  if (placement === "sidebar") {
-    return (
-      <div className="mb-3 flex items-center justify-end">
-        <FinancialPrivacyToggle />
-      </div>
-    );
-  }
+/** Toggle de privacidade financeira na chrome mobile (header do shell). */
+export function FinancialPrivacyAppChrome(): React.JSX.Element {
   return <FinancialPrivacyToggle size="sm" />;
 }

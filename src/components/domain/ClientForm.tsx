@@ -7,6 +7,10 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/Button";
 import {
+  bindFinancialPrivacyFormHandleSubmit,
+  financialPrivacySubmitLockFormProps,
+} from "@/lib/financial-privacy/form-submit";
+import {
   archiveClientAction,
   createClientAction,
   updateClientAction,
@@ -296,7 +300,11 @@ export function ClientForm(props: Props): React.JSX.Element {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-7 max-w-2xl">
+    <form
+      {...financialPrivacySubmitLockFormProps()}
+      onSubmit={bindFinancialPrivacyFormHandleSubmit(handleSubmit, onSubmit)}
+      className="space-y-7 max-w-2xl"
+    >
       {generalError && (
         <div className="bg-critical-bg border border-critical text-critical text-sm rounded px-3 py-2">
           {generalError}

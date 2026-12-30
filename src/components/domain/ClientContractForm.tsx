@@ -9,6 +9,10 @@ import {
 } from "@/lib/actions/client-contracts";
 import type { ClientContractDetail } from "@/lib/db/queries/client-contracts";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import {
+  financialPrivacySubmitLockFormProps,
+  runFinancialPrivacySubmitWithPendingClear,
+} from "@/lib/financial-privacy/form-submit";
 import { Button } from "@/components/ui/Button";
 
 const inputCn =
@@ -92,7 +96,18 @@ export function ClientContractForm(props: Props): React.JSX.Element {
           deste contrato. Meses novos: use &quot;Gerar previstas&quot; em Cobranças.
         </p>
       )}
-      <form ref={formRef} action={onSubmit} className="grid gap-3">
+      <form
+        ref={formRef}
+        {...financialPrivacySubmitLockFormProps()}
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          runFinancialPrivacySubmitWithPendingClear(form, () =>
+            onSubmit(new FormData(form)),
+          );
+        }}
+      >
         <Field label="Operação" htmlFor="operation_id">
           <select
             id="operation_id"

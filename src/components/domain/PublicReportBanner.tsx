@@ -1,3 +1,5 @@
+import { DryosBrandMark } from "@/components/brand/DryosBrandMark";
+
 export function PublicReportBanner({
   clientName,
   periodLabel,
@@ -8,9 +10,7 @@ export function PublicReportBanner({
   return (
     <header className="mb-6 -mx-6 px-6 py-4 border-b border-line bg-card flex items-center gap-4 flex-wrap">
       <div className="flex items-center gap-2.5">
-        <div className="w-8 h-8 rounded bg-oak text-bg font-display font-semibold flex items-center justify-center text-sm">
-          D
-        </div>
+        <DryosBrandMark />
         <div className="flex flex-col leading-tight">
           <span className="font-display text-base font-semibold text-ink">
             DRYOS

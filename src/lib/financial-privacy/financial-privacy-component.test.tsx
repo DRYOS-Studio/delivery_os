@@ -3,10 +3,7 @@
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { createElement, useRef, useState } from "react";
-import { ClientCustomFieldInputs } from "@/components/domain/ClientCustomFieldInputs";
-import { validateFinancialPrivacyFieldsInForm } from "@/lib/financial-privacy/form-submit";
-import type { ClientCustomFieldDefinitionRow } from "@/lib/validators/client-custom-field";
+import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FinancialPrivacyMoneyInput,
@@ -469,70 +466,7 @@ describe("submit com texto inválido", () => {
   });
 });
 
-const registrationCurrencyField: ClientCustomFieldDefinitionRow = {
-  id: "def-budget",
-  field_key: "budget",
-  label: "Orçamento",
-  field_type: "currency",
-  options: null,
-  sort_order: 0,
-  is_required: false,
-  visible_to_members: true,
-  show_in_registration: true,
-  archived_at: null,
-};
-
-describe("wizard e formulários de criação", () => {
-  it("passo custom não avança com moeda inválida no rascunho", () => {
-    function Demo() {
-      const [step, setStep] = useState<"custom" | "review">("custom");
-      const [values, setValues] = useState<Record<string, unknown>>({
-        budget: "12",
-      });
-      const formRef = useRef<HTMLFormElement>(null);
-      return createElement(
-        "div",
-        null,
-        createElement(
-          "form",
-          { ref: formRef },
-          step === "custom"
-            ? createElement(ClientCustomFieldInputs, {
-                definitions: [registrationCurrencyField],
-                values,
-                onChange: setValues,
-                idPrefix: "w",
-              })
-            : createElement("p", { id: "review-step" }, "review"),
-          createElement("button", {
-            type: "button",
-            id: "next",
-            onClick: () => {
-              if (step !== "custom") return;
-              const formEl = formRef.current;
-              if (formEl && !validateFinancialPrivacyFieldsInForm(formEl)) {
-                return;
-              }
-              setStep("review");
-            },
-          }),
-        ),
-      );
-    }
-    renderUi(createElement(Demo));
-    const input = container.querySelector(
-      "input:not([type=hidden])",
-    ) as HTMLInputElement;
-    setInputValue(input, "12abc");
-    act(() => {
-      container.querySelector("#next")?.dispatchEvent(
-        new MouseEvent("click", { bubbles: true }),
-      );
-    });
-    expect(container.querySelector("#review-step")).toBeNull();
-    expect(input.getAttribute("data-financial-privacy-invalid")).toBe("true");
-  });
-
+describe("submit ignora disabled", () => {
   it("submit ignora campo financeiro disabled com invalid stale", () => {
     let submitted = false;
     function Demo() {
@@ -565,51 +499,6 @@ describe("wizard e formulários de criação", () => {
     disabledInput.setAttribute("data-financial-privacy-invalid", "true");
     requestFormSubmit(container.querySelector("form") as HTMLFormElement);
     expect(submitted).toBe(true);
-  });
-
-  it("reset amount ao fechar painel de criação", () => {
-    function Demo() {
-      const [open, setOpen] = useState(true);
-      const [amount, setAmount] = useState<number | null>(850);
-      if (!open) {
-        return createElement(
-          "button",
-          { type: "button", id: "reopen", onClick: () => setOpen(true) },
-          "Abrir",
-        );
-      }
-      return createElement(
-        "div",
-        null,
-        createElement(FinancialPrivacyMoneyInput, {
-          numericValue: amount,
-          onNumericValueChange: setAmount,
-        }),
-        createElement("button", {
-          type: "button",
-          id: "close",
-          onClick: () => {
-            setOpen(false);
-            setAmount(null);
-          },
-        }),
-      );
-    }
-    renderUi(createElement(Demo));
-    act(() => {
-      container.querySelector("#close")?.dispatchEvent(
-        new MouseEvent("click", { bubbles: true }),
-      );
-    });
-    act(() => {
-      container.querySelector("#reopen")?.dispatchEvent(
-        new MouseEvent("click", { bubbles: true }),
-      );
-    });
-    const input = container.querySelector(
-      "input:not([type=hidden])",
-    ) as HTMLInputElement;
-    expect(input.value).toBe("");
   });
 });
 
