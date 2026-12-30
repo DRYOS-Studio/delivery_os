@@ -14,6 +14,7 @@ import {
   FINANCIAL_PRIVACY_BROADCAST_CHANNEL,
   FINANCIAL_VALUES_HIDDEN_STORAGE_KEY,
 } from "@/lib/financial-privacy/constants";
+import { FinancialPrivacyFormGuard } from "@/components/financial-privacy/FinancialPrivacyFormGuard";
 import { persistFinancialHiddenPreference } from "@/lib/financial-privacy/read-storage";
 
 type FinancialPrivacyContextValue = {
@@ -82,6 +83,7 @@ export function FinancialPrivacyProvider({
 
   return (
     <FinancialPrivacyContext.Provider value={value}>
+      <FinancialPrivacyFormGuard />
       {children}
     </FinancialPrivacyContext.Provider>
   );

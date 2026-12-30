@@ -2,7 +2,6 @@
 
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
-import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
@@ -136,7 +135,13 @@ export function AdminAccountsPayablePanel({
         <Button
           type="button"
           variant="ghost"
-          onClick={() => setShowCreate((v) => !v)}
+          onClick={() => {
+            setShowCreate((v) => {
+              const next = !v;
+              if (!next) setCreateAmount(null);
+              return next;
+            });
+          }}
         >
           {showCreate ? "Fechar formulário" : "Lançamento avulso"}
         </Button>
@@ -152,10 +157,16 @@ export function AdminAccountsPayablePanel({
         <form
           className="bg-card border border-line rounded p-4 grid gap-3 max-w-lg"
           onSubmit={(e) => {
-            if (!interceptFinancialPrivacyFormSubmit(e)) return;
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
-            void run("create", () => createAccountPayableAction(fd));
+            void run("create", async () => {
+              const res = await createAccountPayableAction(fd);
+              if (res.ok) {
+                setCreateAmount(null);
+                setShowCreate(false);
+              }
+              return res;
+            });
           }}
         >
           <h3 className="font-display font-semibold text-ink">Novo lançamento</h3>

@@ -244,13 +244,7 @@ export function AdminFinanceReceivablesPanel({
                             title="Data em caixa"
                             className="rounded border border-line px-1 py-0.5 text-xs"
                           />
-                          <input
-                            name="gateway_fee"
-                            type="number"
-                            step="0.01"
-                            placeholder="Taxa gateway"
-                            className="rounded border border-line px-1 py-0.5 text-xs"
-                          />
+                          <GatewayFeeInput className="rounded border border-line px-1 py-0.5 text-xs" />
                           <Button
                             type="submit"
                             variant="sage"
@@ -439,6 +433,19 @@ function Filters({
         </button>
       )}
     </div>
+  );
+}
+
+function GatewayFeeInput({ className }: { className?: string }): React.JSX.Element {
+  const [fee, setFee] = useState<number | null>(null);
+  return (
+    <FinancialPrivacyMoneyInput
+      name="gateway_fee"
+      numericValue={fee}
+      onNumericValueChange={setFee}
+      placeholder="Taxa gateway"
+      className={className}
+    />
   );
 }
 

@@ -151,7 +151,7 @@ export function ClientChargeForm({
                 name="discount_input"
                 numericValue={discountNum}
                 onNumericValueChange={setDiscountNum}
-                maximumFractionDigits={2}
+                maximumFractionDigits={4}
                 className={inputCn}
                 disabled={busy}
               />

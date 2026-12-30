@@ -233,6 +233,24 @@ describe("histórico mascarado", () => {
   });
 });
 
+function setInputValue(input: HTMLInputElement, value: string): void {
+  const desc = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  );
+  act(() => {
+    input.focus();
+    desc?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function requestFormSubmit(form: HTMLFormElement): void {
+  act(() => {
+    form.requestSubmit();
+  });
+}
+
 describe("submit com texto inválido", () => {
   it("percentual inválido não envia hidden name", () => {
     function Demo() {
@@ -295,6 +313,156 @@ describe("submit com texto inválido", () => {
       container.querySelector('input[type="hidden"][name="amount"]'),
     ).toBeNull();
     expect(input.getAttribute("data-financial-privacy-invalid")).toBe("true");
+  });
+
+  it("segundo submit após 12abc mantém erro e não reenvia 12", () => {
+    let last: number | null = 12;
+    const changes: number[] = [];
+    function Demo() {
+      const [n, setN] = useState<number | null>(12);
+      return createElement(
+        "form",
+        {
+          id: "money-form",
+          onSubmit: (e: Event) => e.preventDefault(),
+        },
+        createElement(FinancialPrivacyMoneyInput, {
+          name: "amount",
+          numericValue: n,
+          onNumericValueChange: (v) => {
+            last = v;
+            changes.push(v ?? -1);
+            setN(v);
+          },
+        }),
+      );
+    }
+    renderUi(createElement(Demo));
+    const form = container.querySelector("#money-form") as HTMLFormElement;
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    setInputValue(input, "12abc");
+    requestFormSubmit(form);
+    requestFormSubmit(form);
+    expect(input.getAttribute("data-financial-privacy-invalid")).toBe("true");
+    expect(
+      container.querySelector('input[type="hidden"][name="amount"]'),
+    ).toBeNull();
+    expect(last).toBe(12);
+    expect(changes.filter((c) => c === 12).length).toBe(0);
+  });
+
+  it("focus+blur sem edição mantém bloqueio com texto inválido", () => {
+    function Demo() {
+      const [n, setN] = useState<number | null>(1);
+      return createElement(FinancialPrivacyMoneyInput, {
+        name: "amount",
+        numericValue: n,
+        onNumericValueChange: setN,
+      });
+    }
+    renderUi(createElement(Demo));
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    setInputValue(input, "12abc");
+    act(() => {
+      input.focus();
+      input.blur();
+    });
+    expect(input.getAttribute("data-financial-privacy-invalid")).toBe("true");
+    expect(input.value).toBe("12abc");
+  });
+
+  it("desconto 12,125% sobrevive a dois submits sem reparse", () => {
+    const changes: number[] = [];
+    function Demo() {
+      const [n, setN] = useState<number | null>(12.125);
+      return createElement(
+        "form",
+        {
+          id: "disc-form",
+          onSubmit: (e: Event) => e.preventDefault(),
+        },
+        createElement(FinancialPrivacyPercentInput, {
+          name: "discount_input",
+          numericValue: n,
+          maximumFractionDigits: 4,
+          onNumericValueChange: (v) => {
+            if (v !== null) changes.push(v);
+            setN(v);
+          },
+        }),
+      );
+    }
+    renderUi(createElement(Demo));
+    const form = container.querySelector("#disc-form") as HTMLFormElement;
+    const hidden = () =>
+      container.querySelector(
+        'input[type="hidden"][name="discount_input"]',
+      ) as HTMLInputElement;
+    requestFormSubmit(form);
+    requestFormSubmit(form);
+    expect(hidden()?.value).toBe("12.125");
+    expect(changes).toEqual([]);
+  });
+
+  it("obrigatório vazio em modo oculto bloqueia submit", () => {
+    let submitted = false;
+    function Demo() {
+      const [n, setN] = useState<number | null>(null);
+      return createElement(
+        "form",
+        {
+          onSubmit: () => {
+            submitted = true;
+          },
+        },
+        createElement(FinancialPrivacyMoneyInput, {
+          name: "amount",
+          required: true,
+          numericValue: n,
+          onNumericValueChange: setN,
+        }),
+      );
+    }
+    renderUi(createElement(Demo), true);
+    const form = container.querySelector("form") as HTMLFormElement;
+    requestFormSubmit(form);
+    expect(submitted).toBe(false);
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    expect(input.getAttribute("data-financial-privacy-invalid")).toBe("true");
+  });
+
+  it("capture phase bloqueia form sem interceptFinancialPrivacyFormSubmit", () => {
+    let submitted = false;
+    function Demo() {
+      const [n, setN] = useState<number | null>(100);
+      return createElement(
+        "form",
+        {
+          onSubmit: () => {
+            submitted = true;
+          },
+        },
+        createElement(FinancialPrivacyMoneyInput, {
+          name: "custom_currency",
+          numericValue: n,
+          onNumericValueChange: setN,
+        }),
+      );
+    }
+    renderUi(createElement(Demo));
+    const form = container.querySelector("form") as HTMLFormElement;
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    setInputValue(input, "abc");
+    requestFormSubmit(form);
+    expect(submitted).toBe(false);
   });
 });
 

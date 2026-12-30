@@ -11,6 +11,7 @@ import {
 } from "@/lib/actions/referral-partners";
 import type { PartnerReferralLink } from "@/lib/db/queries/referral-partners";
 import { Card } from "@/components/ui/Card";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 
 type ClientPick = { id: string; name: string };
 
@@ -40,7 +41,7 @@ export function AdminPartnerDetailControls({
   const [inviteName, setInviteName] = useState(partnerName);
   const [clientId, setClientId] = useState("");
   const [payoutClientId, setPayoutClientId] = useState("");
-  const [payoutAmount, setPayoutAmount] = useState("");
+  const [payoutAmount, setPayoutAmount] = useState<number | null>(null);
   const [payoutCompetence, setPayoutCompetence] = useState("");
   const [payoutPaidOn, setPayoutPaidOn] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,7 +115,12 @@ export function AdminPartnerDetailControls({
     fd.set("partner_id", partnerId);
     fd.set("client_id", payoutClientId);
     fd.set("competence", payoutCompetence);
-    fd.set("amount", payoutAmount);
+    if (payoutAmount === null) {
+      setBusy(false);
+      window.alert("Informe o valor pago.");
+      return;
+    }
+    fd.set("amount", String(payoutAmount));
     fd.set("paid_on", payoutPaidOn);
     const r = await recordPartnerPayoutAction(fd);
     setBusy(false);
@@ -122,7 +128,7 @@ export function AdminPartnerDetailControls({
       window.alert(r.error);
       return;
     }
-    setPayoutAmount("");
+    setPayoutAmount(null);
     router.refresh();
   }
 
@@ -298,15 +304,12 @@ export function AdminPartnerDetailControls({
             onChange={(e) => setPayoutCompetence(e.target.value)}
             title="Competência (1º dia do mês)"
           />
-          <input
-            type="number"
-            step="0.01"
-            min="0"
+          <FinancialPrivacyMoneyInput
             required
-            className="border border-line rounded px-3 py-2 text-sm"
+            className="border border-line rounded px-3 py-2 text-sm w-full"
             placeholder="Valor pago (R$)"
-            value={payoutAmount}
-            onChange={(e) => setPayoutAmount(e.target.value)}
+            numericValue={payoutAmount}
+            onNumericValueChange={setPayoutAmount}
           />
           <input
             type="date"

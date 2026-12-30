@@ -2,7 +2,6 @@
 
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
-import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
@@ -51,7 +50,6 @@ export function ClientChargeDisbursementsPanel({
     rows.length > 0 ? ` (${rows.length})` : chargeHasPayment ? "" : " — após pagamento";
 
   async function onAdd(e: React.FormEvent<HTMLFormElement>) {
-    if (!interceptFinancialPrivacyFormSubmit(e)) return;
     e.preventDefault();
     setError(null);
     setBusy("add");
@@ -68,6 +66,7 @@ export function ClientChargeDisbursementsPanel({
       setError(res.error);
       return;
     }
+    setAddAmount(null);
     router.refresh();
   }
 

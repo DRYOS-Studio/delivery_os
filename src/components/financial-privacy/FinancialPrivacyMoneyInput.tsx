@@ -13,6 +13,11 @@ import {
   FINANCIAL_PRIVACY_INVALID_ATTR,
   FINANCIAL_PRIVACY_VALIDATE_EVENT,
 } from "@/lib/financial-privacy/form-submit";
+import {
+  assessMoneyFieldText,
+  assessPercentFieldText,
+  fieldValidityIsBlocking,
+} from "@/lib/financial-privacy/field-validity";
 import { MASK_MONEY_BRL } from "@/lib/financial-privacy/constants";
 import { displayFinancialCurrency } from "@/lib/financial-privacy/format-display";
 import { formatMoneyBR, parseMoneyInput } from "@/lib/utils/money";
@@ -24,7 +29,7 @@ import { cn } from "@/lib/utils/cn";
 
 type BaseInputProps = Omit<
   ComponentProps<"input">,
-  "value" | "onChange" | "type" | "name"
+  "value" | "onChange" | "type" | "name" | "required"
 >;
 
 type Props = BaseInputProps & {
@@ -37,17 +42,27 @@ type Props = BaseInputProps & {
 const MONEY_INVALID_MSG =
   "Informe um valor monetário válido (ex.: 1.234,56 ou 8500).";
 
-function useValidateOnFormEvent(
+const REQUIRED_MSG = "Campo obrigatório.";
+
+function syncInvalidAttr(el: HTMLInputElement | null, blocking: boolean): void {
+  if (!el) return;
+  el.setAttribute(
+    FINANCIAL_PRIVACY_INVALID_ATTR,
+    blocking ? "true" : "false",
+  );
+}
+
+function useSyncValidateOnFormEvent(
   ref: React.RefObject<HTMLInputElement | null>,
-  validate: () => void,
+  validateSync: () => void,
 ): void {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const handler = () => validate();
+    const handler = () => validateSync();
     el.addEventListener(FINANCIAL_PRIVACY_VALIDATE_EVENT, handler);
     return () => el.removeEventListener(FINANCIAL_PRIVACY_VALIDATE_EVENT, handler);
-  }, [ref, validate]);
+  }, [ref, validateSync]);
 }
 
 export function FinancialPrivacyMoneyInput({
@@ -58,82 +73,103 @@ export function FinancialPrivacyMoneyInput({
   onFocus,
   onBlur,
   disabled,
-  required,
+  required = false,
   ...rest
 }: Props): React.JSX.Element {
-  const hidden = useFinancialValuesHidden();
+  const financialHidden = useFinancialValuesHidden();
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const focusSnapshot = useRef("");
+  const userEditedRef = useRef(false);
   const visibleRef = useRef<HTMLInputElement>(null);
   const id = useId();
 
-  const showMasked = hidden && !focused;
+  const showMasked = financialHidden && !focused;
 
-  const editingText =
-    focused
+  const formattedValue =
+    numericValue !== null ? formatMoneyBR(numericValue, { hidden: false }) : "";
+
+  const displayValue = showMasked
+    ? MASK_MONEY_BRL
+    : focused
       ? draft
-      : numericValue !== null
-        ? formatMoneyBR(numericValue, { hidden: false })
-        : "";
+      : blocking
+        ? draft
+        : formattedValue;
 
-  const displayValue = showMasked ? MASK_MONEY_BRL : editingText;
+  const currentText = useCallback((): string => {
+    if (focused) return draft;
+    if (blocking) return draft;
+    if (!userEditedRef.current) return formattedValue;
+    return draft;
+  }, [blocking, draft, focused, formattedValue]);
 
-  const applyParsed = useCallback(
-    (text: string): boolean => {
-      const parsed = parseMoneyInput(text);
-      if (parsed.kind === "empty") {
-        setParseError(null);
-        setInvalid(false);
-        onNumericValueChange(null);
-        return true;
+  const validateSync = useCallback(() => {
+    const el = visibleRef.current;
+    if (!userEditedRef.current && !blocking) {
+      const emptyRequired = required && numericValue === null;
+      syncInvalidAttr(el, emptyRequired);
+      if (emptyRequired) {
+        setParseError(REQUIRED_MSG);
+        setBlocking(true);
       }
-      if (parsed.kind === "invalid") {
-        setParseError(MONEY_INVALID_MSG);
-        setInvalid(true);
-        return false;
-      }
-      setParseError(null);
-      setInvalid(false);
-      onNumericValueChange(parsed.value);
-      return true;
-    },
-    [onNumericValueChange],
-  );
-
-  const validateCurrent = useCallback(() => {
-    const text = focused ? draft : editingText;
-    if (!text.trim()) {
-      if (required) {
-        setParseError("Campo obrigatório.");
-        setInvalid(true);
-        return;
-      }
-      setParseError(null);
-      setInvalid(false);
       return;
     }
-    applyParsed(text);
-  }, [applyParsed, draft, editingText, focused, required]);
+    const text = currentText();
+    const v = assessMoneyFieldText(text, required);
+    const isBlocking = fieldValidityIsBlocking(v);
+    syncInvalidAttr(el, isBlocking);
+    if (v.status === "invalid") {
+      setParseError(MONEY_INVALID_MSG);
+      setBlocking(true);
+    } else if (v.status === "empty") {
+      setParseError(REQUIRED_MSG);
+      setBlocking(true);
+    } else if (!isBlocking) {
+      setParseError(null);
+      setBlocking(false);
+    }
+  }, [blocking, currentText, numericValue, required]);
 
-  useValidateOnFormEvent(visibleRef, validateCurrent);
+  useSyncValidateOnFormEvent(visibleRef, validateSync);
+
+  const commitBlur = useCallback(
+    (text: string): void => {
+      const parsed = parseMoneyInput(text);
+      if (parsed.kind === "ok") {
+        setParseError(null);
+        setBlocking(false);
+        syncInvalidAttr(visibleRef.current, false);
+        onNumericValueChange(parsed.value);
+        userEditedRef.current = false;
+        return;
+      }
+      if (parsed.kind === "empty") {
+        setParseError(required ? REQUIRED_MSG : null);
+        setBlocking(required);
+        syncInvalidAttr(visibleRef.current, required);
+        onNumericValueChange(null);
+        userEditedRef.current = false;
+        return;
+      }
+      setParseError(MONEY_INVALID_MSG);
+      setBlocking(true);
+      syncInvalidAttr(visibleRef.current, true);
+    },
+    [onNumericValueChange, required],
+  );
 
   const handleFocus = useCallback(
     (e: React.FocusEvent<HTMLInputElement>) => {
       setFocused(true);
-      const text =
-        numericValue !== null
-          ? formatMoneyBR(numericValue, { hidden: false })
-          : "";
+      const text = blocking ? draft : formattedValue;
       focusSnapshot.current = text;
       setDraft(text);
-      setParseError(null);
-      setInvalid(false);
       onFocus?.(e);
     },
-    [numericValue, onFocus],
+    [blocking, draft, formattedValue, onFocus],
   );
 
   const handleBlur = useCallback(
@@ -143,42 +179,46 @@ export function FinancialPrivacyMoneyInput({
         onBlur?.(e);
         return;
       }
-      applyParsed(draft);
+      commitBlur(draft);
       onBlur?.(e);
     },
-    [applyParsed, draft, onBlur],
+    [commitBlur, draft, onBlur],
   );
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const next = e.target.value;
+      userEditedRef.current = true;
       setDraft(next);
       const parsed = parseMoneyInput(next);
       if (parsed.kind === "ok") {
         setParseError(null);
-        setInvalid(false);
+        setBlocking(false);
+        syncInvalidAttr(visibleRef.current, false);
         onNumericValueChange(parsed.value);
       } else if (parsed.kind === "empty") {
-        setParseError(null);
-        setInvalid(false);
+        setParseError(required ? REQUIRED_MSG : null);
+        setBlocking(required);
+        syncInvalidAttr(visibleRef.current, required);
         onNumericValueChange(null);
       } else {
         setParseError(MONEY_INVALID_MSG);
-        setInvalid(true);
+        setBlocking(true);
+        syncInvalidAttr(visibleRef.current, true);
       }
     },
-    [onNumericValueChange],
+    [onNumericValueChange, required],
   );
 
   const hiddenSubmit =
-    name !== undefined && !invalid
+    name !== undefined && !blocking
       ? numericValue !== null && numericValue !== undefined
         ? String(numericValue)
         : ""
       : null;
 
-  const showRequiredEmpty =
-    required && numericValue === null && !focused && !invalid;
+  const maskedRequiredEmpty =
+    showMasked && required && numericValue === null && !blocking;
 
   return (
     <>
@@ -199,21 +239,19 @@ export function FinancialPrivacyMoneyInput({
         autoComplete="off"
         disabled={disabled}
         readOnly={showMasked}
-        required={required}
         data-financial-privacy-field="true"
-        {...{ [FINANCIAL_PRIVACY_INVALID_ATTR]: invalid ? "true" : "false" }}
-        aria-invalid={parseError || invalid ? true : undefined}
+        data-financial-privacy-required={required ? "true" : "false"}
+        {...{ [FINANCIAL_PRIVACY_INVALID_ATTR]: blocking ? "true" : "false" }}
+        aria-invalid={parseError || blocking ? true : undefined}
+        aria-required={required || undefined}
         aria-describedby={
           parseError ? `${rest.id ?? id}-money-err` : undefined
         }
         className={cn("tabular-nums", className)}
-        value={showRequiredEmpty && showMasked ? "" : displayValue}
+        value={maskedRequiredEmpty ? "" : displayValue}
         onChange={handleChange}
         onFocus={handleFocus}
         onBlur={handleBlur}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") validateCurrent();
-        }}
         aria-label={showMasked ? "Valor oculto" : rest["aria-label"]}
       />
       {parseError ? (
@@ -249,15 +287,16 @@ export function FinancialPrivacyPercentInput({
   onFocus,
   onBlur,
   disabled,
-  required,
+  required = false,
   ...rest
 }: PercentProps): React.JSX.Element {
-  const hidden = useFinancialValuesHidden();
+  const financialHidden = useFinancialValuesHidden();
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const focusSnapshot = useRef("");
+  const userEditedRef = useRef(false);
   const visibleRef = useRef<HTMLInputElement>(null);
 
   const formatVisible = useCallback(
@@ -268,62 +307,89 @@ export function FinancialPrivacyPercentInput({
     [maximumFractionDigits],
   );
 
-  const showMasked = hidden && !focused;
+  const formattedValue = formatVisible(numericValue);
+
+  const showMasked = financialHidden && !focused;
+
   const displayValue = showMasked
     ? "••%"
     : focused
       ? draft
-      : formatVisible(numericValue);
+      : blocking
+        ? draft
+        : formattedValue;
 
-  const applyParsed = useCallback(
-    (text: string): boolean => {
-      const parsed = parseFinancialPercentInput(text);
-      if (parsed.kind === "empty") {
-        setParseError(null);
-        setInvalid(false);
-        onNumericValueChange(null);
-        return true;
-      }
-      if (parsed.kind === "invalid") {
-        setParseError(PERCENT_INVALID_MSG);
-        setInvalid(true);
-        return false;
-      }
-      setParseError(null);
-      setInvalid(false);
-      onNumericValueChange(parsed.value);
-      return true;
-    },
-    [onNumericValueChange],
-  );
+  const currentText = useCallback((): string => {
+    if (focused) return draft;
+    if (blocking) return draft;
+    if (!userEditedRef.current) return formattedValue;
+    return draft;
+  }, [blocking, draft, focused, formattedValue]);
 
-  const validateCurrent = useCallback(() => {
-    const text = focused ? draft : formatVisible(numericValue);
-    if (!text.trim()) {
-      if (required) {
-        setParseError("Campo obrigatório.");
-        setInvalid(true);
-        return;
+  const validateSync = useCallback(() => {
+    const el = visibleRef.current;
+    if (!userEditedRef.current && !blocking) {
+      const emptyRequired = required && numericValue === null;
+      syncInvalidAttr(el, emptyRequired);
+      if (emptyRequired) {
+        setParseError(REQUIRED_MSG);
+        setBlocking(true);
       }
-      setParseError(null);
-      setInvalid(false);
       return;
     }
-    const ok = applyParsed(text);
-    if (!ok) setDraft(formatVisible(numericValue));
-  }, [applyParsed, draft, focused, formatVisible, numericValue, required]);
+    const text = currentText();
+    const v = assessPercentFieldText(text, required);
+    const isBlocking = fieldValidityIsBlocking(v);
+    syncInvalidAttr(el, isBlocking);
+    if (v.status === "invalid") {
+      setParseError(PERCENT_INVALID_MSG);
+      setBlocking(true);
+    } else if (v.status === "empty") {
+      setParseError(REQUIRED_MSG);
+      setBlocking(true);
+    } else if (!isBlocking) {
+      setParseError(null);
+      setBlocking(false);
+    }
+  }, [blocking, currentText, numericValue, required]);
 
-  useValidateOnFormEvent(visibleRef, validateCurrent);
+  useSyncValidateOnFormEvent(visibleRef, validateSync);
+
+  const commitBlur = useCallback(
+    (text: string): void => {
+      const parsed = parseFinancialPercentInput(text);
+      if (parsed.kind === "ok") {
+        setParseError(null);
+        setBlocking(false);
+        syncInvalidAttr(visibleRef.current, false);
+        onNumericValueChange(parsed.value);
+        userEditedRef.current = false;
+        return;
+      }
+      if (parsed.kind === "empty") {
+        setParseError(required ? REQUIRED_MSG : null);
+        setBlocking(required);
+        syncInvalidAttr(visibleRef.current, required);
+        onNumericValueChange(null);
+        userEditedRef.current = false;
+        return;
+      }
+      setParseError(PERCENT_INVALID_MSG);
+      setBlocking(true);
+      syncInvalidAttr(visibleRef.current, true);
+    },
+    [onNumericValueChange, required],
+  );
 
   const hiddenSubmit =
-    name !== undefined && !invalid
+    name !== undefined && !blocking
       ? numericValue !== null && numericValue !== undefined
         ? String(numericValue)
         : ""
       : null;
 
-  const showRequiredEmpty =
-    required && numericValue === null && !focused && !invalid;
+  const maskedRequiredEmpty =
+    showMasked && required && numericValue === null && !blocking;
 
   return (
     <>
@@ -342,20 +408,19 @@ export function FinancialPrivacyPercentInput({
         inputMode="decimal"
         disabled={disabled}
         readOnly={showMasked}
-        required={required}
         data-financial-privacy-field="true"
-        {...{ [FINANCIAL_PRIVACY_INVALID_ATTR]: invalid ? "true" : "false" }}
-        aria-invalid={parseError || invalid ? true : undefined}
+        data-financial-privacy-required={required ? "true" : "false"}
+        {...{ [FINANCIAL_PRIVACY_INVALID_ATTR]: blocking ? "true" : "false" }}
+        aria-invalid={parseError || blocking ? true : undefined}
+        aria-required={required || undefined}
         aria-describedby={parseError ? `${rest.id}-pct-err` : undefined}
         className={cn("tabular-nums", className)}
-        value={showRequiredEmpty && showMasked ? "" : displayValue}
+        value={maskedRequiredEmpty ? "" : displayValue}
         onFocus={(e) => {
           setFocused(true);
-          const text = formatVisible(numericValue);
+          const text = blocking ? draft : formattedValue;
           focusSnapshot.current = text;
           setDraft(text);
-          setParseError(null);
-          setInvalid(false);
           onFocus?.(e);
         }}
         onBlur={(e) => {
@@ -364,29 +429,29 @@ export function FinancialPrivacyPercentInput({
             onBlur?.(e);
             return;
           }
-          const ok = applyParsed(draft);
-          if (!ok) setDraft(formatVisible(numericValue));
+          commitBlur(draft);
           onBlur?.(e);
         }}
         onChange={(e) => {
           const next = e.target.value;
+          userEditedRef.current = true;
           setDraft(next);
           const parsed = parseFinancialPercentInput(next);
           if (parsed.kind === "ok") {
             setParseError(null);
-            setInvalid(false);
+            setBlocking(false);
+            syncInvalidAttr(visibleRef.current, false);
             onNumericValueChange(parsed.value);
           } else if (parsed.kind === "empty") {
-            setParseError(null);
-            setInvalid(false);
+            setParseError(required ? REQUIRED_MSG : null);
+            setBlocking(required);
+            syncInvalidAttr(visibleRef.current, required);
             onNumericValueChange(null);
           } else {
             setParseError(PERCENT_INVALID_MSG);
-            setInvalid(true);
+            setBlocking(true);
+            syncInvalidAttr(visibleRef.current, true);
           }
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") validateCurrent();
         }}
         aria-label={showMasked ? "Percentual oculto" : rest["aria-label"]}
       />

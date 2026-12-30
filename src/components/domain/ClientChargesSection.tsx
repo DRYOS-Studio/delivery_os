@@ -203,7 +203,13 @@ export function ClientChargesSection({
           variant="ghost"
           type="button"
           disabled={busy !== null}
-          onClick={() => setShowCreate((v) => !v)}
+          onClick={() => {
+            setShowCreate((v) => {
+              const next = !v;
+              if (!next) setCreateAmount(null);
+              return next;
+            });
+          }}
         >
           {showCreate ? "Fechar lançamento avulso" : "Lançar cobrança avulsa"}
         </Button>
@@ -224,6 +230,7 @@ export function ClientChargesSection({
             if (!res.ok) setError(res.error);
             else {
               setShowCreate(false);
+              setCreateAmount(null);
               router.refresh();
             }
           }}
