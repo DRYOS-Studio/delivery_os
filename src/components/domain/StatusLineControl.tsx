@@ -2,18 +2,28 @@
 
 import { ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
+import { PortalFloatingSurface } from "@/components/ui/PortalFloatingSurface";
 import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
+import {
+  focusEnabledButtonIn,
+  focusReasonableListNeighbor,
+} from "@/lib/a11y/focus-neighbor";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
 import { listStatusPickOptions } from "@/lib/tasks/list-status-picks";
+import {
+  menuKeyAction,
+  shouldRestoreFocusAfterMenuDismiss,
+  type MenuDismissReason,
+} from "@/lib/tasks/status-line-menu-keyboard";
+import { statusLineShowsPickMenu } from "@/lib/tasks/status-line-ui-mode";
 import { statusLabel } from "@/lib/tasks/task-status-catalog";
 import {
   listStatusCycleErrorMessage,
   resolveStatusAfterCycleAttempt,
 } from "@/lib/tasks/tasks-view";
-import { nextCycleStatus } from "@/lib/tasks/status-cycle";
 import { cn } from "@/lib/utils/cn";
 
 type Props = {
@@ -34,7 +44,11 @@ export function StatusLineControl({
   const catalog = useTaskStatusCatalog();
   const router = useRouter();
   const menuId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+  const rowContextRef = useRef<HTMLElement | null>(null);
+  const restoreFocusAfterPendingRef = useRef(false);
   const [displayStatus, setDisplayStatus] = useState<TaskStatus>(currentStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -44,30 +58,48 @@ export function StatusLineControl({
     if (!pending) setDisplayStatus(currentStatus);
   }, [currentStatus, pending]);
 
-  const cycleNext = nextCycleStatus(displayStatus, catalog, taskKind);
+  const showMenu = statusLineShowsPickMenu(displayStatus, catalog, taskKind);
   const picks = listStatusPickOptions(displayStatus, catalog, taskKind);
-  const showMenu = cycleNext === null && picks.length > 0;
+
+  const focusControlInContainer = useCallback(() => {
+    if (focusEnabledButtonIn(containerRef.current)) return;
+    focusReasonableListNeighbor(rowContextRef.current);
+  }, []);
 
   useEffect(() => {
-    if (!menuOpen) return;
-    function onPointer(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
+    if (pending || !restoreFocusAfterPendingRef.current) return;
+    restoreFocusAfterPendingRef.current = false;
+    requestAnimationFrame(() => focusControlInContainer());
+  }, [pending, showMenu, displayStatus, focusControlInContainer]);
+
+  const dismissMenu = useCallback(
+    (reason: MenuDismissReason) => {
+      setMenuOpen(false);
+      if (shouldRestoreFocusAfterMenuDismiss(reason)) {
+        requestAnimationFrame(() => focusControlInContainer());
       }
+    },
+    [focusControlInContainer],
+  );
+
+  const focusMenuItem = useCallback((index: number) => {
+    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      '[role="menuitem"]',
+    );
+    items?.[index]?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (menuOpen) {
+      requestAnimationFrame(() => focusMenuItem(0));
     }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
+  }, [menuOpen, focusMenuItem]);
 
   async function pickStatus(next: TaskStatus) {
     if (pending) return;
+    rowContextRef.current =
+      containerRef.current?.closest("li, [data-task-row]") ?? null;
+    restoreFocusAfterPendingRef.current = true;
     setMenuOpen(false);
     setInlineError(null);
     const previous = displayStatus;
@@ -98,60 +130,101 @@ export function StatusLineControl({
     );
   }
 
-  if (!showMenu) {
-    return (
-      <StatusCycleButton
-        taskId={taskId}
-        taskTitle={taskTitle}
-        currentStatus={currentStatus}
-        taskKind={taskKind}
-        {...(onStatusCommitted ? { onStatusCommitted } : {})}
-      />
-    );
-  }
-
   const currentLabel = statusLabel(displayStatus, catalog);
 
+  function onTriggerKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setMenuOpen((v) => !v);
+    }
+    if (e.key === "ArrowDown" && !menuOpen) {
+      e.preventDefault();
+      setMenuOpen(true);
+    }
+  }
+
+  function onMenuKeyDown(e: React.KeyboardEvent) {
+    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      '[role="menuitem"]',
+    );
+    const itemCount = items?.length ?? 0;
+    const active = document.activeElement;
+    const activeIndex = items
+      ? Array.from(items).indexOf(active as HTMLButtonElement)
+      : -1;
+    const action = menuKeyAction(e.key, activeIndex, itemCount);
+    if (action.type === "dismiss") {
+      e.preventDefault();
+      dismissMenu(action.reason);
+      return;
+    }
+    if (action.type === "move") {
+      e.preventDefault();
+      focusMenuItem(action.index);
+    }
+  }
+
   return (
-    <div ref={rootRef} className="relative flex flex-col items-center gap-1">
-      <button
-        type="button"
-        id={`${menuId}-trigger`}
-        disabled={pending}
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        aria-controls={`${menuId}-menu`}
-        onClick={() => setMenuOpen((v) => !v)}
-        title={`${currentLabel} — escolher status`}
-        className={cn(
-          "inline-flex items-center justify-center gap-0.5 w-7 h-7 text-mute hover:text-ink transition-colors",
-          pending && "opacity-60",
-        )}
-      >
-        <span className="sr-only">Status: {currentLabel}</span>
-        <ChevronDown className="w-5 h-5" strokeWidth={1.75} aria-hidden />
-      </button>
-      {menuOpen ? (
-        <ul
-          id={`${menuId}-menu`}
-          role="menu"
-          aria-labelledby={`${menuId}-trigger`}
-          className="absolute top-full z-20 mt-1 min-w-[11rem] max-w-[16rem] rounded border border-line bg-card shadow-md py-1 text-left"
-        >
-          {picks.map((opt) => (
-            <li key={opt.key} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                className="w-full px-3 py-1.5 text-sm text-ink-soft hover:bg-surface text-left"
-                onClick={() => void pickStatus(opt.key)}
-              >
-                {opt.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+    <div ref={containerRef} className="flex flex-col items-center gap-1">
+      {showMenu ? (
+        <>
+          <button
+            ref={triggerRef}
+            type="button"
+            id={`${menuId}-trigger`}
+            disabled={pending}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-controls={`${menuId}-menu`}
+            onClick={() => setMenuOpen((v) => !v)}
+            onKeyDown={onTriggerKeyDown}
+            title={`${currentLabel} — escolher status`}
+            className={cn(
+              "inline-flex items-center justify-center gap-0.5 w-7 h-7 text-mute hover:text-ink transition-colors",
+              pending && "opacity-60",
+            )}
+          >
+            <span className="sr-only">Status: {currentLabel}</span>
+            <ChevronDown className="w-5 h-5" strokeWidth={1.75} aria-hidden />
+          </button>
+          <PortalFloatingSurface
+            open={menuOpen}
+            anchorRef={triggerRef}
+            onDismiss={dismissMenu}
+            className="rounded py-1 text-left"
+          >
+            <ul
+              ref={menuRef}
+              id={`${menuId}-menu`}
+              role="menu"
+              aria-labelledby={`${menuId}-trigger`}
+              onKeyDown={onMenuKeyDown}
+              className="w-max max-w-[calc(100vw-16px)] whitespace-nowrap py-0"
+            >
+              {picks.map((opt) => (
+                <li key={opt.key} role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full px-3 py-1.5 text-sm text-ink-soft hover:bg-surface text-left whitespace-nowrap"
+                    onClick={() => void pickStatus(opt.key)}
+                  >
+                    {opt.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </PortalFloatingSurface>
+        </>
+      ) : (
+        <StatusCycleButton
+          taskId={taskId}
+          taskTitle={taskTitle}
+          currentStatus={displayStatus}
+          taskKind={taskKind}
+          {...(onStatusCommitted ? { onStatusCommitted } : {})}
+        />
+      )}
       {inlineError ? (
         <p
           role="alert"

@@ -1,7 +1,7 @@
 import { Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { DeleteTaskButton } from "@/components/domain/DeleteTaskButton";
-import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
+import { StatusLineControl } from "@/components/domain/StatusLineControl";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
@@ -79,7 +79,7 @@ export function AreaTasksSection({
                 t.status === "done" ? "line-through text-mute" : "text-ink";
               return (
                 <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                  <StatusCycleButton
+                  <StatusLineControl
                     taskId={t.id}
                     taskTitle={t.title}
                     currentStatus={t.status}
