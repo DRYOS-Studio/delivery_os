@@ -1,5 +1,5 @@
 import { createServer } from "@/lib/db/client";
-import { loadPartnerCommissionRulesV2Activated } from "@/lib/db/partner-commission-settings";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -227,12 +227,12 @@ export async function listAdminPayables(
 
   const refYm = asOf.slice(0, 7);
 
-  const [chargesRes, costsRes, finRes, partnersRes, rulesV2Activated] =
+  const [chargesRes, costsRes, finRes, partnersRes, commissionRules] =
     await Promise.all([
     supabase
       .from("client_charges")
       .select(
-        "id, client_id, operation_id, paid_amount, paid_at, status, amount, discount_amount, competence",
+        "id, client_id, operation_id, paid_amount, paid_at, status, amount, discount_amount, competence, charge_type",
       )
       .neq("status", "cancelada"),
     supabase
@@ -248,7 +248,7 @@ export async function listAdminPayables(
       .from("referral_partners")
       .select("id, name, commission_payment_day")
       .is("archived_at", null),
-    loadPartnerCommissionRulesV2Activated(supabase),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
 
   if (chargesRes.error) throw new Error(chargesRes.error.message);
@@ -287,6 +287,7 @@ export async function listAdminPayables(
       amount: Number(c.amount),
       discount_amount: Number(c.discount_amount ?? 0),
       competence: c.competence as string,
+      charge_type: (c.charge_type as string | null) ?? null,
     })),
     operationCosts: (costsRes.data ?? []).map((c) => ({
       id: c.id as string,
@@ -323,7 +324,7 @@ export async function listAdminPayables(
     partners: partnerMap,
     companyPayables: companyRows,
     activeOperationIds,
-    rulesV2Activated,
+    commissionRules,
   });
 
   rows.push(...forecastRows);

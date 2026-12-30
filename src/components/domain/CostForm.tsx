@@ -20,7 +20,8 @@ import {
   computePartnerCommissionBaseOnPaid,
   computePartnerCommissionMonthlyAmount,
 } from "@/lib/utils/operation-cost-amount";
-import { partnerCommissionReferenceTaxRatePct } from "@/lib/utils/partner-commission-reference-tax";
+import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
+import { partnerCommissionReferenceTaxPctForActivated } from "@/lib/utils/partner-commission-rules";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = (
@@ -39,6 +40,7 @@ type Props = (
   operationMrr: number | null;
   operationTaxRatePct: number | null;
   partnerOptions: { id: string; name: string }[];
+  partnerCommissionRules: PartnerCommissionRulesContext;
 };
 
 type FormShape = {
@@ -131,8 +133,12 @@ export function CostForm(props: Props): React.JSX.Element {
     if (!usePercent || !percentInput.trim()) return null;
     const pct = Number(percentInput.replace(",", "."));
     if (!Number.isFinite(pct) || pct <= 0) return null;
-    return computePartnerCommissionMonthlyAmount(props.operationMrr, pct);
-  }, [usePercent, percentInput, props.operationMrr]);
+    return computePartnerCommissionMonthlyAmount(
+      props.operationMrr,
+      pct,
+      props.partnerCommissionRules,
+    );
+  }, [usePercent, percentInput, props.operationMrr, props.partnerCommissionRules]);
 
   async function onSubmit(values: FormShape) {
     setGeneralError(null);
@@ -241,7 +247,15 @@ export function CostForm(props: Props): React.JSX.Element {
             className={inputCn}
           >
             <option value="percent">Percentual sobre recebido</option>
-            <option value="fixed_monthly">Valor fixo mensal (R$)</option>
+            <option
+              value="fixed_monthly"
+              disabled={!props.partnerCommissionRules.rulesV2Activated}
+            >
+              Valor fixo mensal (R$)
+              {!props.partnerCommissionRules.rulesV2Activated
+                ? " — após virada"
+                : ""}
+            </option>
           </select>
         </Field>
       )}
@@ -296,7 +310,9 @@ export function CostForm(props: Props): React.JSX.Element {
             hint={
               props.operationMrr && props.operationMrr > 0
                 ? (() => {
-                    const refPct = partnerCommissionReferenceTaxRatePct();
+                    const refPct = partnerCommissionReferenceTaxPctForActivated(
+                      props.partnerCommissionRules,
+                    );
                     const base = computePartnerCommissionBaseOnPaid(
                       props.operationMrr,
                       refPct,

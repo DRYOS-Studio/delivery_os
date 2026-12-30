@@ -6,6 +6,7 @@ import {
 } from "@/lib/db/queries/accounts-payable";
 import { loadActiveOperationIdsForFinance } from "@/lib/db/queries/active-operation-ids-for-finance";
 import { computeDasAmountForCompetenceYm } from "@/lib/utils/das-competence-amount";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
 import { resolveOperationCostMonthlyAmount } from "@/lib/utils/operation-cost-amount";
 import type { OperationCostCategory } from "@/lib/utils/operation-cost-category";
 import {
@@ -47,6 +48,7 @@ export async function generateMonthlyAccountsPayable(
   options: { includeDas?: boolean },
   client: Db,
 ): Promise<GenerateMonthlyPayablesResult> {
+  const commissionRules = await loadPartnerCommissionRulesContext(client);
   const competenceYm = competenceYmFromDate(competenceMonthIso);
   const monthStart = competenceMonthFromYm(competenceYm);
   const monthEnd = lastDayOfYm(competenceYm);
@@ -124,6 +126,7 @@ export async function generateMonthlyAccountsPayable(
             : Number(cost.commission_percent),
       },
       { chargedRevenue: fin?.mrr ?? null, taxRatePct: fin?.tax ?? null },
+      commissionRules,
     );
     if (monthly <= 0) continue;
 

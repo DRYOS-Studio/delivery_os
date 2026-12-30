@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { requireAdmin } from "@/lib/auth/server";
 import { getOperation } from "@/lib/db/queries/operations";
 import { listReferralPartners } from "@/lib/db/queries/referral-partners";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
 
 export default async function Page({
   params,
@@ -12,9 +13,13 @@ export default async function Page({
 }) {
   const profile = await requireAdmin(`/operations/${(await params).id}`);
   const { id } = await params;
-  const [op, partners] = await Promise.all([
+  const supabase = await (
+    await import("@/lib/db/client")
+  ).createServer();
+  const [op, partners, partnerCommissionRules] = await Promise.all([
     getOperation(id),
     listReferralPartners(),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
   if (!op) notFound();
 
@@ -31,6 +36,7 @@ export default async function Page({
         operationMrr={op.monthlyRecurringRevenue}
         operationTaxRatePct={op.taxRatePct}
         partnerOptions={partners.map((p) => ({ id: p.id, name: p.name }))}
+        partnerCommissionRules={partnerCommissionRules}
       />
     </>
   );

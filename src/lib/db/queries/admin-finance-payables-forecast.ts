@@ -15,6 +15,7 @@ import {
 } from "@/lib/utils/partner-commission-due-date";
 import type { CompanyPayableRow } from "@/lib/db/queries/company-payables";
 import { isOperationActiveForFinanceProjection } from "@/lib/db/queries/active-operation-ids-for-finance";
+import { isAutoFixedMonthlyCommissionCost } from "@/lib/utils/operation-cost-commission-mode";
 
 const COMPANY_CATEGORY_LABEL: Record<CompanyPayableRow["category"], string> = {
   ferramentas: "Ferramentas",
@@ -42,6 +43,7 @@ export type ForecastBuildInput = {
     amount: number;
     discount_amount: number;
     competence: string;
+    charge_type?: string | null;
   }[];
   operationCosts: {
     id: string;
@@ -56,7 +58,7 @@ export type ForecastBuildInput = {
     ended_at: string | null;
     referral_partner_id: string | null;
   }[];
-  rulesV2Activated: boolean;
+  commissionRules: import("@/lib/utils/partner-commission-rules").PartnerCommissionRulesContext;
   financials: {
     operation_id: string;
     monthly_recurring_revenue: number | null;
@@ -170,9 +172,7 @@ export function buildFinancePayableForecasts(
       if (!partnerId) continue;
 
       const amount = roundMoney2(
-        commissionAmountOnClientPayment(netDue, pct, undefined, {
-          rulesV2Activated: input.rulesV2Activated,
-        }),
+        commissionAmountOnClientPayment(netDue, pct, undefined, input.commissionRules),
       );
       if (amount <= 0) continue;
 
@@ -209,6 +209,84 @@ export function buildFinancePayableForecasts(
     }
   }
 
+  // Comissão fixa mensal: um valor por custo + competência (mensalidade quitada no mês)
+  const fixedForecastKeys = new Set<string>();
+  if (input.commissionRules.rulesV2Activated) {
+    for (const ch of input.charges) {
+      if (ch.status === "cancelada" || !ch.operation_id) continue;
+      if (!isOperationActiveForFinanceProjection(ch.operation_id, activeOps))
+        continue;
+      const paid = ch.paid_amount ?? 0;
+      if (paid <= 0) continue;
+      if (ch.charge_type && ch.charge_type !== "mensalidade") continue;
+
+      const competenceYm = monthYm(ch.competence);
+      if (competenceYm !== refYm) continue;
+
+      for (const cost of input.operationCosts) {
+        if (cost.operation_id !== ch.operation_id) continue;
+        if (
+          !costActiveInMonth(
+            cost.started_at,
+            cost.ended_at,
+            input.monthStart,
+            monthEnd,
+          )
+        )
+          continue;
+        if (
+          !isAutoFixedMonthlyCommissionCost({
+            category: cost.category,
+            commissionPercent: cost.commission_percent,
+            amount: cost.amount,
+            commissionMode: cost.commission_mode,
+          })
+        )
+          continue;
+        const partnerId = cost.referral_partner_id;
+        if (!partnerId) continue;
+
+        const dedupeKey = `${cost.id}|${ch.competence}`;
+        if (fixedForecastKeys.has(dedupeKey)) continue;
+        fixedForecastKeys.add(dedupeKey);
+
+        const amount = roundMoney2(cost.amount ?? 0);
+        if (amount <= 0) continue;
+
+        const generatingMonth = firstDayOfMonth(ch.competence);
+        const paymentDay =
+          input.partners.get(partnerId)?.commission_payment_day;
+        const dueDate =
+          partnerCommissionDueDateOrFallback(paymentDay, generatingMonth) ??
+          monthEnd;
+        if (dueDate < input.monthStart || dueDate > monthEnd) continue;
+
+        rows.push({
+          id: `fc-fix-${cost.id}-${competenceYm}`,
+          origin: "disbursement",
+          payee: input.partners.get(partnerId)?.name ?? "Parceiro",
+          category: "Comissão fixa (prevista)",
+          clientId: ch.client_id,
+          clientName: input.clientMap.get(ch.client_id) ?? null,
+          operationId: ch.operation_id,
+          operationName: input.opMap.get(ch.operation_id) ?? null,
+          referralPartnerId: partnerId,
+          dueDate,
+          amount,
+          paidAt: null,
+          paidAmount: null,
+          paymentMethod: null,
+          uiStatus: "prevista",
+          sourceId: cost.id,
+          clientChargeId: ch.id,
+          disbursementCategory: "comissao",
+          companyPayable: null,
+          isForecast: true,
+        });
+      }
+    }
+  }
+
   // Custos mensais de operação (exceto comissão já no recebimento) + imposto
   for (const cost of input.operationCosts) {
     if (!isOperationActiveForFinanceProjection(cost.operation_id, activeOps))
@@ -227,7 +305,7 @@ export function buildFinancePayableForecasts(
         commissionMode: cost.commission_mode,
       },
       { chargedRevenue: fin?.mrr ?? null, taxRatePct: fin?.tax ?? null },
-      { rulesV2Activated: input.rulesV2Activated },
+      input.commissionRules,
     );
     if (monthly <= 0) continue;
 

@@ -12,6 +12,7 @@ import {
 } from "@/lib/utils/partner-commission-due-date";
 import { addCalendarDays } from "@/lib/utils/calendar-date";
 import type { CashFlowUpcomingEvent } from "@/lib/utils/real-cash-flow";
+import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
 
 export type CommissionDisbursementRow = {
   id: string;
@@ -19,6 +20,7 @@ export type CommissionDisbursementRow = {
   paid_at: string | null;
   due_date: string | null;
   operation_cost_id: string | null;
+  referral_partner_id?: string | null;
   client_charge_id: string;
   charge_paid_at: string | null;
   commission_payment_day: number | null;
@@ -41,6 +43,7 @@ export type PaidChargeForCommission = {
   paid_at: string | null;
   status: string;
   charge_type: string;
+  competence?: string;
 };
 
 export function resolveCommissionCashFlowDate(
@@ -82,6 +85,7 @@ export function commissionRowsForCashFlow(
   paidCharges: PaidChargeForCommission[],
   costs: CommissionCostForCharge[],
   partners: Map<string, number | null>,
+  commissionRules: PartnerCommissionRulesContext,
 ): CommissionDisbursementRow[] {
   const byKey = new Map<string, CommissionDisbursementRow>();
   for (const d of disbursements) {
@@ -111,10 +115,13 @@ export function commissionRowsForCashFlow(
     costsByOp.set(cost.operation_id, list);
   }
 
+  const syntheticFixedMonth = new Set<string>();
+
   for (const ch of paidCharges) {
     if (ch.status === "cancelada" || !ch.operation_id || !ch.paid_at) continue;
     const paidAmount = ch.paid_amount ?? 0;
     if (paidAmount <= 0) continue;
+    const competenceMonth = firstDayOfMonth(ch.competence ?? ch.paid_at);
     const opCosts = costsByOp.get(ch.operation_id) ?? [];
     for (const cost of opCosts) {
       const key = `${ch.id}:${cost.id}`;
@@ -130,11 +137,40 @@ export function commissionRowsForCashFlow(
       let amount = 0;
       if (isAutoFixedMonthlyCommissionCost(shape)) {
         if (ch.charge_type !== "mensalidade" || ch.status !== "paga") continue;
+        if (!commissionRules.rulesV2Activated) continue;
+        const fixedKey = `${cost.id}:${competenceMonth}`;
+        if (syntheticFixedMonth.has(fixedKey)) continue;
+        const hasRealFixed = [...byKey.values()].some(
+          (row) =>
+            row.operation_cost_id === cost.id &&
+            row.id &&
+            !row.id.startsWith("synthetic-"),
+        );
+        if (hasRealFixed) continue;
+        syntheticFixedMonth.add(fixedKey);
         amount = roundMoney2(cost.amount ?? 0);
       } else if (isAutoPercentCommissionCost(shape)) {
         const pct = cost.commission_percent ?? 0;
         if (pct <= 0) continue;
-        amount = roundMoney2(commissionAmountOnClientPayment(paidAmount, pct));
+        if (
+          [...byKey.values()].some(
+            (row) =>
+              row.client_charge_id === ch.id &&
+              (row.operation_cost_id === cost.id ||
+                (row.operation_cost_id === null &&
+                  row.referral_partner_id === cost.referral_partner_id)),
+          )
+        ) {
+          continue;
+        }
+        amount = roundMoney2(
+          commissionAmountOnClientPayment(
+            paidAmount,
+            pct,
+            null,
+            commissionRules,
+          ),
+        );
       } else {
         continue;
       }
@@ -180,6 +216,7 @@ export function collectCommissionUpcomingEvents(
       direction: "out",
       label: "Comissão prevista",
       kind: "commission",
+      sourceKey: `commission:${row.id}`,
     });
   }
   return events;

@@ -8,6 +8,8 @@ import {
   getOperationCost,
   voidOperationCost,
 } from "@/lib/db/queries/operation-costs";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
+import { syncPendingDisbursementsAfterCostChange } from "@/lib/db/sync-commission-disbursements";
 import {
   operationCostCreateSchema,
   operationCostSchema,
@@ -113,6 +115,16 @@ export async function createOperationCostAction(
   const row = rowFromValidated(v.data);
 
   const supabase = await createServer();
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
+  if (
+    row.commission_mode === "fixed_monthly" &&
+    !commissionRules.rulesV2Activated
+  ) {
+    return err(
+      "Comissão fixa mensal só após a virada partner_commission_rules_v2.",
+      "validation_commission_mode",
+    );
+  }
   const { data, error } = await supabase
     .from("operation_costs")
     .insert({
@@ -152,6 +164,16 @@ export async function updateOperationCostAction(
   const row = rowFromValidated(v.data);
 
   const supabase = await createServer();
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
+  if (
+    row.commission_mode === "fixed_monthly" &&
+    !commissionRules.rulesV2Activated
+  ) {
+    return err(
+      "Comissão fixa mensal só após a virada partner_commission_rules_v2.",
+      "validation_commission_mode",
+    );
+  }
   const { error } = await supabase
     .from("operation_costs")
     .update({
@@ -169,6 +191,7 @@ export async function updateOperationCostAction(
     .eq("id", id);
   if (error) return dbErr(error, "updateOperationCostAction");
 
+  await syncPendingDisbursementsAfterCostChange(id, supabase);
   await revalidateForOp(current.operationId);
   return ok({ id, operationId: current.operationId });
 }

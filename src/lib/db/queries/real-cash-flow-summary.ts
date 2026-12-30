@@ -1,4 +1,5 @@
 import { createServer } from "@/lib/db/client";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { financialSettingsForLoader } from "@/lib/db/queries/financial-settings-for-loader";
@@ -47,6 +48,7 @@ export async function loadRealCashFlowSummary(
     payables,
     commissionCostsRes,
     partnersRes,
+    commissionRules,
   ] = await Promise.all([
     supabase
       .from("client_charges")
@@ -75,6 +77,7 @@ export async function loadRealCashFlowSummary(
       .from("referral_partners")
       .select("id, commission_payment_day")
       .is("archived_at", null),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
 
   if (chargesRes.error) throw new Error(chargesRes.error.message);
@@ -125,6 +128,7 @@ export async function loadRealCashFlowSummary(
       paid_at: ch.paid_at as string | null,
       status: ch.status as string,
       charge_type: ch.charge_type as string,
+      competence: ch.competence as string,
     }));
 
   const summary = computeRealCashFlowSummary({
@@ -174,6 +178,7 @@ export async function loadRealCashFlowSummary(
         label: c.label as string,
       })),
       partnerPaymentDays,
+      commissionRules,
     },
     asOf,
   });

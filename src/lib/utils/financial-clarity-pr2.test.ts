@@ -205,6 +205,16 @@ describe("DAS na geração mensal", () => {
           };
           return { select: () => chain, insert };
         }
+        if (table === "delivery_system_settings") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () =>
+                  Promise.resolve({ data: { value: {} }, error: null }),
+              }),
+            }),
+          };
+        }
         throw new Error(`unexpected table ${table}`);
       },
     };
@@ -335,6 +345,16 @@ describe("geração mensal idempotente", () => {
           return {
             select: () => chain,
             insert,
+          };
+        }
+        if (table === "delivery_system_settings") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () =>
+                  Promise.resolve({ data: { value: {} }, error: null }),
+              }),
+            }),
           };
         }
         throw new Error(`unexpected table ${table}`);

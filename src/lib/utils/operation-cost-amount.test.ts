@@ -5,6 +5,10 @@ import {
   computePartnerCommissionMonthlyAmount,
   resolveOperationCostMonthlyAmount,
 } from "@/lib/utils/operation-cost-amount";
+import {
+  PARTNER_COMMISSION_CTX_LEGACY,
+  PARTNER_COMMISSION_CTX_V2,
+} from "@/lib/utils/partner-commission-test-context";
 
 describe("operation cost commission", () => {
   it("base líquida: MRR 3000, imposto 6% → 2820", () => {
@@ -22,14 +26,14 @@ describe("operation cost commission", () => {
 
   it("parceiro após virada: 10% de referência → 270", () => {
     expect(
-      computePartnerCommissionMonthlyAmount(3000, 10, {
-        rulesV2Activated: true,
-      }),
+      computePartnerCommissionMonthlyAmount(3000, 10, PARTNER_COMMISSION_CTX_V2),
     ).toBe(270);
   });
 
   it("parceiro antes da virada (default): 6% de referência → 282", () => {
-    expect(computePartnerCommissionMonthlyAmount(3000, 10)).toBe(282);
+    expect(
+      computePartnerCommissionMonthlyAmount(3000, 10, PARTNER_COMMISSION_CTX_LEGACY),
+    ).toBe(282);
   });
 
   it("legado comissão em R$ ignora percent ausente", () => {
@@ -41,6 +45,7 @@ describe("operation cost commission", () => {
           commissionPercent: null,
         },
         { chargedRevenue: 3000, taxRatePct: 6 },
+        PARTNER_COMMISSION_CTX_LEGACY,
       ),
     ).toBe(150);
   });
@@ -54,7 +59,7 @@ describe("operation cost commission", () => {
           commissionPercent: 10,
         },
         { chargedRevenue: 3000, taxRatePct: 0 },
-        { rulesV2Activated: true },
+        PARTNER_COMMISSION_CTX_V2,
       ),
     ).toBe(270);
   });

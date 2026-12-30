@@ -1,7 +1,11 @@
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServer } from "@/lib/db/client";
-import { loadPartnerCommissionRulesV2Activated } from "@/lib/db/partner-commission-settings";
+import { withPartnerCommissionSyncLock } from "@/lib/db/partner-commission-sync-lock";
+import {
+  loadPartnerCommissionRulesContext,
+  loadPartnerCommissionRulesV2Activated,
+} from "@/lib/db/partner-commission-settings";
 import {
   isAutoFixedMonthlyCommissionCost,
   isAutoPercentCommissionCost,
@@ -14,7 +18,17 @@ import {
   firstDayOfMonth,
   partnerCommissionDueDateOrFallback,
 } from "@/lib/utils/partner-commission-due-date";
-import { shouldAutoUpdateUnpaidDisbursementAmount } from "@/lib/utils/partner-commission-rules";
+import {
+  lastDayOfCompetenceMonth,
+  pickFixedCommissionDisbursement,
+  pickPercentCommissionDisbursement,
+  type ExistingDisbursementRow,
+} from "@/lib/utils/sync-commission-disbursement-match";
+import {
+  type PartnerCommissionRulesContext,
+  shouldAutoUpdateUnpaidDisbursementAmount,
+} from "@/lib/utils/partner-commission-rules";
+import { clientChargeNetDue } from "@/lib/utils/client-charge-amount";
 
 type Db = SupabaseClient<Database>;
 
@@ -24,6 +38,7 @@ type CommissionCostRow = {
   commission_percent: number | string | null;
   amount: number | string | null;
   label: string;
+  recurrence: string;
   commission_mode: Database["public"]["Enums"]["operation_cost_commission_mode"] | null;
 };
 
@@ -38,7 +53,37 @@ type ChargeRow = {
   status: string;
   charge_type: string;
   competence: string;
+  amount: number | string;
+  discount_amount: number | string | null;
 };
+
+function mensalidadeFullyPaid(ch: ChargeRow): boolean {
+  if (ch.charge_type !== "mensalidade" || ch.status !== "paga") return false;
+  const paid = ch.paid_amount === null ? 0 : Number(ch.paid_amount);
+  const net = clientChargeNetDue(
+    Number(ch.amount),
+    Number(ch.discount_amount ?? 0),
+  );
+  return paid > 0 && paid + 0.001 >= net;
+}
+
+async function recalculatePendingForCostIfActivated(
+  db: Db,
+  costId: string,
+  commissionRules: PartnerCommissionRulesContext,
+): Promise<void> {
+  if (!commissionRules.rulesV2Activated) return;
+  const { error } = await db.rpc(
+    "recalculate_pending_partner_commission_disbursements_for_cost",
+    { p_cost_id: costId },
+  );
+  if (error?.code === "42883") return;
+  if (error) {
+    throw new Error(
+      `recalculate_pending_partner_commission_disbursements_for_cost: ${error.message}`,
+    );
+  }
+}
 
 /**
  * Cria ou reconcilia despesas de comissão ao registrar recebimento da cobrança.
@@ -49,12 +94,25 @@ export async function syncCommissionDisbursementsForCharge(
   supabase?: Db,
 ): Promise<void> {
   const db = supabase ?? (await createServer());
-  const rulesV2Activated = await loadPartnerCommissionRulesV2Activated(db);
+  await withPartnerCommissionSyncLock(db, async () => {
+    const commissionRules = await loadPartnerCommissionRulesContext(db);
+    await syncCommissionDisbursementsForChargeInner(
+      chargeId,
+      db,
+      commissionRules,
+    );
+  });
+}
 
+async function syncCommissionDisbursementsForChargeInner(
+  chargeId: string,
+  db: Db,
+  commissionRules: PartnerCommissionRulesContext,
+): Promise<void> {
   const { data: charge, error: cErr } = await db
     .from("client_charges")
     .select(
-      "id, client_id, operation_id, paid_amount, paid_at, status, charge_type, competence",
+      "id, client_id, operation_id, paid_amount, paid_at, status, charge_type, competence, amount, discount_amount",
     )
     .eq("id", chargeId)
     .maybeSingle();
@@ -72,7 +130,7 @@ export async function syncCommissionDisbursementsForCharge(
   const { data: costs, error: costErr } = await db
     .from("operation_costs")
     .select(
-      "id, referral_partner_id, commission_percent, amount, label, commission_mode",
+      "id, referral_partner_id, commission_percent, amount, label, commission_mode, recurrence",
     )
     .eq("operation_id", ch.operation_id)
     .eq("category", "comissoes")
@@ -107,46 +165,62 @@ export async function syncCommissionDisbursementsForCharge(
   const { data: existingRows, error: exErr } = await db
     .from("client_charge_disbursements")
     .select(
-      "id, operation_cost_id, referral_partner_id, paid_at, amount, due_date, charge_competence_month, commission_disbursement_kind",
+      "id, operation_cost_id, referral_partner_id, paid_at, amount, due_date, charge_competence_month, commission_disbursement_kind, client_charge_id",
     )
     .eq("client_charge_id", chargeId)
     .eq("category", "comissao");
   if (exErr) throw new Error(`syncCommissionDisbursements.existing: ${exErr.message}`);
 
-  const byCostOnCharge = new Map<string, (typeof existingRows)[number]>();
-  const byPartnerLegacy = new Map<string, (typeof existingRows)[number]>();
+  const byCostOnCharge = new Map<string, ExistingDisbursementRow>();
+  const byPartnerLegacy = new Map<string, ExistingDisbursementRow>();
   for (const row of existingRows ?? []) {
-    if (row.operation_cost_id) byCostOnCharge.set(row.operation_cost_id, row);
+    const mapped: ExistingDisbursementRow = {
+      id: row.id,
+      operation_cost_id: row.operation_cost_id,
+      referral_partner_id: row.referral_partner_id,
+      paid_at: row.paid_at,
+      client_charge_id: row.client_charge_id,
+      commission_disbursement_kind: row.commission_disbursement_kind,
+    };
+    if (row.operation_cost_id) byCostOnCharge.set(row.operation_cost_id, mapped);
     else if (row.referral_partner_id)
-      byPartnerLegacy.set(row.referral_partner_id, row);
+      byPartnerLegacy.set(row.referral_partner_id, mapped);
   }
 
+  const costIds = commissionCosts.map((c) => c.id);
   const { data: fixedRowsSameMonth, error: fixErr } = await db
     .from("client_charge_disbursements")
     .select(
-      "id, operation_cost_id, referral_partner_id, paid_at, amount, due_date, client_charge_id, charge_competence_month",
+      "id, operation_cost_id, referral_partner_id, paid_at, amount, due_date, client_charge_id, charge_competence_month, commission_disbursement_kind",
     )
     .eq("category", "comissao")
-    .eq("commission_disbursement_kind", "fixed_monthly")
     .eq("charge_competence_month", competenceMonth)
-    .in(
-      "operation_cost_id",
-      commissionCosts.map((c) => c.id),
-    );
+    .in("operation_cost_id", costIds);
   if (fixErr) throw new Error(`syncCommissionDisbursements.fixedMonth: ${fixErr.message}`);
 
-  const fixedByCostMonth = new Map<string, (typeof fixedRowsSameMonth)[number]>();
+  const fixedByCostMonth = new Map<string, ExistingDisbursementRow>();
   for (const row of fixedRowsSameMonth ?? []) {
-    if (row.operation_cost_id) fixedByCostMonth.set(row.operation_cost_id, row);
+    if (!row.operation_cost_id) continue;
+    const mapped: ExistingDisbursementRow = {
+      id: row.id,
+      operation_cost_id: row.operation_cost_id,
+      referral_partner_id: row.referral_partner_id,
+      paid_at: row.paid_at,
+      client_charge_id: row.client_charge_id,
+      commission_disbursement_kind: row.commission_disbursement_kind,
+    };
+    fixedByCostMonth.set(row.operation_cost_id, mapped);
   }
 
   const generatingMonth = firstDayOfMonth(paidAt);
-  const allowAutoAmountUpdate =
-    shouldAutoUpdateUnpaidDisbursementAmount(rulesV2Activated);
+  const allowAutoAmountUpdate = shouldAutoUpdateUnpaidDisbursementAmount(
+    commissionRules.rulesV2Activated,
+  );
 
   for (const cost of commissionCosts) {
     const partnerId = cost.referral_partner_id;
     if (!partnerId) continue;
+    if (cost.recurrence !== "mensal") continue;
 
     const shape = {
       category: "comissoes" as const,
@@ -166,16 +240,36 @@ export async function syncCommissionDisbursementsForCharge(
       partnerCommissionDueDateOrFallback(paymentDay, generatingMonth) ??
       generatingMonth;
 
-    if (isAutoFixedMonthlyCommissionCost(shape)) {
-      if (ch.charge_type !== "mensalidade" || ch.status !== "paga") continue;
+    const isFixed = isAutoFixedMonthlyCommissionCost(shape);
+    if (isFixed && !commissionRules.rulesV2Activated) continue;
+
+    if (isFixed) {
+      if (!mensalidadeFullyPaid(ch)) {
+        const loose = pickFixedCommissionDisbursement(
+          cost.id,
+          partnerId,
+          chargeId,
+          byCostOnCharge,
+          byPartnerLegacy,
+          fixedByCostMonth,
+        );
+        if (loose && !loose.paid_at) {
+          await db.from("client_charge_disbursements").delete().eq("id", loose.id);
+        }
+        continue;
+      }
 
       const amount = roundMoney2(shape.amount ?? 0);
       if (amount <= 0) continue;
 
-      const existingFixed = fixedByCostMonth.get(cost.id);
-      const existingOnCharge = byCostOnCharge.get(cost.id);
-
-      const existing = existingFixed ?? existingOnCharge;
+      const existing = pickFixedCommissionDisbursement(
+        cost.id,
+        partnerId,
+        chargeId,
+        byCostOnCharge,
+        byPartnerLegacy,
+        fixedByCostMonth,
+      );
 
       if (existing) {
         if (existing.paid_at) continue;
@@ -190,7 +284,7 @@ export async function syncCommissionDisbursementsForCharge(
         if (allowAutoAmountUpdate) {
           patch.amount = amount;
         }
-        if (!existingFixed || existingFixed.client_charge_id !== chargeId) {
+        if (existing.client_charge_id !== chargeId) {
           patch.client_charge_id = chargeId;
         }
         if (allowAutoAmountUpdate || existing.due_date === null) {
@@ -233,15 +327,16 @@ export async function syncCommissionDisbursementsForCharge(
     if (pct <= 0) continue;
 
     const amount = roundMoney2(
-      commissionAmountOnClientPayment(paidAmount, pct, null, {
-        rulesV2Activated,
-      }),
+      commissionAmountOnClientPayment(paidAmount, pct, null, commissionRules),
     );
     if (amount <= 0) continue;
 
-    const existing =
-      byCostOnCharge.get(cost.id) ??
-      (partnerId ? byPartnerLegacy.get(partnerId) : undefined);
+    const existing = pickPercentCommissionDisbursement(
+      cost.id,
+      partnerId,
+      byCostOnCharge,
+      byPartnerLegacy,
+    );
 
     if (existing) {
       if (existing.paid_at) continue;
@@ -266,6 +361,11 @@ export async function syncCommissionDisbursementsForCharge(
       continue;
     }
 
+    const paidOnChargeBlocksNew = [...byPartnerLegacy.values(), ...byCostOnCharge.values()].some(
+      (r) => r.paid_at !== null,
+    );
+    if (paidOnChargeBlocksNew && byPartnerLegacy.has(partnerId)) continue;
+
     const insertRow: Database["public"]["Tables"]["client_charge_disbursements"]["Insert"] =
       {
         client_charge_id: chargeId,
@@ -286,23 +386,46 @@ export async function syncCommissionDisbursementsForCharge(
   }
 }
 
-async function operationHasPaidMensalidadeInCompetence(
+/** Reconcilia pendentes após edição do custo (modo/valor). */
+export async function syncPendingDisbursementsAfterCostChange(
+  operationCostId: string,
+  supabase?: Db,
+): Promise<void> {
+  const db = supabase ?? (await createServer());
+  const commissionRules = await loadPartnerCommissionRulesContext(db);
+  if (!commissionRules.rulesV2Activated) return;
+  await withPartnerCommissionSyncLock(db, async () => {
+    await recalculatePendingForCostIfActivated(
+      db,
+      operationCostId,
+      commissionRules,
+    );
+  });
+}
+
+async function findPaidMensalidadeChargeInCompetence(
   db: Db,
   operationId: string | null,
   competenceMonth: string,
-): Promise<boolean> {
-  if (!operationId) return false;
-  const monthEnd = competenceMonth.slice(0, 8) + "28";
-  const { count, error } = await db
+  excludeChargeId?: string,
+): Promise<{ id: string } | null> {
+  if (!operationId) return null;
+  const monthEnd = lastDayOfCompetenceMonth(competenceMonth);
+  const { data, error } = await db
     .from("client_charges")
-    .select("id", { count: "exact", head: true })
+    .select("id, amount, discount_amount, paid_amount, charge_type, status")
     .eq("operation_id", operationId)
     .eq("charge_type", "mensalidade")
     .eq("status", "paga")
     .gte("competence", competenceMonth)
     .lte("competence", monthEnd);
   if (error) throw new Error(`removeAutoCommission.paidMensalidade: ${error.message}`);
-  return (count ?? 0) > 0;
+  for (const row of data ?? []) {
+    if (excludeChargeId && row.id === excludeChargeId) continue;
+    const ch = row as ChargeRow;
+    if (mensalidadeFullyPaid(ch)) return { id: row.id };
+  }
+  return null;
 }
 
 /** Remove despesas auto-geradas ainda não pagas ao parceiro ao desfazer recebimento. */
@@ -311,50 +434,68 @@ export async function removeAutoCommissionDisbursementsForCharge(
   supabase?: Db,
 ): Promise<void> {
   const db = supabase ?? (await createServer());
+  await withPartnerCommissionSyncLock(db, async () => {
+    const { data: charge, error: cErr } = await db
+      .from("client_charges")
+      .select(
+        "competence, operation_id, charge_type, status, amount, discount_amount, paid_amount",
+      )
+      .eq("id", chargeId)
+      .maybeSingle();
+    if (cErr) throw new Error(`removeAutoCommission: ${cErr.message}`);
+    if (!charge) return;
 
-  const { data: charge, error: cErr } = await db
-    .from("client_charges")
-    .select("competence, operation_id")
-    .eq("id", chargeId)
-    .maybeSingle();
-  if (cErr) throw new Error(`removeAutoCommission: ${cErr.message}`);
-  if (!charge) return;
+    const competenceMonth = firstDayOfMonth(charge.competence);
+    const alternateMensalidade = await findPaidMensalidadeChargeInCompetence(
+      db,
+      charge.operation_id,
+      competenceMonth,
+      chargeId,
+    );
 
-  const competenceMonth = firstDayOfMonth(charge.competence);
-  const stillPaidInMonth = await operationHasPaidMensalidadeInCompetence(
-    db,
-    charge.operation_id,
-    competenceMonth,
-  );
+    const { data: rows, error: listErr } = await db
+      .from("client_charge_disbursements")
+      .select(
+        "id, paid_at, operation_cost_id, commission_disbursement_kind, client_charge_id, charge_competence_month",
+      )
+      .eq("client_charge_id", chargeId)
+      .eq("category", "comissao");
+    if (listErr) throw new Error(`removeAutoCommission: ${listErr.message}`);
 
-  const { data: rows, error: listErr } = await db
-    .from("client_charge_disbursements")
-    .select(
-      "id, paid_at, operation_cost_id, commission_disbursement_kind",
-    )
-    .eq("client_charge_id", chargeId)
-    .eq("category", "comissao")
-    .not("operation_cost_id", "is", null);
-  if (listErr) throw new Error(`removeAutoCommission: ${listErr.message}`);
+    const toDelete: string[] = [];
+    const toMove: { id: string; targetChargeId: string }[] = [];
 
-  const toDelete = (rows ?? [])
-    .filter((r) => {
-      if (r.paid_at) return false;
-      if (
-        r.commission_disbursement_kind === "fixed_monthly" &&
-        stillPaidInMonth
-      ) {
-        return false;
+    for (const r of rows ?? []) {
+      if (r.paid_at) continue;
+      if (r.commission_disbursement_kind === "fixed_monthly") {
+        if (alternateMensalidade) {
+          toMove.push({ id: r.id, targetChargeId: alternateMensalidade.id });
+        } else {
+          toDelete.push(r.id);
+        }
+        continue;
       }
-      return true;
-    })
-    .map((r) => r.id);
+      if (r.operation_cost_id) toDelete.push(r.id);
+    }
 
-  if (toDelete.length === 0) return;
+    for (const mv of toMove) {
+      const { error } = await db
+        .from("client_charge_disbursements")
+        .update({ client_charge_id: mv.targetChargeId })
+        .eq("id", mv.id);
+      if (error?.code === "23505") {
+        toDelete.push(mv.id);
+        continue;
+      }
+      if (error) throw new Error(`removeAutoCommission.move: ${error.message}`);
+    }
 
-  const { error } = await db
-    .from("client_charge_disbursements")
-    .delete()
-    .in("id", toDelete);
-  if (error) throw new Error(`removeAutoCommission.delete: ${error.message}`);
+    if (toDelete.length === 0) return;
+
+    const { error } = await db
+      .from("client_charge_disbursements")
+      .delete()
+      .in("id", toDelete);
+    if (error) throw new Error(`removeAutoCommission.delete: ${error.message}`);
+  });
 }

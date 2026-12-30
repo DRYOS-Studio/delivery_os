@@ -34,6 +34,8 @@ import {
   type McpHandlerContext,
   type McpToolResult,
 } from "@/lib/mcp/tools/shared";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
+import { syncPendingDisbursementsAfterCostChange } from "@/lib/db/sync-commission-disbursements";
 import { z } from "zod";
 
 type AgendaItemUpdate = Database["public"]["Tables"]["meeting_agenda_items"]["Update"];
@@ -406,7 +408,7 @@ export async function mcpListOperationCosts(
   const { data, error } = await ctx.supabase
     .from("operation_costs")
     .select(
-      "id, operation_id, label, amount, category, recurrence, started_at, ended_at, notes, commission_percent, referral_partner_id, referral_partners(name)",
+      "id, operation_id, label, amount, category, recurrence, started_at, ended_at, notes, commission_percent, commission_mode, referral_partner_id, referral_partners(name)",
     )
     .eq("operation_id", opId)
     .is("voided_at", null)
@@ -423,6 +425,7 @@ function mcpMonthlyCostLine(c: OperationCostRow) {
     label: c.label,
     amount: c.amount,
     commission_percent: c.commissionPercent,
+    commission_mode: c.commissionMode ?? null,
     recurrence: c.recurrence,
     started_at: c.startedAt,
     ended_at: c.endedAt,
@@ -532,6 +535,19 @@ export async function mcpCreateOperationCost(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
   const { operation_id, ...c } = parsed.data;
+  const rules = await loadPartnerCommissionRulesContext(ctx.supabase);
+  if (
+    c.category === "comissoes" &&
+    "commission_mode" in c &&
+    c.commission_mode === "fixed_monthly" &&
+    !rules.rulesV2Activated
+  ) {
+    return {
+      ok: false,
+      message:
+        "Comissão fixa mensal bloqueada até activate_partner_commission_rules_v2.",
+    };
+  }
   const isPercentCommission =
     c.category === "comissoes" && c.commission_percent !== undefined;
   const isFixedCommission =
@@ -583,6 +599,33 @@ export async function mcpUpdateOperationCost(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
   const id = parsed.data.cost_id;
+  const rules = await loadPartnerCommissionRulesContext(ctx.supabase);
+  if (
+    parsed.data.commission_mode === "fixed_monthly" &&
+    !rules.rulesV2Activated
+  ) {
+    return {
+      ok: false,
+      message:
+        "Comissão fixa mensal bloqueada até activate_partner_commission_rules_v2.",
+    };
+  }
+  if (parsed.data.commission_mode === "fixed_monthly") {
+    if (!parsed.data.referral_partner_id) {
+      return { ok: false, message: "Parceiro obrigatório para comissão fixa." };
+    }
+    const { data: existingCost } = await ctx.supabase
+      .from("operation_costs")
+      .select("recurrence")
+      .eq("id", id)
+      .maybeSingle();
+    if (existingCost?.recurrence !== "mensal") {
+      return {
+        ok: false,
+        message: "Comissão fixa exige recorrência mensal.",
+      };
+    }
+  }
   const patch: Database["public"]["Tables"]["operation_costs"]["Update"] = {};
   if (parsed.data.category !== undefined) patch.category = parsed.data.category;
   if (parsed.data.label !== undefined) patch.label = parsed.data.label;
@@ -619,7 +662,28 @@ export async function mcpUpdateOperationCost(
     .update(patch)
     .eq("id", id);
   if (error) return { ok: false, message: error.message };
+  await syncPendingDisbursementsAfterCostChange(id, ctx.supabase);
   return { ok: true, data: { id } };
+}
+
+export async function mcpActivatePartnerCommissionRulesV2(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<McpToolResult<Record<string, unknown>>> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const raw = args.conversions;
+  const conversions = Array.isArray(raw) ? raw : [];
+  const { data, error } = await ctx.supabase.rpc(
+    "activate_partner_commission_rules_v2",
+    { p_conversions: conversions },
+  );
+  if (error) return { ok: false, message: error.message };
+  const payload =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : { result: data };
+  return { ok: true, data: payload };
 }
 
 export async function mcpDeleteOperationCost(

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { computeBreakdown } from "@/lib/db/queries/operation-costs";
 import { computeMargin } from "@/lib/utils/margin";
+import {
+  PARTNER_COMMISSION_CTX_LEGACY,
+  PARTNER_COMMISSION_CTX_V2,
+} from "@/lib/utils/partner-commission-test-context";
 
 describe("computeBreakdown com imposto", () => {
   it("inclui imposto no total mensal e na margem (3000 × 6% = 180)", () => {
@@ -8,7 +12,11 @@ describe("computeBreakdown com imposto", () => {
       "00000000-0000-4000-8000-000000000001",
       [],
       [],
-      { chargedRevenue: 3000, taxRatePct: 6 },
+      {
+        chargedRevenue: 3000,
+        taxRatePct: 6,
+        commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
+      },
     );
     expect(breakdown.taxMonthlyAmount).toBe(180);
     expect(breakdown.totalMonthly).toBe(180);
@@ -57,7 +65,7 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
-      rulesV2Activated: true,
+      commissionRules: PARTNER_COMMISSION_CTX_V2,
     });
     expect(breakdown.adHocMonthly).toBe(800);
     expect(breakdown.categorySubtotals.time).toBe(500);
@@ -93,7 +101,7 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
-      rulesV2Activated: true,
+      commissionRules: PARTNER_COMMISSION_CTX_V2,
     });
     expect(breakdown.taxMonthlyAmount).toBe(180);
     expect(breakdown.categorySubtotals.comissoes).toBe(270);
@@ -126,7 +134,7 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: null,
-      rulesV2Activated: true,
+      commissionRules: PARTNER_COMMISSION_CTX_V2,
     });
     expect(breakdown.taxMonthlyAmount).toBe(0);
     expect(breakdown.categorySubtotals.comissoes).toBe(270);
@@ -171,10 +179,12 @@ describe("computeBreakdown com imposto", () => {
     const current = computeBreakdown(opId, [active], [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
     });
     const projected = computeBreakdown(opId, [active, upcoming], [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      commissionRules: PARTNER_COMMISSION_CTX_LEGACY,
     });
     expect(current.adHocMonthly).toBe(500);
     expect(projected.adHocMonthly).toBe(1300);

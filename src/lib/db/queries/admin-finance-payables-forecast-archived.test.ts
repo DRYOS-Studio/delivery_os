@@ -19,7 +19,10 @@ const baseInput = {
   partners: new Map(),
   companyPayables: [],
   activeOperationIds: new Set([ACTIVE_OP]),
-  rulesV2Activated: false,
+  commissionRules: {
+    rulesV2Activated: false,
+    referenceTaxPct: 6,
+  },
   operationCosts: [
     {
       id: "cost-active",

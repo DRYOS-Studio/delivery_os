@@ -35,14 +35,18 @@ const isoDate = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a data no formato AAAA-MM-DD.");
 
 const optionalCostId = z.preprocess(
-  (v) => (v === null || v === undefined || v === "" ? null : String(v).trim()),
-  z.union([z.string().uuid("Custo inválido."), z.null()]),
+  (v) => {
+    if (v === undefined) return undefined;
+    if (v === null || v === "") return null;
+    return String(v).trim();
+  },
+  z.union([z.string().uuid("Custo inválido."), z.null()]).optional(),
 );
 
 export const updateClientChargeDisbursementSchema = z
   .object({
     disbursement_id: z.string().uuid(),
-    operation_cost_id: optionalCostId.optional(),
+    operation_cost_id: optionalCostId,
     due_date: isoDate.optional(),
     amount: money.optional(),
   })

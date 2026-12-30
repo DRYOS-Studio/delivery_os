@@ -15,11 +15,24 @@ const snapshotSql = readFileSync(
 describe("migration 20261230130000 partner_commission_rules_v2", () => {
   it("define virada atômica e recálculo de pendentes", () => {
     expect(v2Sql).toContain("activate_partner_commission_rules_v2");
+    expect(v2Sql).toContain("p_conversions jsonb DEFAULT '[]'::jsonb");
+    expect(v2Sql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.activate_partner_commission_rules_v2(jsonb)",
+    );
     expect(v2Sql).toContain("partner_commission_rules_v2_activated");
+    expect(v2Sql).toContain("partner_commission_activation_authorized");
+    expect(v2Sql).toContain("partner_commission_try_sync_lock");
+    expect(v2Sql).toContain(
+      "recalculate_pending_partner_commission_disbursements_for_cost",
+    );
     expect(v2Sql).toContain("commission_mode");
     expect(v2Sql).toContain("fixed_monthly");
     expect(v2Sql).toContain("_partner_commission_pending_disbursement_amount");
     expect(v2Sql).toContain("paid_at IS NULL");
+    expect(v2Sql).toContain("reference_tax_pct");
+    expect(v2Sql).not.toMatch(
+      /GRANT EXECUTE ON FUNCTION public\.activate_partner_commission_rules_v2\(uuid\[\]\)/,
+    );
   });
 
   it("não recalcula repasses pagos na ativação", () => {

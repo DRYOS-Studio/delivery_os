@@ -3,7 +3,8 @@ import {
   categorySubtotals,
   type OperationCostCategory,
 } from "@/lib/utils/operation-cost-category";
-import { loadPartnerCommissionRulesV2Activated } from "@/lib/db/partner-commission-settings";
+import { loadPartnerCommissionRulesContext } from "@/lib/db/partner-commission-settings";
+import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
 import { resolveOperationCostMonthlyAmount } from "@/lib/utils/operation-cost-amount";
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
 import { sumTaxableRevenueByOperationForMonth } from "@/lib/utils/operation-taxable-revenue";
@@ -97,8 +98,8 @@ export type RawCostRow = {
 
 export function mapCost(
   r: RawCostRow,
-  finance?: { chargedRevenue?: number | null; taxRatePct?: number | null },
-  rules?: { rulesV2Activated?: boolean },
+  commissionRules: PartnerCommissionRulesContext,
+  finance: { chargedRevenue?: number | null; taxRatePct?: number | null } = {},
 ): OperationCostRow {
   const amount =
     r.amount === null || r.amount === undefined ? null : Number(r.amount);
@@ -136,7 +137,7 @@ export function mapCost(
       commissionMode: base.commissionMode,
     },
     finance,
-    rules,
+    commissionRules,
   );
   return { ...base, monthlyAmount };
 }
@@ -198,7 +199,7 @@ export async function listOperationCosts(
   operationId: string,
 ): Promise<OperationCostRow[]> {
   const supabase = await createServer();
-  const [opRes, costsRes, rulesV2Activated] = await Promise.all([
+  const [opRes, costsRes, commissionRules] = await Promise.all([
     supabase
       .from("operation_financials")
       .select("monthly_recurring_revenue, tax_rate_pct")
@@ -209,13 +210,12 @@ export async function listOperationCosts(
     )
       .eq("operation_id", operationId)
       .order("started_at", { ascending: false }),
-    loadPartnerCommissionRulesV2Activated(supabase),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
   if (opRes.error)
     throw new Error(`listOperationCosts.operation: ${opRes.error.message}`);
   if (costsRes.error)
     throw new Error(`listOperationCosts: ${costsRes.error.message}`);
-  const commissionRules = { rulesV2Activated };
   const chargedRevenue =
     opRes.data?.monthly_recurring_revenue === null ||
     opRes.data?.monthly_recurring_revenue === undefined
@@ -226,7 +226,7 @@ export async function listOperationCosts(
       ? null
       : Number(opRes.data.tax_rate_pct);
   return (costsRes.data ?? []).map((r) =>
-    mapCost(r as RawCostRow, { chargedRevenue, taxRatePct }, commissionRules),
+    mapCost(r as RawCostRow, commissionRules, { chargedRevenue, taxRatePct }),
   );
 }
 
@@ -257,12 +257,8 @@ export async function getOperationCost(
     fin?.tax_rate_pct === null || fin?.tax_rate_pct === undefined
       ? null
       : Number(fin.tax_rate_pct);
-  const rulesV2Activated = await loadPartnerCommissionRulesV2Activated(supabase);
-  return mapCost(
-    row,
-    { chargedRevenue: mrr, taxRatePct },
-    { rulesV2Activated },
-  );
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
+  return mapCost(row, commissionRules, { chargedRevenue: mrr, taxRatePct });
 }
 
 type PersonCompensationJoin = {
@@ -308,8 +304,7 @@ export type OperationCostBreakdownInput = {
   taxRatePct?: number | null;
   /** Base mensal de imposto (soma de cobranças). Se omitida, usa chargedRevenue (MRR). */
   taxBaseRevenue?: number | null;
-  /** Virada `partner_commission_rules_v2` (10% ref em comissão %). Default false no breakdown puro. */
-  rulesV2Activated?: boolean;
+  commissionRules: PartnerCommissionRulesContext;
 };
 
 export function computeBreakdown(
@@ -330,9 +325,10 @@ export function computeBreakdown(
         : Number(finance.taxRatePct),
   };
 
-  const commissionOptions = {
-    rulesV2Activated: finance?.rulesV2Activated ?? false,
-  };
+  if (!finance?.commissionRules) {
+    throw new Error("computeBreakdown: commissionRules obrigatório.");
+  }
+  const commissionRules = finance.commissionRules;
   const enrichedItems = adHocItems.map((c) => ({
     ...c,
     monthlyAmount: resolveOperationCostMonthlyAmount(
@@ -343,7 +339,7 @@ export function computeBreakdown(
         commissionMode: c.commissionMode ?? null,
       },
       financeContext,
-      commissionOptions,
+      commissionRules,
     ),
   }));
 
@@ -465,7 +461,7 @@ export async function getOperationMonthlyCosts(
   const today = todayISO();
   const refYm = today.slice(0, 7);
 
-  const [opRes, costsRes, upcomingRes, allocRes, chargesRes, rulesV2Activated] =
+  const [opRes, costsRes, upcomingRes, allocRes, chargesRes, commissionRules] =
     await Promise.all([
     supabase
       .from("operation_financials")
@@ -498,9 +494,8 @@ export async function getOperationMonthlyCosts(
       .select("operation_id, status, competence, amount, discount_amount")
       .eq("operation_id", operationId)
       .neq("status", "cancelada"),
-    loadPartnerCommissionRulesV2Activated(supabase),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
-  const commissionRules = { rulesV2Activated };
   if (opRes.error)
     throw new Error(
       `getOperationMonthlyCosts.operation: ${opRes.error.message}`,
@@ -532,18 +527,10 @@ export async function getOperationMonthlyCosts(
       ? null
       : Number(opRes.data.tax_rate_pct);
   const adHocItems = (costsRes.data ?? []).map((r) =>
-    mapCost(
-      r as RawCostRow,
-      { chargedRevenue, taxRatePct },
-      commissionRules,
-    ),
+    mapCost(r as RawCostRow, commissionRules, { chargedRevenue, taxRatePct }),
   );
   const upcomingCosts = (upcomingRes.data ?? []).map((r) =>
-    mapCost(
-      r as RawCostRow,
-      { chargedRevenue, taxRatePct },
-      commissionRules,
-    ),
+    mapCost(r as RawCostRow, commissionRules, { chargedRevenue, taxRatePct }),
   );
   const allocRows = (allocRes.data ?? []) as unknown as AllocJoin[];
   const taxByOp = sumTaxableRevenueByOperationForMonth(
@@ -562,7 +549,7 @@ export async function getOperationMonthlyCosts(
     chargedRevenue,
     taxRatePct,
     taxBaseRevenue,
-    rulesV2Activated,
+    commissionRules,
   };
   const breakdown = computeBreakdown(
     operationId,
@@ -601,8 +588,7 @@ export async function getOperationsMonthlyCostsBatch(
   if (uniqueIds.length === 0) return new Map();
 
   const supabase = supabaseClient ?? (await createServer());
-  const rulesV2Activated = await loadPartnerCommissionRulesV2Activated(supabase);
-  const commissionRules = { rulesV2Activated };
+  const commissionRules = await loadPartnerCommissionRulesContext(supabase);
   const today = todayISO();
 
   const refYm = refYmOverride ?? today.slice(0, 7);
@@ -703,14 +689,10 @@ export async function getOperationsMonthlyCostsBatch(
       opMeta?.tax_rate_pct === null || opMeta?.tax_rate_pct === undefined
         ? null
         : Number(opMeta.tax_rate_pct);
-    const cost = mapCost(
-      raw,
-      {
-        chargedRevenue: chargedForOp,
-        taxRatePct: taxForOp,
-      },
-      commissionRules,
-    );
+    const cost = mapCost(raw, commissionRules, {
+      chargedRevenue: chargedForOp,
+      taxRatePct: taxForOp,
+    });
     const list = costsByOp.get(cost.operationId) ?? [];
     list.push(cost);
     costsByOp.set(cost.operationId, list);
@@ -751,7 +733,7 @@ export async function getOperationsMonthlyCostsBatch(
           chargedRevenue,
           taxRatePct,
           taxBaseRevenue: taxByOp.get(opId) ?? 0,
-          rulesV2Activated,
+          commissionRules,
         },
       ),
     );
@@ -777,7 +759,7 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
   const opIds = (opsRes.data ?? []).map((o) => o.id);
   if (opIds.length === 0) return 0;
 
-  const [finRes, costsRes, allocRes, rulesV2Activated] = await Promise.all([
+  const [finRes, costsRes, allocRes, commissionRules] = await Promise.all([
     supabase
       .from("operation_financials")
       .select("operation_id, monthly_recurring_revenue, tax_rate_pct")
@@ -801,9 +783,8 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
       .is("frente.operation.archived_at", null)
       .in("frente.operation.status", ACTIVE_STATUSES)
       .or(`end_date.is.null,end_date.gt.${today}`),
-    loadPartnerCommissionRulesV2Activated(supabase),
+    loadPartnerCommissionRulesContext(supabase),
   ]);
-  const commissionRules = { rulesV2Activated };
   if (finRes.error)
     throw new Error(
       `getActiveOperationsMonthlyCostsTotal.financials: ${finRes.error.message}`,
@@ -833,14 +814,10 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
       fin?.tax_rate_pct === null || fin?.tax_rate_pct === undefined
         ? null
         : Number(fin.tax_rate_pct);
-    const cost = mapCost(
-      row,
-      {
-        chargedRevenue: chargedForOp,
-        taxRatePct: taxForOp,
-      },
-      commissionRules,
-    );
+    const cost = mapCost(row, commissionRules, {
+      chargedRevenue: chargedForOp,
+      taxRatePct: taxForOp,
+    });
     const list = costsByOp.get(cost.operationId) ?? [];
     list.push(cost);
     costsByOp.set(cost.operationId, list);
@@ -871,7 +848,7 @@ export async function getActiveOperationsMonthlyCostsTotal(): Promise<number> {
       op.id,
       costsByOp.get(op.id) ?? [],
       allocsByOp.get(op.id) ?? [],
-      { chargedRevenue, taxRatePct, rulesV2Activated },
+      { chargedRevenue, taxRatePct, commissionRules },
     );
     total += breakdown.totalMonthly;
   }

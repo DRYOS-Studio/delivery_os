@@ -4,8 +4,10 @@ import {
   isAutoPercentCommissionCost,
   type OperationCostCommissionMode,
 } from "@/lib/utils/operation-cost-commission-mode";
-import { partnerCommissionReferenceTaxPctForActivated } from "@/lib/utils/partner-commission-rules";
-import { partnerCommissionReferenceTaxRatePct } from "@/lib/utils/partner-commission-reference-tax";
+import {
+  type PartnerCommissionRulesContext,
+  partnerCommissionReferenceTaxPctForActivated,
+} from "@/lib/utils/partner-commission-rules";
 import { computeTaxMonthlyAmount } from "@/lib/utils/operation-tax";
 
 export type OperationCostAmountFields = {
@@ -61,12 +63,10 @@ export function computePartnerCommissionBaseOnPaid(
 export function computePartnerCommissionMonthlyAmount(
   chargedRevenue: number | null | undefined,
   commissionPercent: number | null | undefined,
-  options?: { rulesV2Activated?: boolean },
+  commissionRules: PartnerCommissionRulesContext,
 ): number {
-  const configured = partnerCommissionReferenceTaxRatePct();
   const referenceTax = partnerCommissionReferenceTaxPctForActivated(
-    options?.rulesV2Activated ?? false,
-    configured,
+    commissionRules,
   );
   const mrr = chargedRevenue ?? 0;
   if (mrr <= 0) return 0;
@@ -78,8 +78,8 @@ export function computePartnerCommissionMonthlyAmount(
 
 export function resolveOperationCostMonthlyAmount(
   cost: OperationCostAmountFields,
-  finance?: OperationCostFinanceContext,
-  options?: { rulesV2Activated?: boolean },
+  finance: OperationCostFinanceContext | undefined,
+  commissionRules: PartnerCommissionRulesContext,
 ): number {
   const shape = {
     category: cost.category,
@@ -91,7 +91,7 @@ export function resolveOperationCostMonthlyAmount(
     return computePartnerCommissionMonthlyAmount(
       finance?.chargedRevenue,
       cost.commissionPercent,
-      options,
+      commissionRules,
     );
   }
   if (isAutoFixedMonthlyCommissionCost(shape)) {

@@ -5,6 +5,7 @@ import {
   collectCommissionUpcomingEvents,
   commissionRowsForCashFlow,
 } from "@/lib/utils/commission-cash-flow-events";
+import { PARTNER_COMMISSION_CTX_V2 } from "@/lib/utils/partner-commission-test-context";
 import {
   computeProjected30dWindow,
   computeRealCashFlowSummary,
@@ -162,6 +163,7 @@ describe("comissões upcomingEvents — Dr. Victor", () => {
         },
       ],
       new Map([["partner-victor", 15]]),
+      PARTNER_COMMISSION_CTX_V2,
     );
 
     const events = collectCommissionUpcomingEvents(

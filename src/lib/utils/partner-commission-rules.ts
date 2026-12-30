@@ -5,16 +5,21 @@ export const PARTNER_COMMISSION_SETTINGS_KEY = "partner_commission_rules_v2";
 
 export type PartnerCommissionRulesSettings = {
   activated_at: string | null;
+  reference_tax_pct?: number | null;
+};
+
+export type PartnerCommissionRulesContext = {
+  rulesV2Activated: boolean;
+  referenceTaxPct: number;
 };
 
 export function partnerCommissionReferenceTaxPctForActivated(
-  rulesV2Activated: boolean,
-  configuredPct: number,
+  ctx: PartnerCommissionRulesContext,
 ): number {
-  if (!rulesV2Activated) {
+  if (!ctx.rulesV2Activated) {
     return LEGACY_PARTNER_COMMISSION_REFERENCE_TAX_PCT;
   }
-  return configuredPct;
+  return ctx.referenceTaxPct;
 }
 
 /** Repasse % pendente: só recalcula valor automaticamente após a virada. */
