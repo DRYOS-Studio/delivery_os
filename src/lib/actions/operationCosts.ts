@@ -29,6 +29,9 @@ function parseFormData(formData: FormData) {
     referral_partner_id: (
       (formData.get("referral_partner_id") as string | null) ?? ""
     ).trim(),
+    commission_mode: (
+      (formData.get("commission_mode") as string | null) ?? ""
+    ).trim(),
   };
 }
 
@@ -55,6 +58,7 @@ function rowFromValidated(data: OperationCostOutput): {
   label: string;
   amount: number | null;
   commission_percent: number | null;
+  commission_mode: "percent" | "fixed_monthly" | null;
   recurrence: OperationCostOutput["recurrence"];
   started_at: string;
   ended_at: string | null;
@@ -65,6 +69,10 @@ function rowFromValidated(data: OperationCostOutput): {
     data.category === "comissoes" &&
     "commission_percent" in data &&
     data.commission_percent !== undefined;
+  const isFixedCommission =
+    data.category === "comissoes" &&
+    "commission_mode" in data &&
+    data.commission_mode === "fixed_monthly";
   const amount =
     "amount" in data && data.amount !== undefined ? data.amount : null;
   return {
@@ -72,6 +80,11 @@ function rowFromValidated(data: OperationCostOutput): {
     label: data.label,
     amount: isPercentCommission ? null : amount,
     commission_percent: isPercentCommission ? data.commission_percent : null,
+    commission_mode: isPercentCommission
+      ? "percent"
+      : isFixedCommission
+        ? "fixed_monthly"
+        : null,
     recurrence: data.recurrence,
     started_at: data.started_at,
     ended_at: data.ended_at ?? null,
@@ -108,6 +121,7 @@ export async function createOperationCostAction(
       label: row.label,
       amount: row.amount,
       commission_percent: row.commission_percent,
+      commission_mode: row.commission_mode,
       recurrence: row.recurrence,
       started_at: row.started_at,
       ended_at: row.ended_at,
@@ -145,6 +159,7 @@ export async function updateOperationCostAction(
       label: row.label,
       amount: row.amount,
       commission_percent: row.commission_percent,
+      commission_mode: row.commission_mode,
       recurrence: row.recurrence,
       started_at: row.started_at,
       ended_at: row.ended_at,

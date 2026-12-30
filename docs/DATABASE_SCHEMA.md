@@ -1,6 +1,6 @@
 # Database Schema
 
-**Última análise**: 2026-12-21 (`task_status_catalog` + `task_templates` / `task_template_items`)
+**Última análise**: 2026-12-30 (`partner_commission_rules_v2`, `delivery_system_settings`)
 **Projeto Supabase**: `Delivery OS` (`tmsaucxoeqpfluzwrwkc`)
 **Schema**: `public`
 
@@ -37,7 +37,8 @@ Referência viva das tabelas vivas. Atualizar a cada migration. **Antes de criar
 | **Parceiros (portal)** | `referral_partners`, `partner_referrals`, `partner_commission_payouts` | 3 |
 | **Cliente · recebimento** | `client_charge_disbursements` | 1 |
 | **Financeiro Dryos** | `company_payables`, `accounts_payable`, `financial_settings`, `financial_liabilities`, `contract_price_steps`, `asaas_webhook_events` | 6 |
-| **Total atual** | | **66** |
+| **Sistema (Delivery)** | `delivery_system_settings` | 1 |
+| **Total atual** | | **67** |
 
 ---
 
@@ -243,7 +244,7 @@ Registro interno de caixa por cliente/contrato/operação. Sem gateway nesta fas
 
 ### `client_charge_disbursements` — despesas do recebimento (comissão ao parceiro)
 
-Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Categoria `comissao` aceita `referral_partner_id` opcional; `outros` não pode ter parceiro. `operation_cost_id` (UNIQUE com `client_charge_id`) amarra auto-lançamento ao custo de comissão da operação. Migration: `20261130210000_ccd_operation_cost_id.sql`. `paid_at` null = parceiro a receber; preenchido = já pago (visível no portal). Fonte **canônica** de comissão no `/parceiro`; legado (custos operação/CAC) no RPC só quando o cliente não tem despesa de comissão no recebimento. `partner_commission_payouts` manual (`source_charge_disbursement_id IS NULL`) = ajustes avulsos. Admin ALL; parceiro SELECT só linhas com seu `referral_partner_id`. Migration: `20261130120000_client_charge_disbursements.sql`.
+Lançadas após o pagamento da cobrança (`client_charges.paid_amount` > 0). Categoria `comissao` aceita `referral_partner_id` opcional; `outros` não pode ter parceiro. `operation_cost_id` (UNIQUE com `client_charge_id`) amarra auto-lançamento ao custo de comissão da operação. Migration: `20261130210000_ccd_operation_cost_id.sql`. Colunas `commission_disbursement_kind` (`percent` \| `fixed_monthly`) e `charge_competence_month` (unicidade fixo por custo+mês): `20261230130000_partner_commission_rules_v2.sql`. `paid_at` null = parceiro a receber; preenchido = já pago (visível no portal). Fonte **canônica** de comissão no `/parceiro`; legado (custos operação/CAC) no RPC só quando o cliente não tem despesa de comissão no recebimento. `partner_commission_payouts` manual (`source_charge_disbursement_id IS NULL`) = ajustes avulsos. Admin ALL; parceiro SELECT só linhas com seu `referral_partner_id`. Migration: `20261130120000_client_charge_disbursements.sql`.
 
 | Coluna | Tipo | Notas |
 |---|---|---|
@@ -608,8 +609,9 @@ Itens de custo com categoria (`operation_cost_category`), recorrência mensal ou
 | `operation_id` | uuid NOT NULL → operations (CASCADE) | |
 | `label` | text NOT NULL | CHECK length >= 2 (descrição do custo) |
 | `category` | enum `operation_cost_category` NOT NULL | comissoes, servicos_terceiros, time, infra, a_classificar |
-| `amount` | numeric(12,2) | R$ fixo; NULL quando `commission_percent` preenchido |
-| `commission_percent` | numeric(6,3) | Só categoria `comissoes`: % sobre MRR líquido de imposto (app); legado mantém amount em R$ |
+| `amount` | numeric(12,2) | R$ fixo (`fixed_monthly` ou legado); NULL em `percent` |
+| `commission_percent` | numeric(6,3) | `comissoes` modo `percent`: % sobre base com alíquota de referência (10% após virada v2) |
+| `commission_mode` | enum | `percent` \| `fixed_monthly` \| NULL (legado amount sem repasse auto). Migration `20261230130000` |
 | `recurrence` | enum `cost_recurrence` | `mensal` (entra na margem) ou `unica` (informativo) |
 | `started_at` | date NOT NULL default current_date | |
 | `ended_at` | date | nullable; CHECK >= started_at |

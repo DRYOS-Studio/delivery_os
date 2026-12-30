@@ -20,7 +20,15 @@ describe("operation cost commission", () => {
     expect(computeCommissionMonthlyAmount(3000, 10, 0)).toBe(300);
   });
 
-  it("parceiro: com MRR e tax_rate 0 ainda aplica 6% de referência → 282", () => {
+  it("parceiro após virada: 10% de referência → 270", () => {
+    expect(
+      computePartnerCommissionMonthlyAmount(3000, 10, {
+        rulesV2Activated: true,
+      }),
+    ).toBe(270);
+  });
+
+  it("parceiro antes da virada (default): 6% de referência → 282", () => {
     expect(computePartnerCommissionMonthlyAmount(3000, 10)).toBe(282);
   });
 
@@ -46,7 +54,8 @@ describe("operation cost commission", () => {
           commissionPercent: 10,
         },
         { chargedRevenue: 3000, taxRatePct: 0 },
+        { rulesV2Activated: true },
       ),
-    ).toBe(282);
+    ).toBe(270);
   });
 });

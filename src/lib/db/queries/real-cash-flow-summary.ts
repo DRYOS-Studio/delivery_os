@@ -51,7 +51,7 @@ export async function loadRealCashFlowSummary(
     supabase
       .from("client_charges")
       .select(
-        `id, operation_id, status, competence, due_date, amount, discount_amount, paid_at, paid_amount, gateway_fee, net_received, settled_at,
+        `id, operation_id, charge_type, status, competence, due_date, amount, discount_amount, paid_at, paid_amount, gateway_fee, net_received, settled_at,
         operations ( client:clients!fk_operations_client_id ( name ) )`,
       )
       .neq("status", "cancelada"),
@@ -67,7 +67,7 @@ export async function loadRealCashFlowSummary(
     supabase
       .from("operation_costs")
       .select(
-        "id, operation_id, commission_percent, referral_partner_id, label",
+        "id, operation_id, commission_percent, amount, commission_mode, referral_partner_id, label",
       )
       .eq("category", "comissoes")
       .is("voided_at", null),
@@ -124,6 +124,7 @@ export async function loadRealCashFlowSummary(
         ch.paid_amount === null ? null : Number(ch.paid_amount),
       paid_at: ch.paid_at as string | null,
       status: ch.status as string,
+      charge_type: ch.charge_type as string,
     }));
 
   const summary = computeRealCashFlowSummary({
@@ -164,6 +165,11 @@ export async function loadRealCashFlowSummary(
           c.commission_percent === null
             ? null
             : Number(c.commission_percent),
+        amount: c.amount === null ? null : Number(c.amount),
+        commission_mode: c.commission_mode as
+          | "percent"
+          | "fixed_monthly"
+          | null,
         referral_partner_id: c.referral_partner_id as string | null,
         label: c.label as string,
       })),

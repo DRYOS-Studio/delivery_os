@@ -1056,8 +1056,12 @@ export type Database = {
         Row: {
           amount: number
           category: Database["public"]["Enums"]["client_charge_disbursement_category"]
+          charge_competence_month: string | null
           client_charge_id: string
           client_id: string
+          commission_disbursement_kind:
+            | Database["public"]["Enums"]["commission_disbursement_kind"]
+            | null
           created_at: string
           description: string | null
           due_date: string | null
@@ -1070,8 +1074,12 @@ export type Database = {
         Insert: {
           amount: number
           category: Database["public"]["Enums"]["client_charge_disbursement_category"]
+          charge_competence_month?: string | null
           client_charge_id: string
           client_id: string
+          commission_disbursement_kind?:
+            | Database["public"]["Enums"]["commission_disbursement_kind"]
+            | null
           created_at?: string
           description?: string | null
           due_date?: string | null
@@ -1084,8 +1092,12 @@ export type Database = {
         Update: {
           amount?: number
           category?: Database["public"]["Enums"]["client_charge_disbursement_category"]
+          charge_competence_month?: string | null
           client_charge_id?: string
           client_id?: string
+          commission_disbursement_kind?:
+            | Database["public"]["Enums"]["commission_disbursement_kind"]
+            | null
           created_at?: string
           description?: string | null
           due_date?: string | null
@@ -2297,10 +2309,31 @@ export type Database = {
           },
         ]
       }
+      delivery_system_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value?: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
       operation_costs: {
         Row: {
           amount: number | null
           category: Database["public"]["Enums"]["operation_cost_category"]
+          commission_mode:
+            | Database["public"]["Enums"]["operation_cost_commission_mode"]
+            | null
           commission_percent: number | null
           created_at: string
           ended_at: string | null
@@ -2318,6 +2351,9 @@ export type Database = {
         Insert: {
           amount?: number | null
           category?: Database["public"]["Enums"]["operation_cost_category"]
+          commission_mode?:
+            | Database["public"]["Enums"]["operation_cost_commission_mode"]
+            | null
           commission_percent?: number | null
           created_at?: string
           ended_at?: string | null
@@ -2335,6 +2371,9 @@ export type Database = {
         Update: {
           amount?: number | null
           category?: Database["public"]["Enums"]["operation_cost_category"]
+          commission_mode?:
+            | Database["public"]["Enums"]["operation_cost_commission_mode"]
+            | null
           commission_percent?: number | null
           created_at?: string
           ended_at?: string | null
@@ -4358,6 +4397,7 @@ export type Database = {
         | "time"
         | "impostos"
         | "outros"
+      commission_disbursement_kind: "percent" | "fixed_monthly"
       client_charge_type: "mensalidade" | "implantacao" | "avulsa"
       client_charge_discount_kind: "none" | "fixed" | "percent"
       client_acquisition_cost_category:
@@ -4379,6 +4419,7 @@ export type Database = {
         | "paga"
         | "atrasada"
         | "cancelada"
+      operation_cost_commission_mode: "percent" | "fixed_monthly"
       operation_cost_category:
         | "comissoes"
         | "servicos_terceiros"
@@ -4626,6 +4667,7 @@ export const Constants = {
         "impostos",
         "outros",
       ],
+      commission_disbursement_kind: ["percent", "fixed_monthly"],
       client_charge_type: ["mensalidade", "implantacao", "avulsa"],
       client_charge_discount_kind: ["none", "fixed", "percent"],
       client_acquisition_cost_category: [
@@ -4650,6 +4692,7 @@ export const Constants = {
         "atrasada",
         "cancelada",
       ],
+      operation_cost_commission_mode: ["percent", "fixed_monthly"],
       operation_cost_category: [
         "comissoes",
         "servicos_terceiros",

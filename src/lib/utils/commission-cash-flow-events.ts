@@ -1,4 +1,8 @@
 import {
+  isAutoFixedMonthlyCommissionCost,
+  isAutoPercentCommissionCost,
+} from "@/lib/utils/operation-cost-commission-mode";
+import {
   commissionAmountOnClientPayment,
   roundMoney2,
 } from "@/lib/utils/commission-on-charge-payment";
@@ -24,6 +28,8 @@ export type CommissionCostForCharge = {
   id: string;
   operation_id: string;
   commission_percent: number | null;
+  amount: number | null;
+  commission_mode: "percent" | "fixed_monthly" | null;
   referral_partner_id: string | null;
   label: string;
 };
@@ -34,6 +40,7 @@ export type PaidChargeForCommission = {
   paid_amount: number | null;
   paid_at: string | null;
   status: string;
+  charge_type: string;
 };
 
 export function resolveCommissionCashFlowDate(
@@ -87,8 +94,18 @@ export function commissionRowsForCashFlow(
   const costsByOp = new Map<string, CommissionCostForCharge[]>();
   for (const cost of costs) {
     if (!cost.referral_partner_id) continue;
-    const pct = cost.commission_percent ?? 0;
-    if (pct <= 0) continue;
+    const shape = {
+      category: "comissoes" as const,
+      commissionPercent: cost.commission_percent,
+      amount: cost.amount,
+      commissionMode: cost.commission_mode ?? null,
+    };
+    if (
+      !isAutoPercentCommissionCost(shape) &&
+      !isAutoFixedMonthlyCommissionCost(shape)
+    ) {
+      continue;
+    }
     const list = costsByOp.get(cost.operation_id) ?? [];
     list.push(cost);
     costsByOp.set(cost.operation_id, list);
@@ -102,11 +119,25 @@ export function commissionRowsForCashFlow(
     for (const cost of opCosts) {
       const key = `${ch.id}:${cost.id}`;
       if (byKey.has(key)) continue;
-      const pct = cost.commission_percent ?? 0;
-      if (!cost.referral_partner_id || pct <= 0) continue;
-      const amount = roundMoney2(
-        commissionAmountOnClientPayment(paidAmount, pct),
-      );
+      const shape = {
+        category: "comissoes" as const,
+        commissionPercent: cost.commission_percent,
+        amount: cost.amount,
+        commissionMode: cost.commission_mode ?? null,
+      };
+      if (!cost.referral_partner_id) continue;
+
+      let amount = 0;
+      if (isAutoFixedMonthlyCommissionCost(shape)) {
+        if (ch.charge_type !== "mensalidade" || ch.status !== "paga") continue;
+        amount = roundMoney2(cost.amount ?? 0);
+      } else if (isAutoPercentCommissionCost(shape)) {
+        const pct = cost.commission_percent ?? 0;
+        if (pct <= 0) continue;
+        amount = roundMoney2(commissionAmountOnClientPayment(paidAmount, pct));
+      } else {
+        continue;
+      }
       if (amount <= 0) continue;
       const generatingMonth = firstDayOfMonth(ch.paid_at);
       const paymentDay =

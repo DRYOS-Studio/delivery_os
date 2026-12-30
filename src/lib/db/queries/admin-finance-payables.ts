@@ -1,4 +1,5 @@
 import { createServer } from "@/lib/db/client";
+import { loadPartnerCommissionRulesV2Activated } from "@/lib/db/partner-commission-settings";
 import type { Database } from "@/lib/db/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -226,7 +227,8 @@ export async function listAdminPayables(
 
   const refYm = asOf.slice(0, 7);
 
-  const [chargesRes, costsRes, finRes, partnersRes] = await Promise.all([
+  const [chargesRes, costsRes, finRes, partnersRes, rulesV2Activated] =
+    await Promise.all([
     supabase
       .from("client_charges")
       .select(
@@ -236,7 +238,7 @@ export async function listAdminPayables(
     supabase
       .from("operation_costs")
       .select(
-        "id, operation_id, category, label, amount, commission_percent, recurrence, started_at, ended_at, referral_partner_id",
+        "id, operation_id, category, label, amount, commission_percent, commission_mode, recurrence, started_at, ended_at, referral_partner_id",
       )
       .is("voided_at", null),
     supabase
@@ -246,6 +248,7 @@ export async function listAdminPayables(
       .from("referral_partners")
       .select("id, name, commission_payment_day")
       .is("archived_at", null),
+    loadPartnerCommissionRulesV2Activated(supabase),
   ]);
 
   if (chargesRes.error) throw new Error(chargesRes.error.message);
@@ -296,6 +299,10 @@ export async function listAdminPayables(
         c.commission_percent === null || c.commission_percent === undefined
           ? null
           : Number(c.commission_percent),
+      commission_mode: (c.commission_mode ?? null) as
+        | "percent"
+        | "fixed_monthly"
+        | null,
       recurrence: c.recurrence as string,
       started_at: c.started_at as string,
       ended_at: c.ended_at as string | null,
@@ -316,6 +323,7 @@ export async function listAdminPayables(
     partners: partnerMap,
     companyPayables: companyRows,
     activeOperationIds,
+    rulesV2Activated,
   });
 
   rows.push(...forecastRows);

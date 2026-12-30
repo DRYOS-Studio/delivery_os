@@ -147,6 +147,7 @@ describe("comissões upcomingEvents — Dr. Victor", () => {
           paid_amount: 9400,
           paid_at: "2026-12-10",
           status: "paga",
+          charge_type: "mensalidade",
         },
       ],
       [
@@ -154,6 +155,8 @@ describe("comissões upcomingEvents — Dr. Victor", () => {
           id: "cost-victor",
           operation_id: "op-1",
           commission_percent: 6,
+          amount: null,
+          commission_mode: "percent",
           referral_partner_id: "partner-victor",
           label: "Dr. Victor Pinheiro",
         },

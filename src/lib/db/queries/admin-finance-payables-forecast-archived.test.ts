@@ -19,6 +19,7 @@ const baseInput = {
   partners: new Map(),
   companyPayables: [],
   activeOperationIds: new Set([ACTIVE_OP]),
+  rulesV2Activated: false,
   operationCosts: [
     {
       id: "cost-active",
@@ -27,6 +28,7 @@ const baseInput = {
       label: "Custo ativo",
       amount: 500,
       commission_percent: null,
+      commission_mode: null,
       recurrence: "mensal",
       started_at: "2026-01-01",
       ended_at: null,
@@ -39,6 +41,7 @@ const baseInput = {
       label: "Custo migrado do campo único",
       amount: 900,
       commission_percent: null,
+      commission_mode: null,
       recurrence: "mensal",
       started_at: "2026-01-01",
       ended_at: null,

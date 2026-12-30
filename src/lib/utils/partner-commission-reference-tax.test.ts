@@ -15,7 +15,7 @@ describe("partnerCommissionReferenceTaxRatePct", () => {
     }
   });
 
-  it("default 6% sem env", () => {
+  it("default 10% sem env", () => {
     delete process.env.PARTNER_COMMISSION_REFERENCE_TAX_PCT;
     expect(partnerCommissionReferenceTaxRatePct()).toBe(
       DEFAULT_PARTNER_COMMISSION_REFERENCE_TAX_PCT,

@@ -1,5 +1,5 @@
-/** Alíquota de referência para base de comissão de parceiro (MRR/pago − % ref), independente do imposto real da operação. */
-export const DEFAULT_PARTNER_COMMISSION_REFERENCE_TAX_PCT = 6;
+/** Alíquota de referência após virada v2 (base = recebido − % ref). Imposto real da operação não entra aqui. */
+export const DEFAULT_PARTNER_COMMISSION_REFERENCE_TAX_PCT = 10;
 
 const ENV_KEY = "PARTNER_COMMISSION_REFERENCE_TAX_PCT";
 

@@ -50,11 +50,13 @@ export type ForecastBuildInput = {
     label: string;
     amount: number | null;
     commission_percent: number | null;
+    commission_mode: "percent" | "fixed_monthly" | null;
     recurrence: string;
     started_at: string;
     ended_at: string | null;
     referral_partner_id: string | null;
   }[];
+  rulesV2Activated: boolean;
   financials: {
     operation_id: string;
     monthly_recurring_revenue: number | null;
@@ -168,7 +170,9 @@ export function buildFinancePayableForecasts(
       if (!partnerId) continue;
 
       const amount = roundMoney2(
-        commissionAmountOnClientPayment(netDue, pct),
+        commissionAmountOnClientPayment(netDue, pct, undefined, {
+          rulesV2Activated: input.rulesV2Activated,
+        }),
       );
       if (amount <= 0) continue;
 
@@ -220,8 +224,10 @@ export function buildFinancePayableForecasts(
         category: cost.category,
         amount: cost.amount,
         commissionPercent: cost.commission_percent,
+        commissionMode: cost.commission_mode,
       },
       { chargedRevenue: fin?.mrr ?? null, taxRatePct: fin?.tax ?? null },
+      { rulesV2Activated: input.rulesV2Activated },
     );
     if (monthly <= 0) continue;
 

@@ -92,6 +92,14 @@ const commissionCost = costCore.extend({
   category: z.literal("comissoes"),
   commission_percent: percentInput,
   amount: z.preprocess(emptyToUndefined, z.never().optional()),
+  commission_mode: z.literal("percent").optional(),
+});
+
+const commissionFixedMonthlyCost = costCore.extend({
+  category: z.literal("comissoes"),
+  amount: amountInput.refine((n) => n > 0, "Informe um valor fixo maior que zero."),
+  commission_percent: z.preprocess(emptyToUndefined, z.never().optional()),
+  commission_mode: z.literal("fixed_monthly"),
 });
 
 /** Edição de comissão legada ainda em R$ (sem commission_percent). */
@@ -103,7 +111,12 @@ const legacyCommissionCost = costCore
   });
 
 export const operationCostSchema = z
-  .union([fixedAmountCost, commissionCost, legacyCommissionCost])
+  .union([
+    fixedAmountCost,
+    commissionCost,
+    commissionFixedMonthlyCost,
+    legacyCommissionCost,
+  ])
   .refine(dateRangeCheck, dateRangeIssue);
 
 const createCommissionCost = commissionCost.superRefine((d, ctx) => {
@@ -116,9 +129,29 @@ const createCommissionCost = commissionCost.superRefine((d, ctx) => {
   }
 });
 
+const createCommissionFixedCost = commissionFixedMonthlyCost.superRefine(
+  (d, ctx) => {
+    if (!d.referral_partner_id) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Comissões exigem parceiro vinculado.",
+        path: ["referral_partner_id"],
+      });
+    }
+    if (d.recurrence !== "mensal") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Comissão fixa mensal exige recorrência mensal.",
+        path: ["recurrence"],
+      });
+    }
+  },
+);
+
 export const operationCostCreateSchema = z
   .union([
     createCommissionCost,
+    createCommissionFixedCost,
     costCore
       .extend({
         category: z.enum(["servicos_terceiros", "time", "infra"]),
@@ -146,6 +179,7 @@ export const mcpUpdateOperationCostSchema = costCore
     referral_partner_id: z.union([z.string().uuid(), z.null()]).optional(),
     amount: amountInput.optional(),
     commission_percent: percentInput.optional(),
+    commission_mode: z.enum(["percent", "fixed_monthly"]).optional(),
     notes: z.union([z.string().max(1000), z.null()]).optional(),
     ended_at: z
       .union([
@@ -158,12 +192,27 @@ export const mcpUpdateOperationCostSchema = costCore
     const cat = d.category;
     const hasPct = d.commission_percent !== undefined;
     const hasAmt = d.amount !== undefined;
-    if (cat === "comissoes" || (hasPct && !cat)) {
+    const mode = d.commission_mode;
+    if (cat === "comissoes" || (hasPct && !cat) || mode) {
       if (hasPct && hasAmt) {
         ctx.addIssue({
           code: "custom",
           message: "Comissão: informe commission_percent ou amount, não ambos.",
           path: ["commission_percent"],
+        });
+      }
+      if (mode === "fixed_monthly" && hasPct) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Comissão fixa não aceita commission_percent.",
+          path: ["commission_percent"],
+        });
+      }
+      if (mode === "percent" && hasAmt) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Comissão percentual não aceita amount.",
+          path: ["amount"],
         });
       }
     } else if (hasPct) {

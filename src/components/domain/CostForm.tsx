@@ -17,9 +17,10 @@ import {
   type OperationCostCategory,
 } from "@/lib/utils/operation-cost-category";
 import {
-  computeCommissionBaseRevenue,
+  computePartnerCommissionBaseOnPaid,
   computePartnerCommissionMonthlyAmount,
 } from "@/lib/utils/operation-cost-amount";
+import { partnerCommissionReferenceTaxRatePct } from "@/lib/utils/partner-commission-reference-tax";
 import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = (
@@ -45,6 +46,7 @@ type FormShape = {
   label: string;
   amount: string;
   commission_percent: string;
+  commission_mode: "percent" | "fixed_monthly";
   recurrence: "mensal" | "unica";
   started_at: string;
   ended_at: string;
@@ -70,7 +72,9 @@ export function CostForm(props: Props): React.JSX.Element {
   const legacyCommissionR$ =
     isEdit &&
     props.initialData.category === "comissoes" &&
-    props.initialData.commissionPercent === null;
+    props.initialData.commissionPercent === null &&
+    (props.initialData.commissionMode === null ||
+      props.initialData.commissionMode === undefined);
 
   const defaultValues: FormShape = isEdit
     ? {
@@ -89,12 +93,17 @@ export function CostForm(props: Props): React.JSX.Element {
         ended_at: props.initialData.endedAt ?? "",
         notes: props.initialData.notes ?? "",
         referral_partner_id: props.initialData.referralPartnerId ?? "",
+        commission_mode:
+          props.initialData.commissionMode === "fixed_monthly"
+            ? "fixed_monthly"
+            : "percent",
       }
     : {
         category: props.initialCategory ?? "time",
         label: "",
         amount: "",
         commission_percent: "",
+        commission_mode: "percent",
         recurrence: "mensal",
         started_at: todayISO(),
         ended_at: "",
@@ -112,8 +121,11 @@ export function CostForm(props: Props): React.JSX.Element {
 
   const category = watch("category");
   const percentInput = watch("commission_percent");
+  const commissionMode = watch("commission_mode");
   const usePercent =
-    category === "comissoes" && !legacyCommissionR$;
+    category === "comissoes" &&
+    !legacyCommissionR$ &&
+    commissionMode === "percent";
 
   const commissionPreview = useMemo(() => {
     if (!usePercent || !percentInput.trim()) return null;
@@ -134,9 +146,15 @@ export function CostForm(props: Props): React.JSX.Element {
     if (values.category === "comissoes") {
       fd.set("referral_partner_id", values.referral_partner_id);
     }
+    if (category === "comissoes" && !legacyCommissionR$) {
+      fd.set("commission_mode", values.commission_mode);
+    }
     if (usePercent) {
       fd.set("commission_percent", values.commission_percent);
       fd.set("amount", "");
+    } else if (category === "comissoes" && !legacyCommissionR$) {
+      fd.set("amount", values.amount);
+      fd.set("commission_percent", "");
     } else {
       fd.set("amount", values.amount);
       fd.set("commission_percent", "");
@@ -209,6 +227,25 @@ export function CostForm(props: Props): React.JSX.Element {
         </select>
       </Field>
 
+      {category === "comissoes" && !legacyCommissionR$ && (
+        <Field
+          label="Tipo de comissão"
+          htmlFor="commission_mode"
+          required
+          hint="Fixo mensal: repasse integral na mensalidade quitada (sem desconto de 10%)."
+        >
+          <select
+            id="commission_mode"
+            {...register("commission_mode")}
+            disabled={isSubmitting}
+            className={inputCn}
+          >
+            <option value="percent">Percentual sobre recebido</option>
+            <option value="fixed_monthly">Valor fixo mensal (R$)</option>
+          </select>
+        </Field>
+      )}
+
       {category === "comissoes" && (
         <Field
           label="Parceiro"
@@ -259,15 +296,12 @@ export function CostForm(props: Props): React.JSX.Element {
             hint={
               props.operationMrr && props.operationMrr > 0
                 ? (() => {
-                    const base = computeCommissionBaseRevenue(
+                    const refPct = partnerCommissionReferenceTaxRatePct();
+                    const base = computePartnerCommissionBaseOnPaid(
                       props.operationMrr,
-                      props.operationTaxRatePct,
+                      refPct,
                     );
-                    const taxLabel =
-                      props.operationTaxRatePct != null && props.operationTaxRatePct > 0
-                        ? ` (MRR ${formatMoneyBR(props.operationMrr)} menos imposto → base ${formatMoneyBR(base)})`
-                        : "";
-                    return `Sobre o valor cobrado sem impostos${taxLabel}.`;
+                    return `Base = recebido menos ${refPct}% de referência (imposto real da operação não entra). MRR ${formatMoneyBR(props.operationMrr)} → base ${formatMoneyBR(base)}.`;
                   })()
                 : "Operação sem MRR: o valor calculado fica R$ 0 até definir MRR."
             }

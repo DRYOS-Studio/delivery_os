@@ -57,6 +57,7 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      rulesV2Activated: true,
     });
     expect(breakdown.adHocMonthly).toBe(800);
     expect(breakdown.categorySubtotals.time).toBe(500);
@@ -67,7 +68,7 @@ describe("computeBreakdown com imposto", () => {
     expect(margin.value).toBe(2020);
   });
 
-  it("comissão % sobre MRR líquido de imposto (282 + imposto 180)", () => {
+  it("comissão % sobre base com 10% ref (270 + imposto 180)", () => {
     const opId = "00000000-0000-4000-8000-000000000001";
     const costs = [
       {
@@ -77,7 +78,8 @@ describe("computeBreakdown com imposto", () => {
         category: "comissoes" as const,
         amount: null,
         commissionPercent: 10,
-        monthlyAmount: 282,
+        monthlyAmount: 270,
+        commissionMode: "percent" as const,
         recurrence: "mensal" as const,
         startedAt: "2026-01-01",
         endedAt: null,
@@ -91,14 +93,15 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: 6,
+      rulesV2Activated: true,
     });
     expect(breakdown.taxMonthlyAmount).toBe(180);
-    expect(breakdown.categorySubtotals.comissoes).toBe(282);
-    expect(breakdown.adHocMonthly).toBe(282);
-    expect(breakdown.totalMonthly).toBe(462);
+    expect(breakdown.categorySubtotals.comissoes).toBe(270);
+    expect(breakdown.adHocMonthly).toBe(270);
+    expect(breakdown.totalMonthly).toBe(450);
   });
 
-  it("comissão % com tax_rate 0 na operação ainda usa 6% ref: 282", () => {
+  it("comissão % com tax_rate 0 na operação ainda usa 10% ref: 270", () => {
     const opId = "00000000-0000-4000-8000-000000000001";
     const costs = [
       {
@@ -108,7 +111,8 @@ describe("computeBreakdown com imposto", () => {
         category: "comissoes" as const,
         amount: null,
         commissionPercent: 10,
-        monthlyAmount: 0,
+        monthlyAmount: 270,
+        commissionMode: "percent" as const,
         recurrence: "mensal" as const,
         startedAt: "2026-01-01",
         endedAt: null,
@@ -122,9 +126,10 @@ describe("computeBreakdown com imposto", () => {
     const breakdown = computeBreakdown(opId, costs, [], {
       chargedRevenue: 3000,
       taxRatePct: null,
+      rulesV2Activated: true,
     });
     expect(breakdown.taxMonthlyAmount).toBe(0);
-    expect(breakdown.categorySubtotals.comissoes).toBe(282);
+    expect(breakdown.categorySubtotals.comissoes).toBe(270);
   });
 
   it("projeção soma custos vigentes e futuros mensais", () => {

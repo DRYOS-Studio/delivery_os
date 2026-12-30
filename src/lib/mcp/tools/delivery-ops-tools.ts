@@ -534,6 +534,10 @@ export async function mcpCreateOperationCost(
   const { operation_id, ...c } = parsed.data;
   const isPercentCommission =
     c.category === "comissoes" && c.commission_percent !== undefined;
+  const isFixedCommission =
+    c.category === "comissoes" &&
+    "commission_mode" in c &&
+    c.commission_mode === "fixed_monthly";
   const insertRow: Database["public"]["Tables"]["operation_costs"]["Insert"] = {
     operation_id,
     category: c.category,
@@ -548,9 +552,15 @@ export async function mcpCreateOperationCost(
   if (isPercentCommission) {
     insertRow.commission_percent = c.commission_percent ?? null;
     insertRow.amount = null;
+    insertRow.commission_mode = "percent";
+  } else if (isFixedCommission) {
+    insertRow.amount = c.amount ?? 0;
+    insertRow.commission_percent = null;
+    insertRow.commission_mode = "fixed_monthly";
   } else {
     insertRow.amount = c.amount ?? 0;
     insertRow.commission_percent = null;
+    insertRow.commission_mode = null;
   }
   const { data, error } = await ctx.supabase
     .from("operation_costs")
@@ -576,9 +586,20 @@ export async function mcpUpdateOperationCost(
   const patch: Database["public"]["Tables"]["operation_costs"]["Update"] = {};
   if (parsed.data.category !== undefined) patch.category = parsed.data.category;
   if (parsed.data.label !== undefined) patch.label = parsed.data.label;
-  if (parsed.data.commission_percent !== undefined) {
+  if (parsed.data.commission_mode === "fixed_monthly") {
+    patch.commission_mode = "fixed_monthly";
+    patch.commission_percent = null;
+    if (parsed.data.amount !== undefined) patch.amount = parsed.data.amount;
+  } else if (parsed.data.commission_mode === "percent") {
+    patch.commission_mode = "percent";
+    patch.amount = null;
+    if (parsed.data.commission_percent !== undefined) {
+      patch.commission_percent = parsed.data.commission_percent;
+    }
+  } else if (parsed.data.commission_percent !== undefined) {
     patch.commission_percent = parsed.data.commission_percent;
     patch.amount = null;
+    patch.commission_mode = "percent";
   } else if (parsed.data.amount !== undefined) {
     patch.amount = parsed.data.amount;
     patch.commission_percent = null;
