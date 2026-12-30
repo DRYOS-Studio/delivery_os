@@ -26,7 +26,7 @@ describe("admin dashboard page — fonte financeira única", () => {
 describe("DashboardFinanceSection", () => {
   it("renderiza 4 KPIs alinhados sem custos/margem teóricos", () => {
     const html = renderToStaticMarkup(
-      createElement(DashboardFinanceSection, {
+      DashboardFinanceSection({
         competenceYm: "2026-12",
         realCash: {
           asOf: "2026-12-28",
@@ -70,9 +70,9 @@ describe("DashboardFinanceSection", () => {
 });
 
 describe("DashboardMRRSection", () => {
-  it("mostra só carteira MRR sem métricas de margem teórica", () => {
+  it("mostra só carteira MRR sem métricas de margem teórica", async () => {
     const html = renderToStaticMarkup(
-      createElement(DashboardMRRSection, {
+      await DashboardMRRSection({
         mrrTotal: 42_000,
         activeOperations: 3,
         topClients: [{ clientId: "c1", name: "Acme", mrr: 42_000 }],

@@ -1,5 +1,7 @@
 "use client";
 
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
@@ -12,7 +14,6 @@ import {
 } from "@/lib/actions/accounts-payable";
 import type { AccountPayableRow } from "@/lib/db/queries/accounts-payable";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 
@@ -54,6 +55,7 @@ export function AdminAccountsPayablePanel({
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [createAmount, setCreateAmount] = useState<number | null>(null);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -133,7 +135,13 @@ export function AdminAccountsPayablePanel({
         <Button
           type="button"
           variant="ghost"
-          onClick={() => setShowCreate((v) => !v)}
+          onClick={() => {
+            setShowCreate((v) => {
+              const next = !v;
+              if (!next) setCreateAmount(null);
+              return next;
+            });
+          }}
         >
           {showCreate ? "Fechar formulário" : "Lançamento avulso"}
         </Button>
@@ -151,7 +159,14 @@ export function AdminAccountsPayablePanel({
           onSubmit={(e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
-            void run("create", () => createAccountPayableAction(fd));
+            void run("create", async () => {
+              const res = await createAccountPayableAction(fd);
+              if (res.ok) {
+                setCreateAmount(null);
+                setShowCreate(false);
+              }
+              return res;
+            });
           }}
         >
           <h3 className="font-display font-semibold text-ink">Novo lançamento</h3>
@@ -197,12 +212,14 @@ export function AdminAccountsPayablePanel({
             required
             className="rounded border border-line px-3 py-2 text-sm"
           />
-          <input
+          <FinancialPrivacyMoneyInput
             name="amount"
             required
-            inputMode="decimal"
+            numericValue={createAmount}
+            onNumericValueChange={setCreateAmount}
+            disabled={!!busy}
             placeholder="Valor (R$)"
-            className="rounded border border-line px-3 py-2 text-sm"
+            className="rounded border border-line px-3 py-2 text-sm w-full"
           />
           <textarea
             name="notes"
@@ -240,7 +257,7 @@ export function AdminAccountsPayablePanel({
                 </td>
                 <td className="p-2">{formatDateBR(r.competenceMonth)}</td>
                 <td className="p-2">{formatDateBR(r.dueDate)}</td>
-                <td className="p-2">{formatMoneyBR(r.amount)}</td>
+                <td className="p-2"><FinancialValue kind="currency" value={r.amount} /></td>
                 <td className="p-2">
                   <Pill
                     variant={

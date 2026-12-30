@@ -4,10 +4,13 @@ import {
   Briefcase,
   Check,
   CornerDownLeft,
+  Eye,
+  EyeOff,
   ListChecks,
   Search,
   Users,
 } from "lucide-react";
+import { useFinancialPrivacy } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { useRouter, usePathname } from "next/navigation";
 import {
   createContext,
@@ -40,7 +43,8 @@ type PaletteRow =
   | { kind: "nav"; item: NavCommandItem }
   | { kind: "client"; id: string; label: string; href: string; meta?: string }
   | { kind: "operation"; id: string; label: string; href: string; meta?: string }
-  | { kind: "task"; id: string; label: string; href: string; meta?: string };
+  | { kind: "task"; id: string; label: string; href: string; meta?: string }
+  | { kind: "financial_privacy" };
 
 type CommandPaletteContextValue = {
   openPalette: () => void;
@@ -185,6 +189,8 @@ function rowIcon(kind: PaletteRow["kind"]) {
       return Briefcase;
     case "task":
       return ListChecks;
+    case "financial_privacy":
+      return Eye;
     default: {
       const _x: never = kind;
       return _x;
@@ -206,6 +212,8 @@ function groupLabelForIndex(rows: PaletteRow[], index: number): string | null {
         return "Operações";
       case "task":
         return "Tarefas abertas";
+      case "financial_privacy":
+        return "Ações";
       default: {
         const _x: never = row;
         return _x;
@@ -289,6 +297,8 @@ function CommandPaletteDialog({
   const requestSeq = useRef(0);
 
   const role = isAdmin ? "admin" : "member";
+  const { hidden: financialHidden, toggle: toggleFinancialPrivacy } =
+    useFinancialPrivacy();
 
   const shortcuts = useMemo(
     () => primaryNavShortcuts(role),
@@ -306,8 +316,10 @@ function CommandPaletteDialog({
       const base = result ?? staleResult;
       return rowsFromResult(base);
     }
-    return rowsFromInitial(recents, shortcuts);
-  }, [showingSearch, result, staleResult, recents, shortcuts]);
+    const base = rowsFromInitial(recents, shortcuts);
+    if (!isAdmin) return base;
+    return [...base, { kind: "financial_privacy" as const }];
+  }, [showingSearch, result, staleResult, recents, shortcuts, isAdmin]);
 
   const dimmed = showingSearch && searching;
 
@@ -370,6 +382,11 @@ function CommandPaletteDialog({
 
   const activateRow = useCallback(
     (row: PaletteRow) => {
+      if (row.kind === "financial_privacy") {
+        toggleFinancialPrivacy();
+        handleClose();
+        return;
+      }
       let entry: CommandRecentEntry;
       if (row.kind === "nav") {
         entry = {
@@ -397,7 +414,13 @@ function CommandPaletteDialog({
         router.push(href);
       });
     },
-    [handleClose, isAdmin, runProgrammaticSectionNavigation, router],
+    [
+      handleClose,
+      isAdmin,
+      runProgrammaticSectionNavigation,
+      router,
+      toggleFinancialPrivacy,
+    ],
   );
 
   useEffect(() => {
@@ -472,12 +495,34 @@ function CommandPaletteDialog({
             {displayRows.map((row, index) => {
               const group = groupLabelForIndex(displayRows, index);
               const active = index === activeIndex;
-              const Icon = rowIcon(row.kind);
-              const label = row.kind === "nav" ? row.item.label : row.label;
+              const Icon =
+                row.kind === "financial_privacy"
+                  ? financialHidden
+                    ? EyeOff
+                    : Eye
+                  : rowIcon(row.kind);
+              const label =
+                row.kind === "financial_privacy"
+                  ? financialHidden
+                    ? "Mostrar valores financeiros"
+                    : "Esconder valores financeiros"
+                  : row.kind === "nav"
+                    ? row.item.label
+                    : row.label;
               const meta =
-                row.kind === "nav" ? undefined : row.meta ?? undefined;
+                row.kind === "nav" || row.kind === "financial_privacy"
+                  ? undefined
+                  : row.meta ?? undefined;
               return (
-                <li key={`${row.kind}-${row.kind === "nav" ? row.item.id : row.id}-${index}`}>
+                <li
+                  key={`${row.kind}-${
+                    row.kind === "nav"
+                      ? row.item.id
+                      : row.kind === "financial_privacy"
+                        ? "toggle"
+                        : row.id
+                  }-${index}`}
+                >
                   {group ? (
                     <p className="px-3 pt-2 pb-1 font-mono text-[10px] uppercase tracking-wide text-mute-soft">
                       {group}

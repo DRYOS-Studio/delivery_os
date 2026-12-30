@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ClientChargeDisbursementsPanel } from "@/components/domain/ClientChargeDisbursementsPanel";
 import type { ClientContractRow } from "@/lib/db/queries/client-contracts";
 import type { ClientChargeRow } from "@/lib/db/queries/client-charges";
@@ -33,7 +33,9 @@ import {
 import { summarizeClientCash } from "@/lib/utils/client-cash-summary";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
+import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 
 type Props = {
   clientId: string;
@@ -82,6 +84,7 @@ export function ClientChargesSection({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [createAmount, setCreateAmount] = useState<number | null>(null);
   const [payFormChargeId, setPayFormChargeId] = useState<string | null>(null);
   const summary = summarizeClientCash(charges);
   const chargeGroups = useMemo(
@@ -185,10 +188,14 @@ export function ClientChargesSection({
 
       <p className="text-xs text-mute mb-4">
         MRR cadastrado (operações):{" "}
-        <span className="font-mono text-ink">{formatMoneyBR(registeredMrr)}</span>
+        <span className="font-mono text-ink">
+          <FinancialValue kind="currency" value={registeredMrr} />
+        </span>
         {" · "}
         Contratos vigentes (mensal):{" "}
-        <span className="font-mono text-ink">{formatMoneyBR(contractsMrr)}</span>
+        <span className="font-mono text-ink">
+          <FinancialValue kind="currency" value={contractsMrr} />
+        </span>
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -196,7 +203,13 @@ export function ClientChargesSection({
           variant="ghost"
           type="button"
           disabled={busy !== null}
-          onClick={() => setShowCreate((v) => !v)}
+          onClick={() => {
+            setShowCreate((v) => {
+              const next = !v;
+              if (!next) setCreateAmount(null);
+              return next;
+            });
+          }}
         >
           {showCreate ? "Fechar lançamento avulso" : "Lançar cobrança avulsa"}
         </Button>
@@ -205,6 +218,7 @@ export function ClientChargesSection({
         <form
           className="mb-6 grid gap-3 max-w-lg border border-line rounded p-4 bg-cream-paper"
           onSubmit={async (e) => {
+            if (!interceptFinancialPrivacyFormSubmit(e)) return;
             e.preventDefault();
             setError(null);
             setBusy("create");
@@ -216,6 +230,7 @@ export function ClientChargesSection({
             if (!res.ok) setError(res.error);
             else {
               setShowCreate(false);
+              setCreateAmount(null);
               router.refresh();
             }
           }}
@@ -243,11 +258,12 @@ export function ClientChargesSection({
           </label>
           <label className="text-xs text-mute">
             Valor (R$)
-            <input
+            <FinancialPrivacyMoneyInput
               name="amount"
-              type="number"
-              step="0.01"
               required
+              numericValue={createAmount}
+              onNumericValueChange={setCreateAmount}
+              disabled={busy === "create"}
               className={fieldCn}
             />
           </label>
@@ -473,6 +489,10 @@ function ClientChargeRowItem({
   onOpenPayForm: () => void;
   onClosePayForm: () => void;
 }): React.JSX.Element {
+  const [paidAmount, setPaidAmount] = useState<number | null>(c.openAmount);
+  useEffect(() => {
+    if (payFormOpen) setPaidAmount(c.openAmount);
+  }, [payFormOpen, c.openAmount]);
   const canDelete = canHardDeleteClientCharge(c);
   const canUndo = canUndoClientChargePayment(c);
   const hasPay = chargeHasPaymentRecorded(c);
@@ -489,19 +509,25 @@ function ClientChargeRowItem({
             {TYPE_LABEL[c.chargeType]}{" "}
             {showDiscount ? (
               <span className="text-mute font-normal">
-                bruto {formatMoneyBR(c.amount)}
+                bruto <FinancialValue kind="currency" value={c.amount} />
               </span>
             ) : (
-              <span className="font-normal">{formatMoneyBR(c.netDue)}</span>
+              <span className="font-normal"><FinancialValue kind="currency" value={c.netDue} /></span>
             )}
           </p>
           {showDiscount && (
             <p className="text-xs text-mute">
               Desconto{" "}
-              {c.discountKind === "percent" && c.discountInput !== null
-                ? `${c.discountInput}%`
-                : formatMoneyBR(c.discountAmount)}{" "}
-              → líquido {formatMoneyBR(c.netDue)}
+              {c.discountKind === "percent" && c.discountInput !== null ? (
+                <FinancialValue
+                  kind="percent"
+                  value={c.discountInput}
+                  maximumFractionDigits={2}
+                />
+              ) : (
+                <FinancialValue kind="currency" value={c.discountAmount} />
+              )}{" "}
+              → líquido <FinancialValue kind="currency" value={c.netDue} />
             </p>
           )}
           <p className="font-mono text-[10px] text-mute">
@@ -588,12 +614,12 @@ function ClientChargeRowItem({
           </label>
           <label className="text-xs text-mute">
             Valor pago (R$)
-            <input
+            <FinancialPrivacyMoneyInput
               name="paid_amount"
-              type="number"
-              step="0.01"
               required
-              defaultValue={c.openAmount}
+              numericValue={paidAmount}
+              onNumericValueChange={setPaidAmount}
+              disabled={busy !== null}
               className={fieldCn}
             />
           </label>
@@ -629,7 +655,7 @@ function ClientChargeRowItem({
 
       {c.paidAmount !== null && c.paidAmount > 0 && (
         <p className="text-xs text-mute">
-          Pago {formatMoneyBR(c.paidAmount)}
+          Pago <FinancialValue kind="currency" value={c.paidAmount} />
           {c.paidAt ? ` em ${formatDateBR(c.paidAt)}` : ""}
           {c.paymentMethod ? ` · ${c.paymentMethod}` : ""}
         </p>
@@ -654,13 +680,14 @@ function MetricCard({
   value: number;
   critical?: boolean;
 }): React.JSX.Element {
+
   return (
     <span className="bg-card border border-line rounded p-4 block">
       <p className="font-mono text-[10px] uppercase text-mute">{label}</p>
       <p
         className={`font-display text-2xl font-semibold ${critical ? "text-critical" : "text-ink"}`}
       >
-        {formatMoneyBR(value)}
+        <FinancialValue kind="currency" value={value} />
       </p>
     </span>
   );

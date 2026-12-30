@@ -22,7 +22,12 @@ import {
 } from "@/lib/utils/operation-cost-amount";
 import type { PartnerCommissionRulesContext } from "@/lib/utils/partner-commission-rules";
 import { partnerCommissionReferenceTaxPctForActivated } from "@/lib/utils/partner-commission-rules";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
+import { validateFinancialPrivacyFieldsInForm } from "@/lib/financial-privacy/form-submit";
+import {
+  FinancialPrivacyMoneyInput,
+  FinancialPrivacyPercentInput,
+} from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 
 type Props = (
   | {
@@ -118,11 +123,22 @@ export function CostForm(props: Props): React.JSX.Element {
     handleSubmit,
     watch,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormShape>({ defaultValues });
 
+  const [amountNumeric, setAmountNumeric] = useState<number | null>(
+    isEdit && props.initialData.amount !== null
+      ? props.initialData.amount
+      : null,
+  );
+  const [percentNumeric, setPercentNumeric] = useState<number | null>(
+    isEdit && props.initialData.commissionPercent !== null
+      ? props.initialData.commissionPercent
+      : null,
+  );
+
   const category = watch("category");
-  const percentInput = watch("commission_percent");
   const commissionMode = watch("commission_mode");
   const usePercent =
     category === "comissoes" &&
@@ -130,15 +146,22 @@ export function CostForm(props: Props): React.JSX.Element {
     commissionMode === "percent";
 
   const commissionPreview = useMemo(() => {
-    if (!usePercent || !percentInput.trim()) return null;
-    const pct = Number(percentInput.replace(",", "."));
-    if (!Number.isFinite(pct) || pct <= 0) return null;
+    if (!usePercent || percentNumeric === null || percentNumeric <= 0) {
+      return null;
+    }
+    const pct = percentNumeric;
+    if (!Number.isFinite(pct)) return null;
     return computePartnerCommissionMonthlyAmount(
       props.operationMrr,
       pct,
       props.partnerCommissionRules,
     );
-  }, [usePercent, percentInput, props.operationMrr, props.partnerCommissionRules]);
+  }, [
+    usePercent,
+    percentNumeric,
+    props.operationMrr,
+    props.partnerCommissionRules,
+  ]);
 
   async function onSubmit(values: FormShape) {
     setGeneralError(null);
@@ -189,7 +212,11 @@ export function CostForm(props: Props): React.JSX.Element {
 
   return (
     <form
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!validateFinancialPrivacyFieldsInForm(e.currentTarget)) return;
+        void handleSubmit(onSubmit)(e);
+      }}
       className="space-y-4 max-w-2xl"
     >
       {saveSuccess && (
@@ -308,32 +335,36 @@ export function CostForm(props: Props): React.JSX.Element {
             required
             error={errors.commission_percent?.message}
             hint={
-              props.operationMrr && props.operationMrr > 0
-                ? (() => {
-                    const refPct = partnerCommissionReferenceTaxPctForActivated(
-                      props.partnerCommissionRules,
-                    );
-                    const base = computePartnerCommissionBaseOnPaid(
-                      props.operationMrr,
-                      refPct,
-                    );
-                    return `Base = recebido menos ${refPct}% de referência (imposto real da operação não entra). MRR ${formatMoneyBR(props.operationMrr)} → base ${formatMoneyBR(base)}.`;
-                  })()
-                : "Operação sem MRR: o valor calculado fica R$ 0 até definir MRR."
+              props.operationMrr && props.operationMrr > 0 ? (
+                <CostCommissionBaseHint
+                  operationMrr={props.operationMrr}
+                  partnerCommissionRules={props.partnerCommissionRules}
+                />
+              ) : (
+                "Operação sem MRR: o valor calculado fica R$ 0 até definir MRR."
+              )
             }
           >
-            <input
+            <FinancialPrivacyPercentInput
               id="commission_percent"
-              type="text"
-              inputMode="decimal"
-              {...register("commission_percent")}
+              numericValue={percentNumeric}
+              maximumFractionDigits={3}
+              onNumericValueChange={(next) => {
+                setPercentNumeric(next);
+                setValue(
+                  "commission_percent",
+                  next !== null ? String(next) : "",
+                  { shouldValidate: true },
+                );
+              }}
               disabled={isSubmitting}
               placeholder="10"
               className={inputCn}
             />
             {commissionPreview !== null && (
               <p className="font-mono text-xs text-mute mt-1">
-                ≈ {formatMoneyBR(commissionPreview)} / mês
+                ≈ <FinancialValue kind="currency" value={commissionPreview} /> /
+                mês
               </p>
             )}
           </Field>
@@ -349,11 +380,15 @@ export function CostForm(props: Props): React.JSX.Element {
                 : undefined
             }
           >
-            <input
+            <FinancialPrivacyMoneyInput
               id="amount"
-              type="text"
-              inputMode="decimal"
-              {...register("amount")}
+              numericValue={amountNumeric}
+              onNumericValueChange={(next) => {
+                setAmountNumeric(next);
+                setValue("amount", next !== null ? String(next) : "", {
+                  shouldValidate: true,
+                });
+              }}
               disabled={isSubmitting}
               placeholder="1000.00"
               className={inputCn}
@@ -449,6 +484,32 @@ export function CostForm(props: Props): React.JSX.Element {
   );
 }
 
+function CostCommissionBaseHint({
+  operationMrr,
+  partnerCommissionRules,
+}: {
+  operationMrr: number;
+  partnerCommissionRules: PartnerCommissionRulesContext;
+}): React.JSX.Element {
+  const refPct = partnerCommissionReferenceTaxPctForActivated(
+    partnerCommissionRules,
+  );
+  const base = computePartnerCommissionBaseOnPaid(operationMrr, refPct);
+  return (
+    <span>
+      Base = recebido menos{" "}
+      <FinancialValue
+        kind="percent"
+        value={refPct}
+        maximumFractionDigits={2}
+      />{" "}
+      de referência (imposto real da operação não entra). MRR{" "}
+      <FinancialValue kind="currency" value={operationMrr} /> → base{" "}
+      <FinancialValue kind="currency" value={base} />.
+    </span>
+  );
+}
+
 const inputCn =
   "w-full bg-card border border-line rounded px-3 py-2 text-sm text-ink-soft placeholder:text-mute-soft focus:outline-none focus:border-line-strong disabled:opacity-50 disabled:cursor-not-allowed";
 
@@ -463,7 +524,7 @@ function Field({
   label: string;
   htmlFor: string;
   required?: boolean | undefined;
-  hint?: string | undefined;
+  hint?: React.ReactNode;
   error?: string | undefined;
   children: React.ReactNode;
 }) {

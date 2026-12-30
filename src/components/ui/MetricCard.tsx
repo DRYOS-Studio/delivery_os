@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
 import { cn } from "@/lib/utils/cn";
 
 type Props = {
   label: string;
-  value: number | string;
-  hint?: string;
+  value: number | string | ReactNode;
+  hint?: ReactNode;
   variant?: PillVariant;
   size?: "default" | "lg";
 };

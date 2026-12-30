@@ -1,10 +1,10 @@
 "use client";
 
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { upsertContractPriceStepAction } from "@/lib/actions/contract-price-steps";
 import type { ContractPriceStepRow } from "@/lib/db/queries/contract-price-steps";
-import { formatMoneyBR } from "@/lib/utils/money";
 import { formatDateBR } from "@/lib/utils/date";
 import { Button } from "@/components/ui/Button";
 
@@ -46,7 +46,8 @@ export function ContractPriceStepsSection({
       <ul className="text-sm space-y-1 mb-3">
         {steps.map((s) => (
           <li key={s.id}>
-            {formatDateBR(s.effectiveFrom)} · {formatMoneyBR(s.monthlyAmount)}
+            {formatDateBR(s.effectiveFrom)} ·{" "}
+            <FinancialValue kind="currency" value={s.monthlyAmount} />
           </li>
         ))}
         {steps.length === 0 ? (

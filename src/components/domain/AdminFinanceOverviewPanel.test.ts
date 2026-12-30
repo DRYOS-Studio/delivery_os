@@ -1,4 +1,3 @@
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -19,9 +18,9 @@ const receivablesSummary: AdminReceivablesSummary = {
 };
 
 describe("AdminFinanceOverviewPanel", () => {
-  it("renderiza seletor de competência e blocos na ordem da spec", () => {
+  it("renderiza seletor de competência e blocos na ordem da spec", async () => {
     const html = renderToStaticMarkup(
-      createElement(AdminFinanceOverviewPanel, {
+      await AdminFinanceOverviewPanel({
         competenceYm: "2026-12",
         dre: {
           competenceYm: "2026-12",
@@ -69,12 +68,12 @@ describe("AdminFinanceOverviewPanel", () => {
     expect(competenceIdx).toBeGreaterThan(-1);
     expect(competenceIdx).toBeLessThan(cashIdx);
     expect(cashIdx).toBeLessThan(dreIdx);
-    expect(html).toContain("Margem 40.0%");
+    expect(html).toMatch(/Margem[\s\S]*40,0%/);
   });
 
-  it("margem mostra travessão com receita zero", () => {
+  it("margem mostra travessão com receita zero", async () => {
     const html = renderToStaticMarkup(
-      createElement(AdminFinanceOverviewPanel, {
+      await AdminFinanceOverviewPanel({
         competenceYm: "2026-12",
         dre: {
           competenceYm: "2026-12",
@@ -108,6 +107,6 @@ describe("AdminFinanceOverviewPanel", () => {
         alerts: [],
       }),
     );
-    expect(html).toContain("Margem —");
+    expect(html).toMatch(/Margem[\s\S]*—/);
   });
 });

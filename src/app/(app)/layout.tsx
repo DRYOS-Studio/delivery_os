@@ -25,15 +25,18 @@ function AppChromeFallback() {
 async function AppChrome({ children }: { children: React.ReactNode }) {
   return (
     <AppChromeBoot>
-      <MobileShell
-        sidebar={
-          <Suspense fallback={<SidebarFallback />}>
-            <Sidebar />
-          </Suspense>
-        }
-      >
-        {children}
-      </MobileShell>
+      {(isAdmin) => (
+        <MobileShell
+          isAdmin={isAdmin}
+          sidebar={
+            <Suspense fallback={<SidebarFallback />}>
+              <Sidebar />
+            </Suspense>
+          }
+        >
+          {children}
+        </MobileShell>
+      )}
     </AppChromeBoot>
   );
 }

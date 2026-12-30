@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
+import { FinancialGoalShortLabel } from "@/components/financial-privacy/FinancialGoalShortLabel";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { MetricCard } from "@/components/ui/MetricCard";
 import type { DashboardSummary } from "@/lib/db/queries/dashboard";
-import { formatMoneyBR } from "@/lib/utils/money";
 
 type HomeFinanceKpis = {
   cashBalance: number;
@@ -23,8 +26,8 @@ function FinanceMetricLink({
 }: {
   href: string;
   label: string;
-  value: string;
-  hint?: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
   variant?: "critical";
 }) {
   return (
@@ -62,13 +65,15 @@ export function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
           <FinanceMetricLink
             href="/admin/financeiro"
             label="Caixa hoje"
-            value={formatMoneyBR(finance.cashBalance)}
+            value={<FinancialValue kind="currency" value={finance.cashBalance} />}
           />
           <FinanceMetricLink
             href="/admin/financeiro"
             label="Lucro líquido do mês"
-            value={formatMoneyBR(finance.dreNetProfit)}
-            hint="Meta R$ 25k"
+            value={
+              <FinancialValue kind="currency" value={finance.dreNetProfit} />
+            }
+            hint={<FinancialGoalShortLabel value={25_000} />}
             {...(finance.dreNetProfit < 0
               ? { variant: "critical" as const }
               : {})}

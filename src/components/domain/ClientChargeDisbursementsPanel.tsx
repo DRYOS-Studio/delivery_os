@@ -1,5 +1,7 @@
 "use client";
 
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
@@ -14,7 +16,6 @@ import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
   clientId: string;
@@ -39,6 +40,7 @@ export function ClientChargeDisbursementsPanel({
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<"comissao" | "outros">("comissao");
   const [partnerId, setPartnerId] = useState("");
+  const [addAmount, setAddAmount] = useState<number | null>(null);
   const rows = useMemo(
     () => disbursements.filter((d) => d.clientChargeId === chargeId),
     [disbursements, chargeId],
@@ -64,6 +66,7 @@ export function ClientChargeDisbursementsPanel({
       setError(res.error);
       return;
     }
+    setAddAmount(null);
     router.refresh();
   }
 
@@ -120,7 +123,7 @@ export function ClientChargeDisbursementsPanel({
                           {d.category === "comissao" ? "Comissão" : "Outros"}
                           {d.partnerName ? ` · ${d.partnerName}` : ""}
                           {" — "}
-                          <span className="font-medium">{formatMoneyBR(d.amount)}</span>
+                          <span className="font-medium"><FinancialValue kind="currency" value={d.amount} /></span>
                         </p>
                         {d.description && (
                           <p className="text-xs text-mute">{d.description}</p>
@@ -244,11 +247,12 @@ export function ClientChargeDisbursementsPanel({
               )}
               <label className="text-xs text-mute">
                 Valor (R$)
-                <input
+                <FinancialPrivacyMoneyInput
                   name="amount"
-                  type="number"
-                  step="0.01"
                   required
+                  numericValue={addAmount}
+                  onNumericValueChange={setAddAmount}
+                  disabled={busy !== null}
                   className={inputCn}
                 />
               </label>

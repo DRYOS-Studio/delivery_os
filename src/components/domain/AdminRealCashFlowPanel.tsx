@@ -1,7 +1,9 @@
-import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
-import { formatMoneyBR } from "@/lib/utils/money";
-import { formatDateBR } from "@/lib/utils/date";
+"use client";
+
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { AdminRealCashFlowProjection30d } from "@/components/domain/AdminRealCashFlowProjection30d";
+import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
+import { formatDateBR } from "@/lib/utils/date";
 
 type Props = {
   summary: RealCashFlowSummary & { asOf: string };
@@ -22,31 +24,36 @@ export function AdminRealCashFlowPanel({
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Caixa acumulado</p>
         <p className="font-display text-xl font-semibold text-ink">
-          {formatMoneyBR(summary.balance)}
+          <FinancialValue kind="currency" value={summary.balance} />
         </p>
         <p className="text-xs text-mute">
           até {formatDateBR(summary.asOf)}
-          {initialCashDate && initialCashBalance !== null
-            ? ` · base ${formatMoneyBR(initialCashBalance)} em ${formatDateBR(initialCashDate)}`
-            : ""}
+          {initialCashDate && initialCashBalance !== null ? (
+            <>
+              {" "}
+              · base{" "}
+              <FinancialValue kind="currency" value={initialCashBalance} /> em{" "}
+              {formatDateBR(initialCashDate)}
+            </>
+          ) : null}
         </p>
       </div>
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Entradas liquidadas</p>
         <p className="font-display text-xl font-semibold text-ok">
-          {formatMoneyBR(summary.cashIn)}
+          <FinancialValue kind="currency" value={summary.cashIn} />
         </p>
       </div>
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Saídas pagas</p>
         <p className="font-display text-xl font-semibold text-ink">
-          {formatMoneyBR(summary.cashOut)}
+          <FinancialValue kind="currency" value={summary.cashOut} />
         </p>
       </div>
       <div>
         <p className="text-xs text-mute uppercase tracking-wide">Saídas previstas</p>
         <p className="font-display text-xl font-semibold text-warning">
-          {formatMoneyBR(summary.projectedOut)}
+          <FinancialValue kind="currency" value={summary.projectedOut} />
         </p>
         <p className="text-xs text-mute">
           inclui contas a pagar previstas e DAS estimado quando não há guia real

@@ -1,5 +1,6 @@
 "use client";
 
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -11,7 +12,6 @@ import { RowDeleteButton } from "@/components/domain/RowDeleteButton";
 import { RowEditLink } from "@/components/domain/RowEditLink";
 import { clientCacCategoryLabel } from "@/lib/utils/client-cac-category";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
   clientId: string;
@@ -57,7 +57,7 @@ export function ClientCacSection({
       <p className="text-sm text-mute mb-4">
         Total CAC:{" "}
         <span className="font-mono text-ink font-semibold">
-          {formatMoneyBR(totalCac)}
+          <FinancialValue kind="currency" value={totalCac} />
         </span>
       </p>
 
@@ -85,7 +85,7 @@ export function ClientCacSection({
               </div>
               <div className="flex flex-col items-end gap-2 shrink-0">
                 <p className="font-mono text-sm text-ink">
-                  {formatMoneyBR(item.amount)}
+                  <FinancialValue kind="currency" value={item.amount} />
                 </p>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <RowEditLink

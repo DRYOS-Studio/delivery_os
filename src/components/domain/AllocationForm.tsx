@@ -4,7 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { Button } from "@/components/ui/Button";
 import {
   createAllocationAction,
@@ -103,6 +104,7 @@ export function AllocationForm(props: Props): React.JSX.Element {
 
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
@@ -243,15 +245,22 @@ export function AllocationForm(props: Props): React.JSX.Element {
         error={errors.monthly_cost?.message}
         hint="Custo mensal fechado direto. Quando preenchido, ignora cálculo por horas. Útil pra freelancer/contrato fechado."
       >
-        <input
-          id="monthly_cost"
-          type="number"
-          step="0.01"
-          min={0}
-          {...register("monthly_cost")}
-          disabled={busy}
-          placeholder="0.00"
-          className={inputCn}
+        <Controller
+          name="monthly_cost"
+          control={control}
+          render={({ field }) => (
+            <FinancialPrivacyMoneyInput
+              id="monthly_cost"
+              disabled={busy}
+              className={inputCn}
+              numericValue={
+                field.value === null || field.value === undefined
+                  ? null
+                  : Number(field.value)
+              }
+              onNumericValueChange={(n) => field.onChange(n)}
+            />
+          )}
         />
       </Field>
 

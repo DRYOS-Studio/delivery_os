@@ -4,7 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { Button } from "@/components/ui/Button";
 import {
   archivePersonAction,
@@ -101,6 +103,7 @@ export function PersonForm(props: Props): React.JSX.Element {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     watch,
@@ -335,15 +338,23 @@ export function PersonForm(props: Props): React.JSX.Element {
               error={errors.monthly_compensation?.message}
               hint="Compensação bruta mensal. Junto com horas contratadas, deriva taxa horária."
             >
-              <input
-                id="monthly_compensation"
-                type="number"
-                step="0.01"
-                min={0}
-                {...register("monthly_compensation")}
-                placeholder="0.00"
-                disabled={busy}
-                className={inputCn}
+              <Controller
+                name="monthly_compensation"
+                control={control}
+                render={({ field }) => (
+                  <FinancialPrivacyMoneyInput
+                    id="monthly_compensation"
+                    disabled={busy}
+                    className={inputCn}
+                    placeholder="0.00"
+                    numericValue={
+                      field.value === null || field.value === undefined || field.value === ""
+                        ? null
+                        : Number(field.value)
+                    }
+                    onNumericValueChange={(n) => field.onChange(n)}
+                  />
+                )}
               />
             </Field>
 
@@ -377,15 +388,23 @@ export function PersonForm(props: Props): React.JSX.Element {
             error={errors.hourly_rate?.message}
             hint="Fallback usado se salário + horas estiverem em branco. Prefira preencher salário."
           >
-            <input
-              id="hourly_rate"
-              type="number"
-              step="0.01"
-              min={0}
-              {...register("hourly_rate")}
-              placeholder="0.00"
-              disabled={busy}
-              className={inputCn}
+            <Controller
+              name="hourly_rate"
+              control={control}
+              render={({ field }) => (
+                <FinancialPrivacyMoneyInput
+                  id="hourly_rate"
+                  disabled={busy}
+                  className={inputCn}
+                  placeholder="0.00"
+                  numericValue={
+                    field.value === null || field.value === undefined || field.value === ""
+                      ? null
+                      : Number(field.value)
+                  }
+                  onNumericValueChange={(n) => field.onChange(n)}
+                />
+              )}
             />
           </Field>
         </>
@@ -459,8 +478,8 @@ function DerivedRateHint({
   const rate = c / (h * 4);
   return (
     <p className="font-mono text-[10px] text-mute -mt-2">
-      Taxa derivada: R$ {rate.toFixed(2)}/h ({h}h/sem × 4 sem ={" "}
-      {(h * 4).toFixed(1)}h/mês)
+      Taxa derivada: <FinancialValue kind="currency" value={rate} />
+      /h ({h}h/sem × 4 sem = {(h * 4).toFixed(1)}h/mês)
     </p>
   );
 }

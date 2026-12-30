@@ -31,7 +31,8 @@ import {
   TASKS_TIME_ZONE,
 } from "@/lib/tasks/due-badge";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
+import { displayFinancialCurrency } from "@/lib/financial-privacy/format-display";
 
 type Props = {
   clientId: string;
@@ -80,6 +81,7 @@ export function ClientIntakeSetupPanel({
   contractImplementationFee,
   contractFirstBillingDate,
 }: Props): React.JSX.Element {
+  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [operationId, setOperationId] = useState(initialOperationId);
   const [frenteId, setFrenteId] = useState(initialFrenteId);
@@ -221,10 +223,14 @@ export function ClientIntakeSetupPanel({
   const signSummaryLines = useMemo(() => {
     const lines: string[] = [];
     if (contractMonthlyValue != null) {
-      lines.push(`Mensalidade: ${formatMoneyBR(contractMonthlyValue)}`);
+      lines.push(
+        `Mensalidade: ${displayFinancialCurrency(contractMonthlyValue, hidden)}`,
+      );
     }
     if (contractImplementationFee != null && contractImplementationFee > 0) {
-      lines.push(`Implantação: ${formatMoneyBR(contractImplementationFee)}`);
+      lines.push(
+        `Implantação: ${displayFinancialCurrency(contractImplementationFee, hidden)}`,
+      );
     }
     if (contractFirstBillingDate) {
       lines.push(`Primeira cobrança: ${formatDateBR(contractFirstBillingDate)}`);
@@ -237,6 +243,7 @@ export function ClientIntakeSetupPanel({
     contractMonthlyValue,
     contractImplementationFee,
     contractFirstBillingDate,
+    hidden,
   ]);
 
   const operationStepNumber = showContractStep ? 2 : 1;

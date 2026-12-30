@@ -4,14 +4,16 @@ import { Menu, Search, X } from "lucide-react";
 import { useCommandPalette } from "@/components/command/CommandPalette";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { FinancialPrivacyAppChrome } from "@/components/financial-privacy/FinancialPrivacyAppChrome";
 import { cn } from "@/lib/utils/cn";
 
 type Props = {
   sidebar: React.ReactNode;
   children: React.ReactNode;
+  isAdmin?: boolean;
 };
 
-export function MobileShell({ sidebar, children }: Props) {
+export function MobileShell({ sidebar, children, isAdmin = false }: Props) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const { openPalette } = useCommandPalette();
@@ -56,6 +58,7 @@ export function MobileShell({ sidebar, children }: Props) {
           </span>
         </div>
         <div className="flex items-center gap-1">
+          {isAdmin ? <FinancialPrivacyAppChrome placement="mobile" /> : null}
           <button
             type="button"
             onClick={openPalette}

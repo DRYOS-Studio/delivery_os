@@ -12,7 +12,7 @@ import {
   updateOperationAction,
 } from "@/lib/actions/operations";
 import type { OperationDetail } from "@/lib/db/queries/operations";
-import { formatMoneyBR, parseMoneyBR } from "@/lib/utils/money";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import {
   CATALOG_GROUP_LABELS,
   CATALOG_OFFER_GROUPS,
@@ -76,10 +76,8 @@ export function OperationForm(props: Props): React.JSX.Element {
   const isAdmin = props.isAdmin ?? false;
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
-  const [mrrInput, setMrrInput] = useState(
-    isEdit
-      ? formatMrrInput(props.initialData.monthlyRecurringRevenue)
-      : "",
+  const [mrrValue, setMrrValue] = useState<number | null>(
+    isEdit ? props.initialData.monthlyRecurringRevenue : null,
   );
   const [nameTouched, setNameTouched] = useState(isEdit);
 
@@ -423,16 +421,12 @@ export function OperationForm(props: Props): React.JSX.Element {
               error={errors.monthly_recurring_revenue?.message}
               hint='Aceita "R$ 8.500,00", "8500" etc.'
             >
-              <input
+              <FinancialPrivacyMoneyInput
                 id="mrr"
-                type="text"
-                inputMode="decimal"
-                value={mrrInput}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setMrrInput(raw);
-                  const parsed = parseMoneyBR(raw);
-                  setValue("monthly_recurring_revenue", parsed, {
+                numericValue={mrrValue}
+                onNumericValueChange={(next) => {
+                  setMrrValue(next);
+                  setValue("monthly_recurring_revenue", next, {
                     shouldValidate: true,
                   });
                 }}
@@ -611,11 +605,6 @@ export function OperationForm(props: Props): React.JSX.Element {
       </div>
     </form>
   );
-}
-
-function formatMrrInput(value: number | null): string {
-  if (value === null || value === undefined) return "";
-  return formatMoneyBR(value);
 }
 
 function mapErrorToFields(

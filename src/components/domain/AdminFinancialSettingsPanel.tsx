@@ -1,11 +1,13 @@
 "use client";
 
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { updateFinancialSettingsAction } from "@/lib/actions/financial-settings";
 import type { FinancialSettingsRow } from "@/lib/db/queries/financial-settings";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 
 type Props = {
@@ -19,6 +21,12 @@ export function AdminFinancialSettingsPanel({
   const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [initialCashBalance, setInitialCashBalance] = useState<number | null>(
+    settings.initialCashBalance,
+  );
+  const [monthlyProfitGoal, setMonthlyProfitGoal] = useState<number | null>(
+    settings.monthlyProfitGoal,
+  );
 
   async function onSubmit(formData: FormData) {
     setError(null);
@@ -48,7 +56,7 @@ export function AdminFinancialSettingsPanel({
       </div>
       {settings.initialCashDate && settings.initialCashBalance !== null && (
         <p className="text-sm text-ink">
-          Atual: {formatMoneyBR(settings.initialCashBalance)} em{" "}
+          Atual: <FinancialValue kind="currency" value={settings.initialCashBalance} /> em{" "}
           {formatDateBR(settings.initialCashDate)}
         </p>
       )}
@@ -62,22 +70,18 @@ export function AdminFinancialSettingsPanel({
         action={onSubmit}
         className="grid gap-3 max-w-md"
         onSubmit={(e) => {
+          if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
           void onSubmit(new FormData(formRef.current ?? undefined));
         }}
       >
         <label className="text-sm text-ink grid gap-1">
           Saldo inicial (R$)
-          <input
+          <FinancialPrivacyMoneyInput
             name="initial_cash_balance"
-            type="text"
-            inputMode="decimal"
-            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm"
-            defaultValue={
-              settings.initialCashBalance !== null
-                ? String(settings.initialCashBalance)
-                : ""
-            }
+            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm w-full"
+            numericValue={initialCashBalance}
+            onNumericValueChange={setInitialCashBalance}
           />
         </label>
         <label className="text-sm text-ink grid gap-1">
@@ -91,12 +95,11 @@ export function AdminFinancialSettingsPanel({
         </label>
         <label className="text-sm text-ink grid gap-1">
           Meta lucro líquido / mês (R$)
-          <input
+          <FinancialPrivacyMoneyInput
             name="monthly_profit_goal"
-            type="text"
-            inputMode="decimal"
-            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm"
-            defaultValue={String(settings.monthlyProfitGoal)}
+            className="rounded border border-line bg-cream-paper px-3 py-2 text-sm w-full"
+            numericValue={monthlyProfitGoal}
+            onNumericValueChange={setMonthlyProfitGoal}
           />
         </label>
         <label className="text-sm text-ink grid gap-1">

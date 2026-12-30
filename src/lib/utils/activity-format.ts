@@ -4,7 +4,11 @@ import {
   statusLabel,
   type OperationStatus,
 } from "@/lib/utils/operation-status";
-import { formatMoneyBR } from "@/lib/utils/money";
+import {
+  displayFinancialCurrency,
+  displayFinancialPercentMaxDigits,
+} from "@/lib/financial-privacy/format-display";
+import { stringifyActivityJson } from "@/lib/financial-privacy/mask-financial-deep";
 import {
   operationCostCategoryLabel,
   type OperationCostCategory,
@@ -19,6 +23,7 @@ export type ActivityFormatContext = {
   clients: Record<string, string>;
   areas: Record<string, string>;
   profileNames: Record<string, string>;
+  financialHidden?: boolean;
 };
 
 function mapGet(store: Record<string, string>, id: string): string | undefined {
@@ -101,13 +106,6 @@ function jsonScalar(v: unknown): unknown {
   return v;
 }
 
-function formatPercent(v: unknown): string | null {
-  if (typeof v === "number" && Number.isFinite(v)) return `${v}%`;
-  if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim()))
-    return `${v.trim()}%`;
-  return null;
-}
-
 function formatDateValue(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const d = /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -177,18 +175,44 @@ function resolveEntityName(
 
   if (
     fieldKey === "monthly_recurring_revenue" ||
-    fieldKey === "monthly_fixed_cost"
+    fieldKey === "monthly_fixed_cost" ||
+    fieldKey === "monthly_value"
   ) {
-    if (typeof v === "number") return formatMoneyBR(v);
+    const hidden = !!ctx.financialHidden;
+    if (typeof v === "number") return displayFinancialCurrency(v, hidden);
     if (typeof v === "string") {
       const n = Number(v);
-      if (Number.isFinite(n)) return formatMoneyBR(n);
+      if (Number.isFinite(n)) return displayFinancialCurrency(n, hidden);
     }
   }
 
-  const pct = formatPercent(v);
-  if (pct && (fieldKey?.includes("pct") || fieldKey?.includes("rate"))) {
-    return pct;
+  if (fieldKey === "commission_percent") {
+    const hidden = !!ctx.financialHidden;
+    const toPct = (n: number) =>
+      displayFinancialPercentMaxDigits(n, hidden, 3);
+    if (typeof v === "number" && Number.isFinite(v)) return toPct(v);
+    if (typeof v === "string") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return toPct(n);
+    }
+  }
+
+  if (fieldKey === "discount" && typeof v === "object" && v !== null) {
+    return stringifyActivityJson(v, !!ctx.financialHidden);
+  }
+
+  if (
+    fieldKey &&
+    (fieldKey.includes("pct") || fieldKey.includes("rate"))
+  ) {
+    const hidden = !!ctx.financialHidden;
+    if (typeof v === "number" && Number.isFinite(v)) {
+      return displayFinancialPercentMaxDigits(v, hidden, 3);
+    }
+    if (typeof v === "string") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return displayFinancialPercentMaxDigits(n, hidden, 3);
+    }
   }
 
   const dateFmt = formatDateValue(v);
@@ -228,15 +252,34 @@ function resolveEntityName(
     }
   }
 
-  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+  if (typeof v === "number" && Number.isFinite(v)) {
+    const moneyKeys = [
+      "amount",
+      "monthly_value",
+      "monthly_recurring_revenue",
+      "monthly_fixed_cost",
+      "hourly_rate",
+      "monthly_compensation",
+      "net_due",
+      "paid_amount",
+      "discount_amount",
+      "open_amount",
+    ];
+    if (fieldKey && moneyKeys.includes(fieldKey)) {
+      return displayFinancialCurrency(v, !!ctx.financialHidden);
+    }
     return String(v);
   }
 
-  try {
-    return JSON.stringify(v);
-  } catch {
+  if (typeof v === "string" || typeof v === "boolean") {
     return String(v);
   }
+
+  if (typeof v === "object" && v !== null) {
+    return stringifyActivityJson(v, !!ctx.financialHidden);
+  }
+
+  return String(v);
 }
 
 function subjectTypeLabel(t: ActivitySubjectType): string {
@@ -313,17 +356,19 @@ function monthlyCostPayloadMeta(
   return { category: label, amount };
 }
 
-function formatCostValueMeta(meta: {
-  amount?: number;
-  percent?: number;
-}): string {
+function formatCostValueMeta(
+  meta: {
+    amount?: number;
+    percent?: number;
+  },
+  financialHidden?: boolean,
+): string {
+  const hidden = !!financialHidden;
   if (meta.percent !== undefined) {
-    return `${meta.percent.toLocaleString("pt-BR", {
-      maximumFractionDigits: 3,
-    })}%`;
+    return displayFinancialPercentMaxDigits(meta.percent, hidden, 3);
   }
   if (meta.amount !== undefined) {
-    return formatMoneyBR(meta.amount);
+    return displayFinancialCurrency(meta.amount, hidden);
   }
   return "—";
 }
@@ -331,53 +376,35 @@ function formatCostValueMeta(meta: {
 function formatOperationCostSentence(
   event: ActivityEventRow,
   actor: string,
+  ctx: ActivityFormatContext,
 ): string | null {
   if (event.subjectType !== "operation_cost") return null;
   const meta = monthlyCostPayloadMeta(event);
   if (!meta) return null;
+  const fh = ctx.financialHidden;
 
   if (event.action === "created") {
-    return `${actor} adicionou custo ${meta.category} ${formatCostValueMeta(meta)}`;
+    return `${actor} adicionou custo ${meta.category} ${formatCostValueMeta(meta, fh)}`;
   }
   if (event.action === "deleted") {
-    return `${actor} removeu custo ${meta.category} ${formatCostValueMeta(meta)}`;
+    return `${actor} removeu custo ${meta.category} ${formatCostValueMeta(meta, fh)}`;
   }
   if (event.action === "updated" && event.fieldKey === "commission_percent") {
-    const before = resolveEntityName("amount", event.oldValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
-    const after = resolveEntityName("amount", event.newValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
-    return `${actor} alterou comissão ${meta.category}: ${before}% → ${after}%`;
+    const before = displayFinancialPercentMaxDigits(
+      Number(jsonScalar(event.oldValue)),
+      !!fh,
+      3,
+    );
+    const after = displayFinancialPercentMaxDigits(
+      Number(jsonScalar(event.newValue)),
+      !!fh,
+      3,
+    );
+    return `${actor} alterou comissão ${meta.category}: ${before} → ${after}`;
   }
   if (event.action === "updated" && event.fieldKey === "amount") {
-    const before = resolveEntityName("amount", event.oldValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
-    const after = resolveEntityName("amount", event.newValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
+    const before = resolveEntityName("amount", event.oldValue, ctx);
+    const after = resolveEntityName("amount", event.newValue, ctx);
     return `${actor} alterou custo ${meta.category}: ${before} → ${after}`;
   }
   if (event.action === "updated" && event.fieldKey === "category") {
@@ -391,7 +418,7 @@ function formatCreatedSentence(
   actor: string,
   ctx: ActivityFormatContext,
 ): string {
-  const costLine = formatOperationCostSentence(event, actor);
+  const costLine = formatOperationCostSentence(event, actor, ctx);
   if (costLine && event.action === "created") return costLine;
 
   const payload = extractCreatedPayload(event.newValue);
@@ -497,6 +524,22 @@ function formatFieldUpdateSentence(
   return `${actor} alterou ${field} de ${subject}: ${before} → ${after}`;
 }
 
+/** Valor de campo para modo técnico (old/new), respeitando privacidade financeira. */
+export function formatActivityFieldJson(
+  event: ActivityEventRow,
+  side: "old" | "new",
+  hidden: boolean,
+  ctx: ActivityFormatContext,
+): string {
+  const raw = side === "old" ? event.oldValue : event.newValue;
+  if (raw === null || raw === undefined) return "—";
+  if (typeof raw === "object") {
+    return stringifyActivityJson(raw, hidden);
+  }
+  const merged: ActivityFormatContext = { ...ctx, financialHidden: hidden };
+  return resolveEntityName(event.fieldKey, raw, merged);
+}
+
 /** Frase principal em modo legível. */
 export function formatActivitySentence(
   event: ActivityEventRow,
@@ -504,7 +547,7 @@ export function formatActivitySentence(
 ): string {
   const actor = formatActivityActorLabel(event, ctx);
 
-  const costLine = formatOperationCostSentence(event, actor);
+  const costLine = formatOperationCostSentence(event, actor, ctx);
   if (costLine) return costLine;
 
   if (event.action === "created") {

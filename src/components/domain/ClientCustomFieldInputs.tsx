@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import type { ClientCustomFieldDefinitionRow } from "@/lib/validators/client-custom-field";
 
 export type CustomFieldValuesState = Record<string, unknown>;
@@ -68,14 +69,35 @@ export function ClientCustomFieldInputs({
                 />
               </Field>
             );
+          case "currency": {
+            const numeric =
+              val === undefined || val === null || val === ""
+                ? null
+                : Number(String(val).replace(",", "."));
+            const safeNum = Number.isFinite(numeric) ? numeric : null;
+            return (
+              <Field key={def.id} label={def.label} htmlFor={fid} required={required}>
+                <FinancialPrivacyMoneyInput
+                  id={fid}
+                  disabled={disabled}
+                  required={required}
+                  className={inputClass}
+                  numericValue={safeNum}
+                  onNumericValueChange={(n) =>
+                    setField(def.field_key, n === null ? "" : String(n))
+                  }
+                  aria-required={required}
+                />
+              </Field>
+            );
+          }
           case "number":
-          case "currency":
             return (
               <Field key={def.id} label={def.label} htmlFor={fid} required={required}>
                 <input
                   id={fid}
                   type="number"
-                  step={def.field_type === "currency" ? "0.01" : "any"}
+                  step="any"
                   disabled={disabled}
                   className={inputClass}
                   value={val === undefined || val === null ? "" : String(val)}

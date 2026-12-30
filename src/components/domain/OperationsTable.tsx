@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { OperationOpenTasksCell } from "@/components/domain/OperationOpenTasksCell";
 import { Button } from "@/components/ui/Button";
 import { ClickableTableBodyRow } from "@/components/ui/ClickableTableBodyRow";
@@ -9,7 +10,6 @@ import type {
   OperationTaskCounts,
   OperationTaskCountsFetchResult,
 } from "@/lib/operations/operation-open-task-counts";
-import { formatMoneyBR } from "@/lib/utils/money";
 import {
   statusLabel,
   statusPillVariant,
@@ -96,7 +96,14 @@ export function OperationsTable({
               />
             }
             {...(isAdmin
-              ? { trailingValue: formatMoneyBR(op.monthlyRecurringRevenue) }
+              ? {
+                  trailingValue: (
+                    <FinancialValue
+                      kind="currency"
+                      value={op.monthlyRecurringRevenue}
+                    />
+                  ),
+                }
               : {})}
           />
         ))}
@@ -137,7 +144,10 @@ export function OperationsTable({
                 </Td>
                 {isAdmin && (
                   <Td className="font-mono text-xs text-mute">
-                    {formatMoneyBR(op.monthlyRecurringRevenue)}
+                    <FinancialValue
+                      kind="currency"
+                      value={op.monthlyRecurringRevenue}
+                    />
                   </Td>
                 )}
                 <Td>

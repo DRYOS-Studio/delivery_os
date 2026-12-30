@@ -1,11 +1,11 @@
 "use client";
 
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { ClientContractRow } from "@/lib/db/queries/client-contracts";
 import { Button } from "@/components/ui/Button";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
 
 type Props = {
   clientId: string;
@@ -21,6 +21,7 @@ const STATUS_LABEL: Record<ClientContractRow["status"], string> = {
 };
 
 export function ClientContractsSection({ clientId, contracts }: Props): React.JSX.Element {
+
   return (
     <section className="mb-9" data-testid="client-contracts-section">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -48,11 +49,11 @@ export function ClientContractsSection({ clientId, contracts }: Props): React.JS
                 <p className="text-xs text-mute mt-1">
                   {STATUS_LABEL[c.status]}
                   {c.monthlyValue !== null && c.monthlyValue !== undefined && (
-                    <> · {formatMoneyBR(c.monthlyValue)} / mês</>
+                    <> · <FinancialValue kind="currency" value={c.monthlyValue} /> / mês</>
                   )}
                   {c.paymentDayOfMonth != null && <> · dia {c.paymentDayOfMonth}</>}
                   {c.implementationFee != null && c.implementationFee > 0 && (
-                    <> · implantação {formatMoneyBR(c.implementationFee)}</>
+                    <> · implantação <FinancialValue kind="currency" value={c.implementationFee} /></>
                   )}
                 </p>
                 <p className="text-xs text-mute">

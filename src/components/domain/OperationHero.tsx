@@ -1,18 +1,12 @@
 import { Edit2, FileText, Users } from "lucide-react";
 import Link from "next/link";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import type { OperationDetail } from "@/lib/db/queries/operations";
 import { formatDateBR, relativeFromNow } from "@/lib/utils/date";
-import {
-  formatMarginPct,
-  type MarginResult,
-} from "@/lib/utils/margin";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { type MarginResult } from "@/lib/utils/margin";
 import { formatHours } from "@/lib/utils/sla";
 import { statusLabel } from "@/lib/utils/operation-status";
 
-// classes overrides pra contraste no fundo oak
-// Overrides de contraste no fundo oak — local de propósito: são classes de tema
-// escuro do hero, não a variante canônica de Pill (essa vem de operation-status).
 const STATUS_PILL_DARK: Record<OperationDetail["status"], string> = {
   em_construcao: "bg-white/15 text-bg/90",
   em_operacao: "bg-sage-bg text-sage",
@@ -146,11 +140,14 @@ export function OperationHero({
               />
               <MetaChip
                 label="MRR"
-                value={formatMoneyBR(op.monthlyRecurringRevenue)}
+                value={
+                  <FinancialValue
+                    kind="currency"
+                    value={op.monthlyRecurringRevenue}
+                  />
+                }
               />
-              {margin && (
-                <MarginChip margin={margin} />
-              )}
+              {margin ? <MarginChip margin={margin} /> : null}
             </>
           )}
           <MetaChip
@@ -170,7 +167,13 @@ export function OperationHero({
   );
 }
 
-function MetaChip({ label, value }: { label: string; value: string }) {
+function MetaChip({
+  label,
+  value,
+}: {
+  label: string;
+  value: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col">
       <span className="font-mono text-[10px] uppercase tracking-wide opacity-60">
@@ -182,8 +185,6 @@ function MetaChip({ label, value }: { label: string; value: string }) {
 }
 
 function MarginChip({ margin }: { margin: MarginResult }) {
-  const valueLabel = formatMoneyBR(margin.value);
-  const pctLabel = formatMarginPct(margin.pct);
   const color =
     margin.level === "positive"
       ? "text-sage"
@@ -196,8 +197,16 @@ function MarginChip({ margin }: { margin: MarginResult }) {
         Margem
       </span>
       <span className={`font-body text-sm font-medium ${color}`}>
-        {valueLabel}
-        <span className="opacity-70 ml-1">({pctLabel})</span>
+        <FinancialValue kind="currency" value={margin.value} />
+        <span className="opacity-70 ml-1">
+          (
+          <FinancialValue
+            kind="percent"
+            value={margin.pct}
+            maximumFractionDigits={0}
+          />
+          )
+        </span>
       </span>
     </div>
   );

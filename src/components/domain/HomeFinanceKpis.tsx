@@ -2,7 +2,8 @@ import Link from "next/link";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
 import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { FinancialGoalShortLabel } from "@/components/financial-privacy/FinancialGoalShortLabel";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
 
@@ -21,8 +22,8 @@ function FinanceMetricLink({
 }: {
   href: string;
   label: string;
-  value: string;
-  hint?: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
   variant?: "critical";
 }) {
   return (
@@ -50,13 +51,13 @@ export function HomeFinanceKpisDisplay({
       <FinanceMetricLink
         href="/admin/financeiro"
         label="Caixa hoje"
-        value={formatMoneyBR(cashFlow.balance)}
+        value={<FinancialValue kind="currency" value={cashFlow.balance} />}
       />
       <FinanceMetricLink
         href="/admin/financeiro"
         label="Lucro líquido do mês"
-        value={formatMoneyBR(dre.netProfit)}
-        hint="Meta R$ 25k"
+        value={<FinancialValue kind="currency" value={dre.netProfit} />}
+        hint={<FinancialGoalShortLabel value={dre.monthlyProfitGoal} />}
         {...(dre.netProfit < 0 ? { variant: "critical" as const } : {})}
       />
       <Link
