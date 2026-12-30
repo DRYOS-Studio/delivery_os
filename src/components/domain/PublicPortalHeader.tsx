@@ -1,3 +1,4 @@
+import { DryosBrandMark } from "@/components/brand/DryosBrandMark";
 import { Pill } from "@/components/ui/Pill";
 import type { PublicOperationHeader } from "@/lib/db/queries/public-portal-dto";
 import {
@@ -13,9 +14,7 @@ export function PublicPortalHeader({
   return (
     <header className="mb-8">
       <div className="flex items-center gap-2.5 mb-6">
-        <div className="w-9 h-9 rounded bg-oak text-bg font-display font-semibold flex items-center justify-center text-sm shrink-0">
-          D
-        </div>
+        <DryosBrandMark className="w-9 h-9" />
         <div className="flex flex-col leading-tight min-w-0">
           <span className="font-display text-base font-semibold text-ink">
             DRYOS Studio
