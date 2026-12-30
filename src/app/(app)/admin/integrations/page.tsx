@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { requireAdmin } from "@/lib/auth/server";
 import {
   listRecentTaskWebhookDeliveries,
+  listRecentTaskWebhookEnqueueErrors,
   listTaskWebhookDestinations,
 } from "@/lib/db/queries/task-webhook-destinations";
 
@@ -11,10 +12,14 @@ export default async function Page() {
 
   let destinations: Awaited<ReturnType<typeof listTaskWebhookDestinations>> = [];
   let deliveries: Awaited<ReturnType<typeof listRecentTaskWebhookDeliveries>> = [];
+  let enqueueErrors: Awaited<
+    ReturnType<typeof listRecentTaskWebhookEnqueueErrors>
+  > = [];
   try {
-    [destinations, deliveries] = await Promise.all([
+    [destinations, deliveries, enqueueErrors] = await Promise.all([
       listTaskWebhookDestinations(),
       listRecentTaskWebhookDeliveries(40),
+      listRecentTaskWebhookEnqueueErrors(25),
     ]);
   } catch {
     /* migration ainda não aplicada em dev */
@@ -29,6 +34,7 @@ export default async function Page() {
       <AdminTaskWebhookIntegrationsPanel
         destinations={destinations}
         deliveries={deliveries}
+        enqueueErrors={enqueueErrors}
       />
     </>
   );

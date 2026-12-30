@@ -10,6 +10,7 @@ import {
 import type {
   TaskWebhookDeliveryRow,
   TaskWebhookDestinationRow,
+  TaskWebhookEnqueueErrorRow,
 } from "@/lib/db/queries/task-webhook-destinations";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
@@ -17,6 +18,7 @@ import { Pill } from "@/components/ui/Pill";
 type Props = {
   destinations: TaskWebhookDestinationRow[];
   deliveries: TaskWebhookDeliveryRow[];
+  enqueueErrors: TaskWebhookEnqueueErrorRow[];
 };
 
 function deliveryStatusPill(status: string) {
@@ -29,6 +31,7 @@ function deliveryStatusPill(status: string) {
 export function AdminTaskWebhookIntegrationsPanel({
   destinations,
   deliveries,
+  enqueueErrors,
 }: Props): React.JSX.Element {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -209,6 +212,49 @@ export function AdminTaskWebhookIntegrationsPanel({
           </form>
         </section>
       ))}
+
+      <section
+        className="bg-card border border-line rounded p-4 space-y-3"
+        data-testid="webhook-enqueue-errors"
+      >
+        <h2 className="font-display text-lg font-semibold text-ink">
+          Erros de enfileiramento
+        </h2>
+        <p className="text-sm text-mute">
+          Falhas ao gravar na fila (ex.: schema ou permissão). Não bloqueiam salvar
+          a tarefa, mas impedem o evento de sair até corrigir.
+        </p>
+        {enqueueErrors.length === 0 ? (
+          <p className="text-sm text-mute">Nenhum erro registrado.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-mute border-b border-line">
+                  <th className="py-2 pr-2">Quando</th>
+                  <th className="py-2 pr-2">Contexto</th>
+                  <th className="py-2 pr-2">SQLSTATE</th>
+                  <th className="py-2">Mensagem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {enqueueErrors.map((row) => (
+                  <tr key={row.id} className="border-b border-line/60">
+                    <td className="py-2 pr-2 font-mono text-xs">
+                      {new Date(row.created_at).toLocaleString("pt-BR")}
+                    </td>
+                    <td className="py-2 pr-2 font-mono text-xs">{row.context}</td>
+                    <td className="py-2 pr-2 font-mono text-xs">
+                      {row.sqlstate ?? "—"}
+                    </td>
+                    <td className="py-2 text-mute">{row.message}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="bg-card border border-line rounded p-4 space-y-3">
         <h2 className="font-display text-lg font-semibold text-ink">
