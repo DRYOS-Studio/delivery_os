@@ -58,4 +58,9 @@ describe("parseFinancialPercentInput", () => {
   it("inválido não vira número", () => {
     expect(parseFinancialPercentInput("abc")).toEqual({ kind: "invalid" });
   });
+
+  it("aceita .5 e ,5 como meio percentual", () => {
+    expect(parseFinancialPercentInput(".5")).toEqual({ kind: "ok", value: 0.5 });
+    expect(parseFinancialPercentInput(",5")).toEqual({ kind: "ok", value: 0.5 });
+  });
 });

@@ -4,10 +4,9 @@ import { Button } from "@/components/ui/Button";
 import { ClickableTableBodyRow } from "@/components/ui/ClickableTableBodyRow";
 import { MobileListItem } from "@/components/ui/MobileListItem";
 import { Pill } from "@/components/ui/Pill";
-import {
-  ClientFinancialCompact,
-  RecurringMarginListIndicators,
-} from "@/components/domain/ClientFinancialOverview";
+import { ClientFinancialCompact } from "@/components/domain/ClientFinancialCompact";
+import { RecurringMarginListIndicators } from "@/components/domain/RecurringMarginListIndicators";
+import { toRecurringMarginListDisplay } from "@/lib/client-financial/recurring-margin-list-display";
 import type { EnrichedClientFinancialSummary } from "@/lib/client-financial/enriched-client-financial-types";
 import type { ClientListItem } from "@/lib/db/queries/clients";
 import {
@@ -85,11 +84,22 @@ export function ClientsTable({
               </>
             }
             meta={
-              isAdmin && financialByClientId?.get(c.id) ? (
-                <ClientFinancialCompact
-                  financial={financialByClientId.get(c.id)!}
-                />
-              ) : undefined
+              isAdmin && financialByClientId?.get(c.id)
+                ? (() => {
+                    const f = financialByClientId.get(c.id)!;
+                    return (
+                      <ClientFinancialCompact
+                        mrrTotal={f.mrrTotal}
+                        ltvReceived={f.ltvReceived}
+                        internalMonthlyCost={f.internalMonthlyCost}
+                        recurringMargin={toRecurringMarginListDisplay(
+                          f.recurringMargin,
+                        )}
+                        contractMrrMismatch={f.contractMrrMismatch}
+                      />
+                    );
+                  })()
+                : undefined
             }
           />
         ))}
@@ -144,7 +154,9 @@ export function ClientsTable({
                     </Td>
                     <Td className="font-mono text-xs text-ink">
                       <RecurringMarginListIndicators
-                        margin={financialByClientId.get(c.id)!.recurringMargin}
+                        margin={toRecurringMarginListDisplay(
+                          financialByClientId.get(c.id)!.recurringMargin,
+                        )}
                       />
                       {financialByClientId.get(c.id)?.contractMrrMismatch ? (
                         <span

@@ -16,6 +16,7 @@ import {
   FinancialPrivacyPercentInput,
 } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
+import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 import { canSetChargeBillingStatus } from "@/lib/utils/client-charge-rules";
 
 const inputCn =
@@ -90,7 +91,14 @@ export function ClientChargeForm({
           {error}
         </p>
       )}
-      <form action={onSubmit} className="grid gap-3">
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          if (!interceptFinancialPrivacyFormSubmit(e)) return;
+          e.preventDefault();
+          void onSubmit(new FormData(e.currentTarget));
+        }}
+      >
         <Field label="Operação" htmlFor="operation_id">
           <select
             id="operation_id"

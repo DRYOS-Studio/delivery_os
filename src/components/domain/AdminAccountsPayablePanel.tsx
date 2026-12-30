@@ -1,6 +1,8 @@
 "use client";
 
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
+import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
@@ -54,6 +56,7 @@ export function AdminAccountsPayablePanel({
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [createAmount, setCreateAmount] = useState<number | null>(null);
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -149,6 +152,7 @@ export function AdminAccountsPayablePanel({
         <form
           className="bg-card border border-line rounded p-4 grid gap-3 max-w-lg"
           onSubmit={(e) => {
+            if (!interceptFinancialPrivacyFormSubmit(e)) return;
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
             void run("create", () => createAccountPayableAction(fd));
@@ -197,12 +201,14 @@ export function AdminAccountsPayablePanel({
             required
             className="rounded border border-line px-3 py-2 text-sm"
           />
-          <input
+          <FinancialPrivacyMoneyInput
             name="amount"
             required
-            inputMode="decimal"
+            numericValue={createAmount}
+            onNumericValueChange={setCreateAmount}
+            disabled={!!busy}
             placeholder="Valor (R$)"
-            className="rounded border border-line px-3 py-2 text-sm"
+            className="rounded border border-line px-3 py-2 text-sm w-full"
           />
           <textarea
             name="notes"

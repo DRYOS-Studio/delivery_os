@@ -35,6 +35,7 @@ import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
 import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
+import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 
 type Props = {
   clientId: string;
@@ -83,6 +84,7 @@ export function ClientChargesSection({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [createAmount, setCreateAmount] = useState<number | null>(null);
   const [payFormChargeId, setPayFormChargeId] = useState<string | null>(null);
   const summary = summarizeClientCash(charges);
   const chargeGroups = useMemo(
@@ -210,6 +212,7 @@ export function ClientChargesSection({
         <form
           className="mb-6 grid gap-3 max-w-lg border border-line rounded p-4 bg-cream-paper"
           onSubmit={async (e) => {
+            if (!interceptFinancialPrivacyFormSubmit(e)) return;
             e.preventDefault();
             setError(null);
             setBusy("create");
@@ -248,11 +251,12 @@ export function ClientChargesSection({
           </label>
           <label className="text-xs text-mute">
             Valor (R$)
-            <input
+            <FinancialPrivacyMoneyInput
               name="amount"
-              type="number"
-              step="0.01"
               required
+              numericValue={createAmount}
+              onNumericValueChange={setCreateAmount}
+              disabled={busy === "create"}
               className={fieldCn}
             />
           </label>

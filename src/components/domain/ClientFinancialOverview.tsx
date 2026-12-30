@@ -15,6 +15,8 @@ import {
   recurringMarginPillVariant,
   recurringMarginProjectedPillVariant,
 } from "@/lib/client-financial/recurring-margin-display";
+import { ClientFinancialCompact } from "@/components/domain/ClientFinancialCompact";
+import { toRecurringMarginListDisplay } from "@/lib/client-financial/recurring-margin-list-display";
 import type { RecurringMarginResult } from "@/lib/client-financial/recurring-margin";
 import { formatTenureLabel } from "@/lib/utils/client-financial-helpers";
 import { formatDateBR } from "@/lib/utils/date";
@@ -41,7 +43,15 @@ export function ClientFinancialOverview({
   compact = false,
 }: Props): React.JSX.Element {
   if (compact) {
-    return <ClientFinancialCompact financial={financial} />;
+    return (
+      <ClientFinancialCompact
+        mrrTotal={financial.mrrTotal}
+        ltvReceived={financial.ltvReceived}
+        internalMonthlyCost={financial.internalMonthlyCost}
+        recurringMargin={toRecurringMarginListDisplay(financial.recurringMargin)}
+        contractMrrMismatch={financial.contractMrrMismatch}
+      />
+    );
   }
 
   const tenureLabel = formatTenureLabel(financial.tenureStartDate);
@@ -381,75 +391,5 @@ function MarginBreakdownSection({
         </li>
       </ul>
     </FinancialDetailsBlock>
-  );
-}
-
-export function RecurringMarginListIndicators({
-  margin,
-  withMarginLabelPrefix = false,
-}: {
-  margin: RecurringMarginResult;
-  /** Só no compacto mobile; a coluna da tabela já tem o título. */
-  withMarginLabelPrefix?: boolean;
-}): React.JSX.Element {
-  const financialHidden = useFinancialValuesHidden();
-  const marginDisplayOpts = { financialHidden };
-  const projectedHint = formatRecurringMarginProjectedListHint(
-    margin,
-    marginDisplayOpts,
-  );
-  const marginLabel = formatRecurringMarginListLabel(margin, marginDisplayOpts);
-  const pillText = withMarginLabelPrefix
-    ? `Margem recorrente ${marginLabel}`
-    : marginLabel;
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      <Pill variant={recurringMarginPillVariant(margin)}>{pillText}</Pill>
-      {projectedHint ? (
-        <span title="Margem projetada abaixo de 55%">
-          <Pill variant="warning">{projectedHint}</Pill>
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-export function ClientFinancialCompact({
-  financial,
-}: {
-  financial: EnrichedClientFinancialSummary;
-}): React.JSX.Element {
-  const margin = financial.recurringMargin;
-  return (
-    <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-mute">
-      <span>
-        MRR <FinancialValue kind="currency" value={financial.mrrTotal} />
-      </span>
-      <span aria-hidden>·</span>
-      <span>
-        Total recebido{" "}
-        <FinancialValue kind="currency" value={financial.ltvReceived} />
-      </span>
-      <span aria-hidden>·</span>
-      {margin.kind === "internal" ? (
-        <span>
-          Custo interno{" "}
-          <FinancialValue
-            kind="currency"
-            value={financial.internalMonthlyCost ?? 0}
-          />
-        </span>
-      ) : (
-        <RecurringMarginListIndicators
-          margin={margin}
-          withMarginLabelPrefix
-        />
-      )}
-      {financial.contractMrrMismatch && (
-        <span title="Contrato vigente ≠ soma MRR">
-          <Pill variant="warning">Contrato ≠ MRR</Pill>
-        </span>
-      )}
-    </div>
   );
 }

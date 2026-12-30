@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { updateOperationTaxRateAction } from "@/lib/actions/operation-tax-rate";
 import { FinancialPrivacyPercentInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
+import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 import { Button } from "@/components/ui/Button";
 
 const inputCn =
@@ -65,6 +66,7 @@ export function OperationTaxRateForm({
         action={onSubmit}
         className="grid gap-3"
         onSubmit={(e) => {
+          if (!interceptFinancialPrivacyFormSubmit(e)) return;
           e.preventDefault();
           void onSubmit(new FormData(formRef.current ?? undefined));
         }}

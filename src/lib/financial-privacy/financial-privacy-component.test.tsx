@@ -4,7 +4,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createElement, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FinancialPrivacyMoneyInput,
   FinancialPrivacyPercentInput,
@@ -230,5 +230,101 @@ describe("histórico mascarado", () => {
     const hidden = stringifyActivityJson(payload, true);
     expect(hidden).toContain("••%");
     expect(hidden).not.toContain('"6"');
+  });
+});
+
+describe("submit com texto inválido", () => {
+  it("percentual inválido não envia hidden name", () => {
+    function Demo() {
+      const [n, setN] = useState<number | null>(12);
+      return createElement(
+        "form",
+        { id: "pct-form" },
+        createElement(FinancialPrivacyPercentInput, {
+          name: "tax_rate_pct",
+          numericValue: n,
+          onNumericValueChange: setN,
+        }),
+      );
+    }
+    renderUi(createElement(Demo));
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    act(() => {
+      input.focus();
+      const desc = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      );
+      desc?.set?.call(input, "12abc");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(
+      container.querySelector('input[type="hidden"][name="tax_rate_pct"]'),
+    ).toBeNull();
+    expect(
+      container.getAttribute("data-financial-privacy-invalid") ??
+        input.getAttribute("data-financial-privacy-invalid"),
+    ).toBe("true");
+  });
+
+  it("moeda inválida marca erro e omite hidden", () => {
+    function Demo() {
+      const [n, setN] = useState<number | null>(100);
+      return createElement(FinancialPrivacyMoneyInput, {
+        name: "amount",
+        numericValue: n,
+        onNumericValueChange: setN,
+      });
+    }
+    renderUi(createElement(Demo));
+    const input = container.querySelector(
+      "input:not([type=hidden])",
+    ) as HTMLInputElement;
+    act(() => {
+      input.focus();
+      const desc = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      );
+      desc?.set?.call(input, "abc");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(
+      container.querySelector('input[type="hidden"][name="amount"]'),
+    ).toBeNull();
+    expect(input.getAttribute("data-financial-privacy-invalid")).toBe("true");
+  });
+});
+
+describe("BroadcastChannel sync", () => {
+  it("persiste e notifica peers", async () => {
+    const received: unknown[] = [];
+    class MockBC {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      postMessage(data: unknown): void {
+        received.push(data);
+      }
+      close(): void {
+        /* noop */
+      }
+    }
+    vi.stubGlobal("BroadcastChannel", MockBC);
+    let cookieJar = "";
+    vi.stubGlobal("document", {
+      get cookie() {
+        return cookieJar;
+      },
+      set cookie(v: string) {
+        cookieJar = v;
+      },
+    });
+    const { persistFinancialHiddenPreference } = await import(
+      "@/lib/financial-privacy/read-storage"
+    );
+    persistFinancialHiddenPreference(true);
+    expect(received.length).toBe(1);
+    vi.unstubAllGlobals();
   });
 });

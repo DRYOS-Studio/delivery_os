@@ -227,7 +227,7 @@ export function CostsTabClient({
                 <FinancialValue
                   kind="percent"
                   value={taxRatePct}
-                  fractionDigits={2}
+                  maximumFractionDigits={2}
                 />
               ) : (
                 "—"

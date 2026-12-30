@@ -1,6 +1,8 @@
 "use client";
 
+import { FinancialPrivacyMoneyInput } from "@/components/financial-privacy/FinancialPrivacyMoneyInput";
 import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
+import { interceptFinancialPrivacyFormSubmit } from "@/lib/financial-privacy/form-submit";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
@@ -39,6 +41,7 @@ export function ClientChargeDisbursementsPanel({
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState<"comissao" | "outros">("comissao");
   const [partnerId, setPartnerId] = useState("");
+  const [addAmount, setAddAmount] = useState<number | null>(null);
   const rows = useMemo(
     () => disbursements.filter((d) => d.clientChargeId === chargeId),
     [disbursements, chargeId],
@@ -48,6 +51,7 @@ export function ClientChargeDisbursementsPanel({
     rows.length > 0 ? ` (${rows.length})` : chargeHasPayment ? "" : " — após pagamento";
 
   async function onAdd(e: React.FormEvent<HTMLFormElement>) {
+    if (!interceptFinancialPrivacyFormSubmit(e)) return;
     e.preventDefault();
     setError(null);
     setBusy("add");
@@ -244,11 +248,12 @@ export function ClientChargeDisbursementsPanel({
               )}
               <label className="text-xs text-mute">
                 Valor (R$)
-                <input
+                <FinancialPrivacyMoneyInput
                   name="amount"
-                  type="number"
-                  step="0.01"
                   required
+                  numericValue={addAmount}
+                  onNumericValueChange={setAddAmount}
+                  disabled={busy !== null}
                   className={inputCn}
                 />
               </label>

@@ -9,7 +9,6 @@ import {
   displayFinancialPercentMaxDigits,
 } from "@/lib/financial-privacy/format-display";
 import { stringifyActivityJson } from "@/lib/financial-privacy/mask-financial-deep";
-import { formatFinancialPercent } from "@/lib/utils/financial-percent";
 import {
   operationCostCategoryLabel,
   type OperationCostCategory,
@@ -198,19 +197,21 @@ function resolveEntityName(
     }
   }
 
+  if (fieldKey === "discount" && typeof v === "object" && v !== null) {
+    return stringifyActivityJson(v, !!ctx.financialHidden);
+  }
+
   if (
     fieldKey &&
     (fieldKey.includes("pct") || fieldKey.includes("rate"))
   ) {
-    const pctOpts = ctx.financialHidden
-      ? { hidden: true as const, fractionDigits: 1 as const }
-      : { fractionDigits: 1 as const };
+    const hidden = !!ctx.financialHidden;
     if (typeof v === "number" && Number.isFinite(v)) {
-      return formatFinancialPercent(v, pctOpts);
+      return displayFinancialPercentMaxDigits(v, hidden, 3);
     }
     if (typeof v === "string") {
       const n = Number(v);
-      if (Number.isFinite(n)) return formatFinancialPercent(n, pctOpts);
+      if (Number.isFinite(n)) return displayFinancialPercentMaxDigits(n, hidden, 3);
     }
   }
 

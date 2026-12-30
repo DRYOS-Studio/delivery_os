@@ -45,11 +45,17 @@ export function parseFinancialPercentInput(
   let trimmed = input.trim().replace(/%/g, "");
   if (!trimmed) return { kind: "empty" };
 
+  if (/^[.,]\d+$/.test(trimmed)) {
+    trimmed = trimmed.startsWith(",") ? `0${trimmed}` : `0${trimmed}`;
+  } else if (trimmed.startsWith(",")) {
+    trimmed = `0${trimmed}`;
+  }
+
   let normalized: string;
   if (trimmed.includes(",")) {
     normalized = trimmed.replace(/\./g, "").replace(",", ".");
-  } else if (/^\d+\.\d+$/.test(trimmed)) {
-    normalized = trimmed;
+  } else if (/^\d*\.\d+$/.test(trimmed)) {
+    normalized = trimmed.startsWith(".") ? `0${trimmed}` : trimmed;
   } else {
     normalized = trimmed.replace(/\./g, "");
   }
