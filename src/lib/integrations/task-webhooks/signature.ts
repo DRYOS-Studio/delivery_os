@@ -9,6 +9,23 @@ export function signTaskWebhookBody(
   return `sha256=${digest}`;
 }
 
+/** Headers do POST outbound; GitHub-compatible `X-Hub-Signature-256` usa o mesmo valor que DeliveryOS. */
+export function buildTaskWebhookPostHeaders(input: {
+  body: string;
+  signingSecret: string;
+  eventType: string;
+  deliveryId: string;
+}): Record<string, string> {
+  const signature = signTaskWebhookBody(input.body, input.signingSecret);
+  return {
+    "Content-Type": "application/json",
+    "X-DeliveryOS-Signature": signature,
+    "X-Hub-Signature-256": signature,
+    "X-DeliveryOS-Event": input.eventType,
+    "X-DeliveryOS-Delivery-Id": input.deliveryId,
+  };
+}
+
 export function verifyTaskWebhookSignature(
   body: string,
   signingSecret: string,
