@@ -49,7 +49,6 @@ export default async function RootLayout({
     <html
       lang="pt-BR"
       className={`${funnelDisplay.variable} ${onest.variable} ${jetbrainsMono.variable}`}
-      {...(initialHidden ? { "data-financial-values-hidden": "true" } : {})}
     >
       <head>
         <FinancialPrivacyInlineScript />

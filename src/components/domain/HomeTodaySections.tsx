@@ -14,7 +14,6 @@ import {
 } from "@/lib/db/queries/frentes";
 import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
 import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
-import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 import { getActiveOperations } from "@/lib/db/queries/operations";
 import {
   homeGreetingLine,
@@ -87,19 +86,16 @@ export async function HomeFinanceKpisSection({
 }) {
   if (!isAdmin) return null;
   try {
-    const [cashFlow, dre, taskData, ff] = await Promise.all([
+    const [cashFlow, dre, taskData] = await Promise.all([
       loadRealCashFlowSummary(asOf),
       loadDreCompetenceSummary(competenceYm),
       loadHomeTodayTasks(isAdmin, personId),
-      getFinancialFormatters(),
     ]);
     return (
       <HomeFinanceKpisDisplay
         cashFlow={cashFlow}
         dre={dre}
         overdueCount={taskData.queueCounts.overdue}
-        cashBalanceLabel={ff.money(cashFlow.balance)}
-        dreNetProfitLabel={ff.money(dre.netProfit)}
       />
     );
   } catch {

@@ -1,4 +1,6 @@
-import { formatCustomFieldDisplay } from "@/lib/client-custom-fields/value";
+"use client";
+
+import { FinancialCustomFieldValue } from "@/components/financial-privacy/FinancialCustomFieldValue";
 import type { ClientCustomFieldValueEntry } from "@/lib/db/queries/client-custom-fields";
 
 export function ClientCustomFieldsSection({
@@ -34,7 +36,7 @@ function FieldsDl({ entries }: { entries: ClientCustomFieldValueEntry[] }) {
         <div key={e.fieldKey} className="px-4 py-3 grid gap-1 sm:grid-cols-3">
           <dt className="text-sm text-mute">{e.label}</dt>
           <dd className="sm:col-span-2 text-sm text-ink-soft">
-            {formatCustomFieldDisplay(e.fieldType, e.value)}
+            <FinancialCustomFieldValue fieldType={e.fieldType} value={e.value} />
           </dd>
         </div>
       ))}

@@ -32,7 +32,7 @@ import {
 } from "@/lib/tasks/due-badge";
 import { formatDateBR } from "@/lib/utils/date";
 import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { displayFinancialCurrency } from "@/lib/financial-privacy/format-display";
 
 type Props = {
   clientId: string;
@@ -223,11 +223,13 @@ export function ClientIntakeSetupPanel({
   const signSummaryLines = useMemo(() => {
     const lines: string[] = [];
     if (contractMonthlyValue != null) {
-      lines.push(`Mensalidade: ${formatMoneyBR(contractMonthlyValue, { hidden })}`);
+      lines.push(
+        `Mensalidade: ${displayFinancialCurrency(contractMonthlyValue, hidden)}`,
+      );
     }
     if (contractImplementationFee != null && contractImplementationFee > 0) {
       lines.push(
-        `Implantação: ${formatMoneyBR(contractImplementationFee, { hidden })}`,
+        `Implantação: ${displayFinancialCurrency(contractImplementationFee, hidden)}`,
       );
     }
     if (contractFirstBillingDate) {

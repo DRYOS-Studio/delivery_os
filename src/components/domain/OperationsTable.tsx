@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { OperationOpenTasksCell } from "@/components/domain/OperationOpenTasksCell";
 import { Button } from "@/components/ui/Button";
 import { ClickableTableBodyRow } from "@/components/ui/ClickableTableBodyRow";
@@ -9,13 +12,12 @@ import type {
   OperationTaskCounts,
   OperationTaskCountsFetchResult,
 } from "@/lib/operations/operation-open-task-counts";
-import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 import {
   statusLabel,
   statusPillVariant,
 } from "@/lib/utils/operation-status";
 
-export async function OperationsTable({
+export function OperationsTable({
   operations,
   hasSearch,
   isAdmin = true,
@@ -28,8 +30,6 @@ export async function OperationsTable({
   taskCountsByOperationId?: Record<string, OperationTaskCounts>;
   taskCountsFailed?: boolean;
 }) {
-  const ff = isAdmin ? await getFinancialFormatters() : null;
-
   if (operations.length === 0) {
     return (
       <div className="text-center py-14 border border-line rounded bg-card">
@@ -97,8 +97,15 @@ export async function OperationsTable({
                   : {})}
               />
             }
-            {...(isAdmin && ff
-              ? { trailingValue: ff.money(op.monthlyRecurringRevenue) }
+            {...(isAdmin
+              ? {
+                  trailingValue: (
+                    <FinancialValue
+                      kind="currency"
+                      value={op.monthlyRecurringRevenue}
+                    />
+                  ),
+                }
               : {})}
           />
         ))}
@@ -137,9 +144,12 @@ export async function OperationsTable({
                     {statusLabel(op.status)}
                   </Pill>
                 </Td>
-                {isAdmin && ff && (
+                {isAdmin && (
                   <Td className="font-mono text-xs text-mute">
-                    {ff.money(op.monthlyRecurringRevenue)}
+                    <FinancialValue
+                      kind="currency"
+                      value={op.monthlyRecurringRevenue}
+                    />
                   </Td>
                 )}
                 <Td>

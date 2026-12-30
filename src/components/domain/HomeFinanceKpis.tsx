@@ -2,7 +2,8 @@ import Link from "next/link";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
 import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary";
-import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
+import { FinancialGoalShortLabel } from "@/components/financial-privacy/FinancialGoalShortLabel";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
 
@@ -21,8 +22,8 @@ function FinanceMetricLink({
 }: {
   href: string;
   label: string;
-  value: string;
-  hint?: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
   variant?: "critical";
 }) {
   return (
@@ -44,24 +45,19 @@ export function HomeFinanceKpisDisplay({
   cashFlow,
   dre,
   overdueCount,
-  cashBalanceLabel,
-  dreNetProfitLabel,
-}: DisplayProps & {
-  cashBalanceLabel: string;
-  dreNetProfitLabel: string;
-}) {
+}: DisplayProps) {
   return (
     <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-w-4xl">
       <FinanceMetricLink
         href="/admin/financeiro"
         label="Caixa hoje"
-        value={cashBalanceLabel}
+        value={<FinancialValue kind="currency" value={cashFlow.balance} />}
       />
       <FinanceMetricLink
         href="/admin/financeiro"
         label="Lucro líquido do mês"
-        value={dreNetProfitLabel}
-        hint="Meta R$ 25k"
+        value={<FinancialValue kind="currency" value={dre.netProfit} />}
+        hint={<FinancialGoalShortLabel value={dre.monthlyProfitGoal} />}
         {...(dre.netProfit < 0 ? { variant: "critical" as const } : {})}
       />
       <Link
@@ -87,10 +83,9 @@ export async function HomeFinanceKpis({
   competenceYm: string;
   overdueCount: number;
 }) {
-  const [cashFlow, dre, ff] = await Promise.all([
+  const [cashFlow, dre] = await Promise.all([
     loadRealCashFlowSummary(asOf),
     loadDreCompetenceSummary(competenceYm),
-    getFinancialFormatters(),
   ]);
 
   return (
@@ -98,8 +93,6 @@ export async function HomeFinanceKpis({
       cashFlow={cashFlow}
       dre={dre}
       overdueCount={overdueCount}
-      cashBalanceLabel={ff.money(cashFlow.balance)}
-      dreNetProfitLabel={ff.money(dre.netProfit)}
     />
   );
 }

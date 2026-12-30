@@ -1,21 +1,20 @@
+"use client";
+
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
 import { formatDateBR } from "@/lib/utils/date";
-import type { FinancialFormatters } from "@/lib/financial-privacy/formatters";
 
 type Props = {
   dre: DreCompetenceSummary;
   cashFlow?: RealCashFlowSummary & { asOf: string };
-  /** Visão geral: só DRE e meta, sem repetir projeção +30d do caixa. */
   dreOnly?: boolean;
-  ff: FinancialFormatters;
 };
 
 export function AdminFinanceClarityPanel({
   dre,
   cashFlow,
   dreOnly = false,
-  ff,
 }: Props): React.JSX.Element {
   const goalPct = Math.min(100, Math.max(0, dre.goalPercent));
 
@@ -42,31 +41,52 @@ export function AdminFinanceClarityPanel({
       >
         <MetricCard
           label="Receita (competência)"
-          value={ff.money(dre.revenue)}
+          value={<FinancialValue kind="currency" value={dre.revenue} />}
         />
-        <MetricCard label="Custos (competência)" value={ff.money(dre.costs)} />
+        <MetricCard
+          label="Custos (competência)"
+          value={<FinancialValue kind="currency" value={dre.costs} />}
+        />
         <MetricCard
           label="Lucro líquido (competência)"
-          value={ff.money(dre.netProfit)}
+          value={<FinancialValue kind="currency" value={dre.netProfit} />}
           accent="ok"
         />
         {!dreOnly && cashFlow ? (
           <MetricCard
             label="Saldo caixa +30d"
-            value={ff.money(cashFlow.projected30dBalance)}
-            hint={`entradas ${ff.money(cashFlow.projected30dIn)} · saídas ${ff.money(cashFlow.projected30dOut)}`}
+            value={
+              <FinancialValue
+                kind="currency"
+                value={cashFlow.projected30dBalance}
+              />
+            }
+            hint={
+              <span>
+                entradas{" "}
+                <FinancialValue kind="currency" value={cashFlow.projected30dIn} /> ·
+                saídas{" "}
+                <FinancialValue kind="currency" value={cashFlow.projected30dOut} />
+              </span>
+            }
           />
         ) : null}
       </div>
 
       <div data-testid="profit-goal-thermometer" className="space-y-2">
-        <div className="flex justify-between text-sm text-ink">
+        <div className="flex justify-between text-sm text-ink flex-wrap gap-2">
           <span>
-            Meta de lucro líquido ({ff.money(dre.monthlyProfitGoal)}/mês)
+            Meta de lucro líquido (
+            <FinancialValue kind="currency" value={dre.monthlyProfitGoal} />
+            /mês)
           </span>
           <span>
-            {ff.financialPercent(dre.goalPercent, 1)} · gap{" "}
-            {ff.money(dre.goalGap)}
+            <FinancialValue
+              kind="percent"
+              value={dre.goalPercent}
+              fractionDigits={1}
+            />{" "}
+            · gap <FinancialValue kind="currency" value={dre.goalGap} />
           </span>
         </div>
         <div className="h-2 rounded-full bg-cream-paper border border-line overflow-hidden">
@@ -87,8 +107,8 @@ function MetricCard({
   accent,
 }: {
   label: string;
-  value: string;
-  hint?: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
   accent?: "ok";
 }): React.JSX.Element {
   return (

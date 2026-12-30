@@ -9,10 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { readFinancialHiddenFromCookie } from "@/lib/financial-privacy/cookie-client";
 import {
-  persistFinancialHiddenPreference,
-  readFinancialHiddenFromStorage,
-} from "@/lib/financial-privacy/read-storage";
+  FINANCIAL_VALUES_HIDDEN_STORAGE_KEY,
+} from "@/lib/financial-privacy/constants";
+import { persistFinancialHiddenPreference } from "@/lib/financial-privacy/read-storage";
 
 type FinancialPrivacyContextValue = {
   hidden: boolean;
@@ -35,11 +36,19 @@ export function FinancialPrivacyProvider({
 }: Props): React.JSX.Element {
   const [hidden, setHiddenState] = useState(initialHidden);
 
-  useEffect(() => {
-    const fromStorage = readFinancialHiddenFromStorage();
-    setHiddenState(fromStorage);
-    persistFinancialHiddenPreference(fromStorage);
+  const syncFromCookie = useCallback(() => {
+    setHiddenState(readFinancialHiddenFromCookie());
   }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === FINANCIAL_VALUES_HIDDEN_STORAGE_KEY || e.key === null) {
+        syncFromCookie();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [syncFromCookie]);
 
   const setHidden = useCallback((next: boolean) => {
     setHiddenState(next);

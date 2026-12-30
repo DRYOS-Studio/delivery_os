@@ -7,21 +7,25 @@ import {
 export function readFinancialHiddenFromStorage(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(FINANCIAL_VALUES_HIDDEN_STORAGE_KEY) === "1";
+    return (
+      window.localStorage.getItem(FINANCIAL_VALUES_HIDDEN_STORAGE_KEY) === "1"
+    );
   } catch {
     return false;
   }
 }
 
-export function writeFinancialHiddenToStorage(hidden: boolean): void {
+export function writeFinancialHiddenToStorage(hidden: boolean): boolean {
+  if (typeof window === "undefined") return false;
   try {
     if (hidden) {
       window.localStorage.setItem(FINANCIAL_VALUES_HIDDEN_STORAGE_KEY, "1");
     } else {
       window.localStorage.removeItem(FINANCIAL_VALUES_HIDDEN_STORAGE_KEY);
     }
+    return true;
   } catch {
-    /* quota / privado */
+    return false;
   }
 }
 
@@ -35,14 +39,8 @@ export function writeFinancialHiddenCookie(hidden: boolean): void {
   }
 }
 
+/** Cookie é a fonte de verdade; localStorage é espelho opcional. */
 export function persistFinancialHiddenPreference(hidden: boolean): void {
-  writeFinancialHiddenToStorage(hidden);
   writeFinancialHiddenCookie(hidden);
-  if (typeof document !== "undefined") {
-    if (hidden) {
-      document.documentElement.dataset.financialValuesHidden = "true";
-    } else {
-      delete document.documentElement.dataset.financialValuesHidden;
-    }
-  }
+  writeFinancialHiddenToStorage(hidden);
 }

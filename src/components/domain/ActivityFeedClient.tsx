@@ -17,21 +17,13 @@ import {
   type ActivityFilterCategory,
   type ActivityListFilters,
 } from "@/lib/utils/activity-filters";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import {
   formatActivityActorLabel,
+  formatActivityFieldJson,
   formatActivitySentence,
   groupActivityEventsForDisplay,
 } from "@/lib/utils/activity-format";
-
-function formatJson(v: unknown): string {
-  if (v === null || v === undefined) return "—";
-  if (typeof v === "string") return v;
-  try {
-    return JSON.stringify(v, null, 0);
-  } catch {
-    return String(v);
-  }
-}
 
 type Props = {
   scope: ActivityFeedScope;
@@ -55,6 +47,12 @@ export function ActivityFeedClient({
   const [context, setContext] = useState(initialContext);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const financialHidden = useFinancialValuesHidden();
+
+  const formatContext = useMemo(
+    () => ({ ...context, financialHidden }),
+    [context, financialHidden],
+  );
 
   const displayEvents = useMemo(() => {
     const base = readable ? groupActivityEventsForDisplay(events) : events;
@@ -164,12 +162,12 @@ export function ActivityFeedClient({
                 </time>
                 {readable ? (
                   <p className="text-sm text-ink flex-1 min-w-[12rem]">
-                    {formatActivitySentence(e, context)}
+                    {formatActivitySentence(e, formatContext)}
                   </p>
                 ) : (
                   <>
                     <span className="text-sm font-medium text-ink">
-                      {formatActivityActorLabel(e, context)}
+                      {formatActivityActorLabel(e, formatContext)}
                     </span>
                     <span className="text-sm text-ink-soft">
                       {e.action}
@@ -186,13 +184,17 @@ export function ActivityFeedClient({
                     <span className="text-mute uppercase tracking-wide text-[10px]">
                       Antes
                     </span>
-                    <p className="text-ink-soft mt-0.5">{formatJson(e.oldValue)}</p>
+                    <p className="text-ink-soft mt-0.5">
+                      {formatActivityFieldJson(e, "old", financialHidden, context)}
+                    </p>
                   </div>
                   <div>
                     <span className="text-mute uppercase tracking-wide text-[10px]">
                       Depois
                     </span>
-                    <p className="text-ink-soft mt-0.5">{formatJson(e.newValue)}</p>
+                    <p className="text-ink-soft mt-0.5">
+                      {formatActivityFieldJson(e, "new", financialHidden, context)}
+                    </p>
                   </div>
                 </div>
               ) : null}

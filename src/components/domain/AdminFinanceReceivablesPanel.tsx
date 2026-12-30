@@ -1,5 +1,6 @@
 "use client";
 
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -16,8 +17,6 @@ import {
 import { matchesDefaultFinanceMonthView } from "@/lib/utils/admin-finance-view";
 import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
 import { formatDateBR } from "@/lib/utils/date";
-import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
-import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Pill";
 
@@ -38,7 +37,6 @@ export function AdminFinanceReceivablesPanel({
   summary,
   clientOptions,
 }: Props): React.JSX.Element {
-  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -176,13 +174,13 @@ export function AdminFinanceReceivablesPanel({
                     {formatDateBR(r.dueDate)}
                   </td>
                   <td className="px-3 py-2 text-right font-mono">
-                    {formatMoneyBR(r.netDue, { hidden })}
+                    <FinancialValue kind="currency" value={r.netDue} />
                   </td>
                   <td className="px-3 py-2 text-right font-mono">
-                    {formatMoneyBR(r.paidAmount ?? 0, { hidden })}
+                    <FinancialValue kind="currency" value={r.paidAmount ?? 0} />
                   </td>
                   <td className="px-3 py-2 text-right font-mono font-semibold">
-                    {formatMoneyBR(r.openAmount, { hidden })}
+                    <FinancialValue kind="currency" value={r.openAmount} />
                   </td>
                   <td className="px-3 py-2">
                     <Pill variant={overdue ? "critical" : r.effectiveStatus === "paga" ? "sage" : "warning"}>
@@ -318,7 +316,6 @@ function Metric({
   hint?: string;
   critical?: boolean;
 }): React.JSX.Element {
-  const hidden = useFinancialValuesHidden();
 
   return (
     <div className="bg-card border border-line rounded p-4">
@@ -326,7 +323,7 @@ function Metric({
       <p
         className={`font-display text-2xl font-semibold ${critical ? "text-critical" : "text-ink"}`}
       >
-        {formatMoneyBR(value, { hidden })}
+        <FinancialValue kind="currency" value={value} />
       </p>
       {hint && <p className="text-[10px] text-mute mt-1">{hint}</p>}
     </div>

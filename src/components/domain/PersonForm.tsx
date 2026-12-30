@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { Button } from "@/components/ui/Button";
 import {
   archivePersonAction,
@@ -459,8 +460,8 @@ function DerivedRateHint({
   const rate = c / (h * 4);
   return (
     <p className="font-mono text-[10px] text-mute -mt-2">
-      Taxa derivada: R$ {rate.toFixed(2)}/h ({h}h/sem × 4 sem ={" "}
-      {(h * 4).toFixed(1)}h/mês)
+      Taxa derivada: <FinancialValue kind="currency" value={rate} />
+      /h ({h}h/sem × 4 sem = {(h * 4).toFixed(1)}h/mês)
     </p>
   );
 }

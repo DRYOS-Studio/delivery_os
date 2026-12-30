@@ -103,13 +103,6 @@ function jsonScalar(v: unknown): unknown {
   return v;
 }
 
-function formatPercent(v: unknown): string | null {
-  if (typeof v === "number" && Number.isFinite(v)) return `${v}%`;
-  if (typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim()))
-    return `${v.trim()}%`;
-  return null;
-}
-
 function formatDateValue(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const d = /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -189,9 +182,20 @@ function resolveEntityName(
     }
   }
 
-  const pct = formatPercent(v);
-  if (pct && (fieldKey?.includes("pct") || fieldKey?.includes("rate"))) {
-    return pct;
+  if (
+    fieldKey &&
+    (fieldKey.includes("pct") || fieldKey.includes("rate"))
+  ) {
+    const pctOpts = ctx.financialHidden
+      ? { hidden: true as const, fractionDigits: 1 as const }
+      : { fractionDigits: 1 as const };
+    if (typeof v === "number" && Number.isFinite(v)) {
+      return formatFinancialPercent(v, pctOpts);
+    }
+    if (typeof v === "string") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return formatFinancialPercent(n, pctOpts);
+    }
   }
 
   const dateFmt = formatDateValue(v);
@@ -231,7 +235,27 @@ function resolveEntityName(
     }
   }
 
-  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+  if (typeof v === "number" && Number.isFinite(v)) {
+    const moneyKeys = [
+      "amount",
+      "monthly_recurring_revenue",
+      "monthly_fixed_cost",
+      "hourly_rate",
+      "monthly_compensation",
+      "net_due",
+      "paid_amount",
+      "discount_amount",
+    ];
+    if (fieldKey && moneyKeys.includes(fieldKey)) {
+      return formatMoneyBR(
+        v,
+        ctx.financialHidden ? { hidden: true as const } : undefined,
+      );
+    }
+    return String(v);
+  }
+
+  if (typeof v === "string" || typeof v === "boolean") {
     return String(v);
   }
 
@@ -369,22 +393,8 @@ function formatOperationCostSentence(
     return `${actor} alterou comissão ${meta.category}: ${before} → ${after}`;
   }
   if (event.action === "updated" && event.fieldKey === "amount") {
-    const before = resolveEntityName("amount", event.oldValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
-    const after = resolveEntityName("amount", event.newValue, {
-      persons: {},
-      frentes: {},
-      operations: {},
-      clients: {},
-      areas: {},
-      profileNames: {},
-    });
+    const before = resolveEntityName("amount", event.oldValue, ctx);
+    const after = resolveEntityName("amount", event.newValue, ctx);
     return `${actor} alterou custo ${meta.category}: ${before} → ${after}`;
   }
   if (event.action === "updated" && event.fieldKey === "category") {
@@ -502,6 +512,19 @@ function formatFieldUpdateSentence(
   const subject = subjectTypeLabel(event.subjectType);
 
   return `${actor} alterou ${field} de ${subject}: ${before} → ${after}`;
+}
+
+/** Valor de campo para modo técnico (old/new), respeitando privacidade financeira. */
+export function formatActivityFieldJson(
+  event: ActivityEventRow,
+  side: "old" | "new",
+  hidden: boolean,
+  ctx: ActivityFormatContext,
+): string {
+  const raw = side === "old" ? event.oldValue : event.newValue;
+  if (raw === null || raw === undefined) return "—";
+  const merged: ActivityFormatContext = { ...ctx, financialHidden: hidden };
+  return resolveEntityName(event.fieldKey, raw, merged);
 }
 
 /** Frase principal em modo legível. */

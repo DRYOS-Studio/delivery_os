@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
+import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { MetricCard, metricStatusPillLabel } from "@/components/ui/MetricCard";
 import { Pill } from "@/components/ui/Pill";
 import type { ClientChargeHighlight } from "@/lib/client-financial/charge-highlight";
@@ -11,19 +15,13 @@ import {
   recurringMarginPillVariant,
   recurringMarginProjectedPillVariant,
 } from "@/lib/client-financial/recurring-margin-display";
-import {
-  formatRecurringMarginPct,
-  type RecurringMarginResult,
-} from "@/lib/client-financial/recurring-margin";
+import type { RecurringMarginResult } from "@/lib/client-financial/recurring-margin";
 import { formatTenureLabel } from "@/lib/utils/client-financial-helpers";
 import { formatDateBR } from "@/lib/utils/date";
-import { formatMoneyBR } from "@/lib/utils/money";
-
 type Props = {
   clientId: string;
   financial: EnrichedClientFinancialSummary;
   compact?: boolean;
-  financialHidden: boolean;
 };
 
 /** CAC e Recebido/CAC só no bloco “Mais detalhes” quando há CAC cadastrado. */
@@ -41,20 +39,13 @@ export function ClientFinancialOverview({
   clientId,
   financial,
   compact = false,
-  financialHidden,
 }: Props): React.JSX.Element {
   if (compact) {
-    return (
-      <ClientFinancialCompact
-        financial={financial}
-        financialHidden={financialHidden}
-      />
-    );
+    return <ClientFinancialCompact financial={financial} />;
   }
 
   const tenureLabel = formatTenureLabel(financial.tenureStartDate);
   const margin = financial.recurringMargin;
-  const moneyOpts = { hidden: financialHidden };
 
   return (
     <section className="mb-7" data-testid="client-financial-overview">
@@ -79,13 +70,21 @@ export function ClientFinancialOverview({
           </p>
           <p className="mt-1 text-mute">
             Soma dos contratos vigentes:{" "}
-            {formatMoneyBR(financial.contractMonthlyTotal, moneyOpts)} · MRR nas
-            operações: {formatMoneyBR(financial.mrrTotal, moneyOpts)}
+            <FinancialValue
+              kind="currency"
+              value={financial.contractMonthlyTotal}
+            />{" "}
+            · MRR nas operações:{" "}
+            <FinancialValue kind="currency" value={financial.mrrTotal} />
             {financial.contractMrrDelta !== null && (
               <>
                 {" "}
                 (diferença{" "}
-                {formatMoneyBR(financial.contractMrrDelta, moneyOpts)})
+                <FinancialValue
+                  kind="currency"
+                  value={financial.contractMrrDelta}
+                />
+                )
               </>
             )}
             .{" "}
@@ -102,22 +101,18 @@ export function ClientFinancialOverview({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <MetricCard
           label="MRR"
-          value={formatMoneyBR(financial.mrrTotal, moneyOpts)}
+          value={<FinancialValue kind="currency" value={financial.mrrTotal} />}
           variant="sage"
           hint="Operações ativas"
         />
         <RecurringMarginCard
           margin={margin}
           internalMonthlyCost={financial.internalMonthlyCost}
-          financialHidden={financialHidden}
         />
-        <ChargeHighlightCard
-          highlight={financial.chargeHighlight}
-          financialHidden={financialHidden}
-        />
+        <ChargeHighlightCard highlight={financial.chargeHighlight} />
         <MetricCard
           label="Total recebido"
-          value={formatMoneyBR(financial.ltvReceived, moneyOpts)}
+          value={<FinancialValue kind="currency" value={financial.ltvReceived} />}
           variant="sage"
           hint={
             tenureLabel
@@ -145,10 +140,7 @@ export function ClientFinancialOverview({
         </summary>
         <div className="px-4 pb-4 pt-0 space-y-4 text-sm border-t border-line">
           {margin.kind === "ok" && (
-            <MarginBreakdownSection
-              margin={margin}
-              financialHidden={financialHidden}
-            />
+            <MarginBreakdownSection margin={margin} />
           )}
 
           <FinancialDetailsBlock title="Parcelas futuras previstas">
@@ -161,7 +153,7 @@ export function ClientFinancialOverview({
                 {financial.plannedFutureCharges.map((c, i) => (
                   <li key={`${c.dueDate}-${c.chargeType}-${i}`}>
                     {formatDateBR(c.dueDate)} ·{" "}
-                    {formatMoneyBR(c.amount, moneyOpts)} ·{" "}
+                    <FinancialValue kind="currency" value={c.amount} /> ·{" "}
                     {CHARGE_TYPE_LABEL[c.chargeType] ?? c.chargeType}
                   </li>
                 ))}
@@ -172,7 +164,9 @@ export function ClientFinancialOverview({
           {showCacInFinancialDetails(financial.cacTotal) && (
             <FinancialDetailsBlock title="CAC">
               <p className="text-xs text-ink-soft">
-                CAC {formatMoneyBR(financial.cacTotal, moneyOpts)} · Recebido /
+                CAC{" "}
+                <FinancialValue kind="currency" value={financial.cacTotal} /> ·
+                Recebido /
                 CAC{" "}
                 {financial.ltvCacRatio !== null
                   ? `${financial.ltvCacRatio.toLocaleString("pt-BR", {
@@ -208,20 +202,20 @@ function FinancialDetailsBlock({
 function RecurringMarginCard({
   margin,
   internalMonthlyCost,
-  financialHidden,
 }: {
   margin: RecurringMarginResult;
   internalMonthlyCost: number | null;
-  financialHidden: boolean;
 }): React.JSX.Element {
-  const moneyOpts = { hidden: financialHidden };
+  const financialHidden = useFinancialValuesHidden();
   const marginDisplayOpts = { financialHidden };
 
   if (margin.kind === "internal") {
     return (
       <MetricCard
         label="Custo interno mensal"
-        value={formatMoneyBR(internalMonthlyCost ?? 0, moneyOpts)}
+        value={
+          <FinancialValue kind="currency" value={internalMonthlyCost ?? 0} />
+        }
         hint="Cliente interno DRYOS"
       />
     );
@@ -247,8 +241,13 @@ function RecurringMarginCard({
     );
   }
 
-  const hintParts: string[] = [
-    formatRecurringMarginPct(margin.pct, moneyOpts),
+  const hintParts: React.ReactNode[] = [
+    <FinancialValue
+      key="pct"
+      kind="percent"
+      value={margin.pct}
+      fractionDigits={1}
+    />,
     "antes dos custos internos da Dryos",
   ];
   if (!margin.hasDirectCost) {
@@ -260,7 +259,11 @@ function RecurringMarginCard({
   );
   if (margin.projected) {
     hintParts.push(
-      `Projetada ${formatMoneyBR(margin.projected.value, moneyOpts)} a partir de ${formatDateBR(margin.projected.effectiveFrom)}`,
+      <span key="proj">
+        Projetada{" "}
+        <FinancialValue kind="currency" value={margin.projected.value} /> a
+        partir de {formatDateBR(margin.projected.effectiveFrom)}
+      </span>,
     );
   }
 
@@ -282,27 +285,30 @@ function RecurringMarginCard({
         </div>
       </div>
       <p className="font-display font-semibold text-ink text-2xl md:text-3xl break-words">
-        {formatMoneyBR(margin.value, moneyOpts)}
+        <FinancialValue kind="currency" value={margin.value} />
       </p>
-      <p className="text-xs text-mute">{hintParts.join(" · ")}</p>
+      <p className="text-xs text-mute">
+        {hintParts.map((part, i) => (
+          <span key={i}>
+            {i > 0 ? " · " : null}
+            {part}
+          </span>
+        ))}
+      </p>
     </div>
   );
 }
 
 function ChargeHighlightCard({
   highlight,
-  financialHidden,
 }: {
   highlight: ClientChargeHighlight;
-  financialHidden: boolean;
 }): React.JSX.Element {
-  const moneyOpts = { hidden: financialHidden };
-
   if (highlight.kind === "overdue") {
     return (
       <MetricCard
         label="Em atraso"
-        value={formatMoneyBR(highlight.amount, moneyOpts)}
+        value={<FinancialValue kind="currency" value={highlight.amount} />}
         variant="warning"
         hint="Cobranças com vencimento ultrapassado"
       />
@@ -312,7 +318,7 @@ function ChargeHighlightCard({
     return (
       <MetricCard
         label="Próxima cobrança"
-        value={formatMoneyBR(highlight.amount, moneyOpts)}
+        value={<FinancialValue kind="currency" value={highlight.amount} />}
         hint={formatDateBR(highlight.dueDate)}
       />
     );
@@ -328,12 +334,9 @@ function ChargeHighlightCard({
 
 function MarginBreakdownSection({
   margin,
-  financialHidden,
 }: {
   margin: Extract<RecurringMarginResult, { kind: "ok" }>;
-  financialHidden: boolean;
 }): React.JSX.Element {
-  const moneyOpts = { hidden: financialHidden };
   const b = margin.breakdown;
   const directOnly = b.directCosts - b.allocations;
   const lines = [
@@ -354,12 +357,20 @@ function MarginBreakdownSection({
               {row.sign ? `${row.sign} ` : ""}
               {row.label}
             </span>
-            <span className="text-ink">{formatMoneyBR(row.value, moneyOpts)}</span>
+            <span className="text-ink">
+              <FinancialValue kind="currency" value={row.value} />
+            </span>
           </li>
         ))}
         <li className="flex justify-between gap-4 pt-1 border-t border-line text-ink">
           <span>Em % do MRR</span>
-          <span>{formatRecurringMarginPct(margin.pct, moneyOpts)}</span>
+          <span>
+            <FinancialValue
+              kind="percent"
+              value={margin.pct}
+              fractionDigits={1}
+            />
+          </span>
         </li>
       </ul>
     </FinancialDetailsBlock>
@@ -369,13 +380,12 @@ function MarginBreakdownSection({
 export function RecurringMarginListIndicators({
   margin,
   withMarginLabelPrefix = false,
-  financialHidden,
 }: {
   margin: RecurringMarginResult;
   /** Só no compacto mobile; a coluna da tabela já tem o título. */
   withMarginLabelPrefix?: boolean;
-  financialHidden: boolean;
 }): React.JSX.Element {
+  const financialHidden = useFinancialValuesHidden();
   const marginDisplayOpts = { financialHidden };
   const projectedHint = formatRecurringMarginProjectedListHint(
     margin,
@@ -399,29 +409,33 @@ export function RecurringMarginListIndicators({
 
 export function ClientFinancialCompact({
   financial,
-  financialHidden,
 }: {
   financial: EnrichedClientFinancialSummary;
-  financialHidden: boolean;
 }): React.JSX.Element {
-  const moneyOpts = { hidden: financialHidden };
   const margin = financial.recurringMargin;
   return (
     <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-mute">
-      <span>MRR {formatMoneyBR(financial.mrrTotal, moneyOpts)}</span>
+      <span>
+        MRR <FinancialValue kind="currency" value={financial.mrrTotal} />
+      </span>
       <span aria-hidden>·</span>
-      <span>Total recebido {formatMoneyBR(financial.ltvReceived, moneyOpts)}</span>
+      <span>
+        Total recebido{" "}
+        <FinancialValue kind="currency" value={financial.ltvReceived} />
+      </span>
       <span aria-hidden>·</span>
       {margin.kind === "internal" ? (
         <span>
           Custo interno{" "}
-          {formatMoneyBR(financial.internalMonthlyCost ?? 0, moneyOpts)}
+          <FinancialValue
+            kind="currency"
+            value={financial.internalMonthlyCost ?? 0}
+          />
         </span>
       ) : (
         <RecurringMarginListIndicators
           margin={margin}
           withMarginLabelPrefix
-          financialHidden={financialHidden}
         />
       )}
       {financial.contractMrrMismatch && (

@@ -1,7 +1,10 @@
+"use client";
+
 import Link from "next/link";
+import { FinancialGoalShortLabel } from "@/components/financial-privacy/FinancialGoalShortLabel";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { MetricCard } from "@/components/ui/MetricCard";
 import type { DashboardSummary } from "@/lib/db/queries/dashboard";
-import { getFinancialFormatters } from "@/lib/financial-privacy/formatters";
 
 type HomeFinanceKpis = {
   cashBalance: number;
@@ -23,8 +26,8 @@ function FinanceMetricLink({
 }: {
   href: string;
   label: string;
-  value: string;
-  hint?: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
   variant?: "critical";
 }) {
   return (
@@ -42,9 +45,7 @@ function FinanceMetricLink({
   );
 }
 
-export async function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
-  const ff = isAdmin && finance ? await getFinancialFormatters() : null;
-
+export function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
   return (
     <div
       className={`grid grid-cols-2 md:grid-cols-3 gap-3 ${
@@ -59,18 +60,20 @@ export async function HomeKpiStrip({ summary, isAdmin, finance }: Props) {
         {...(summary.frentesStale > 0 ? { variant: "warning" as const } : {})}
       />
       <MetricCard label="Tasks abertas" value={summary.openTasks} />
-      {isAdmin && finance && ff && (
+      {isAdmin && finance && (
         <>
           <FinanceMetricLink
             href="/admin/financeiro"
             label="Caixa hoje"
-            value={ff.money(finance.cashBalance)}
+            value={<FinancialValue kind="currency" value={finance.cashBalance} />}
           />
           <FinanceMetricLink
             href="/admin/financeiro"
             label="Lucro líquido do mês"
-            value={ff.money(finance.dreNetProfit)}
-            hint="Meta R$ 25k"
+            value={
+              <FinancialValue kind="currency" value={finance.dreNetProfit} />
+            }
+            hint={<FinancialGoalShortLabel value={25_000} />}
             {...(finance.dreNetProfit < 0
               ? { variant: "critical" as const }
               : {})}

@@ -1,5 +1,6 @@
 "use client";
 
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import {
@@ -7,8 +8,6 @@ import {
   generateLiabilityPayableAction,
 } from "@/lib/actions/financial-liabilities";
 import type { FinancialLiabilityRow } from "@/lib/db/queries/financial-liabilities";
-import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
-import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 
 type Props = {
@@ -20,7 +19,6 @@ export function AdminFinancialLiabilitiesPanel({
   rows,
   defaultCompetenceYm,
 }: Props): React.JSX.Element {
-  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +65,7 @@ export function AdminFinancialLiabilitiesPanel({
         <p className="text-sm text-mute">
           Saldo devedor total (ativos):{" "}
           <span className="text-ink font-medium">
-            {formatMoneyBR(totalDebt, { hidden })}
+            <FinancialValue kind="currency" value={totalDebt} />
           </span>
         </p>
       </div>
@@ -144,7 +142,7 @@ export function AdminFinancialLiabilitiesPanel({
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line/60">
                 <td className="p-2">{r.name}</td>
-                <td className="p-2">{formatMoneyBR(r.remainingBalance, { hidden })}</td>
+                <td className="p-2"><FinancialValue kind="currency" value={r.remainingBalance} /></td>
                 <td className="p-2">{r.status}</td>
                 <td className="p-2 text-right">
                   {r.status === "ativo" ? (

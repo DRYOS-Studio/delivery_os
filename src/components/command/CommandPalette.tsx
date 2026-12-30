@@ -318,7 +318,7 @@ function CommandPaletteDialog({
     }
     const base = rowsFromInitial(recents, shortcuts);
     if (!isAdmin) return base;
-    return [{ kind: "financial_privacy" as const }, ...base];
+    return [...base, { kind: "financial_privacy" as const }];
   }, [showingSearch, result, staleResult, recents, shortcuts, isAdmin]);
 
   const dimmed = showingSearch && searching;

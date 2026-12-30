@@ -11,8 +11,7 @@ import {
   type ClientChargeDiscountKind,
 } from "@/lib/utils/client-charge-amount";
 import { Button } from "@/components/ui/Button";
-import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
-import { formatMoneyBR } from "@/lib/utils/money";
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { canSetChargeBillingStatus } from "@/lib/utils/client-charge-rules";
 
 const inputCn =
@@ -31,7 +30,6 @@ export function ClientChargeForm({
   charge,
   operationOptions,
 }: Props): React.JSX.Element {
-  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,7 +146,7 @@ export function ClientChargeForm({
         <p className="text-sm text-mute">
           Valor líquido:{" "}
           <span className="font-mono text-ink font-semibold">
-            {formatMoneyBR(previewNet, { hidden })}
+            <FinancialValue kind="currency" value={previewNet} />
           </span>
         </p>
         {canEditBillingStatus && (

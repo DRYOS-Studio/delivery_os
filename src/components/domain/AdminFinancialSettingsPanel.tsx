@@ -1,12 +1,11 @@
 "use client";
 
+import { FinancialValue } from "@/components/financial-privacy/FinancialValue";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { updateFinancialSettingsAction } from "@/lib/actions/financial-settings";
 import type { FinancialSettingsRow } from "@/lib/db/queries/financial-settings";
 import { formatDateBR } from "@/lib/utils/date";
-import { useFinancialValuesHidden } from "@/components/financial-privacy/FinancialPrivacyProvider";
-import { formatMoneyBR } from "@/lib/utils/money";
 import { Button } from "@/components/ui/Button";
 
 type Props = {
@@ -16,7 +15,6 @@ type Props = {
 export function AdminFinancialSettingsPanel({
   settings,
 }: Props): React.JSX.Element {
-  const hidden = useFinancialValuesHidden();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
@@ -50,7 +48,7 @@ export function AdminFinancialSettingsPanel({
       </div>
       {settings.initialCashDate && settings.initialCashBalance !== null && (
         <p className="text-sm text-ink">
-          Atual: {formatMoneyBR(settings.initialCashBalance, { hidden })} em{" "}
+          Atual: <FinancialValue kind="currency" value={settings.initialCashBalance} /> em{" "}
           {formatDateBR(settings.initialCashDate)}
         </p>
       )}

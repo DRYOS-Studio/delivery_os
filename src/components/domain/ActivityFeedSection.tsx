@@ -2,7 +2,6 @@ import type { ActivityEventRow } from "@/lib/db/queries/activity";
 import { buildActivityFormatContext } from "@/lib/db/queries/activity-resolve";
 import { ActivityFeedClient } from "@/components/domain/ActivityFeedClient";
 import type { ActivityFeedScope } from "@/lib/actions/activity-feed";
-import { getServerFinancialValuesHidden } from "@/lib/financial-privacy/server";
 import type { ActivityFormatContext } from "@/lib/utils/activity-format";
 
 function mapToRecord(m: Map<string, string>): Record<string, string> {
@@ -12,10 +11,7 @@ function mapToRecord(m: Map<string, string>): Record<string, string> {
 async function serializeContext(
   events: ActivityEventRow[],
 ): Promise<ActivityFormatContext> {
-  const [ctx, financialHidden] = await Promise.all([
-    buildActivityFormatContext(events),
-    getServerFinancialValuesHidden(),
-  ]);
+  const ctx = await buildActivityFormatContext(events);
   return {
     persons: mapToRecord(ctx.persons),
     frentes: mapToRecord(ctx.frentes),
@@ -23,7 +19,6 @@ async function serializeContext(
     clients: mapToRecord(ctx.clients),
     areas: mapToRecord(ctx.areas),
     profileNames: mapToRecord(ctx.profileNames),
-    financialHidden,
   };
 }
 
