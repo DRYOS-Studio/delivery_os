@@ -2,8 +2,9 @@
 
 import { ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
+import { PortalFloatingSurface } from "@/components/ui/PortalFloatingSurface";
 import { useTaskStatusCatalog } from "@/components/domain/TaskStatusCatalogContext";
 import { changeTaskStatusAction } from "@/lib/actions/tasks";
 import type { TaskKind, TaskStatus } from "@/lib/db/queries/tasks";
@@ -34,7 +35,8 @@ export function StatusLineControl({
   const catalog = useTaskStatusCatalog();
   const router = useRouter();
   const menuId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
   const [displayStatus, setDisplayStatus] = useState<TaskStatus>(currentStatus);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -48,23 +50,23 @@ export function StatusLineControl({
   const picks = listStatusPickOptions(displayStatus, catalog, taskKind);
   const showMenu = cycleNext === null && picks.length > 0;
 
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+
+  const focusMenuItem = useCallback((index: number) => {
+    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      '[role="menuitem"]',
+    );
+    items?.[index]?.focus();
+  }, []);
+
   useEffect(() => {
-    if (!menuOpen) return;
-    function onPointer(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
+    if (menuOpen) {
+      requestAnimationFrame(() => focusMenuItem(0));
     }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
+  }, [menuOpen, focusMenuItem]);
 
   async function pickStatus(next: TaskStatus) {
     if (pending) return;
@@ -83,6 +85,7 @@ export function StatusLineControl({
       };
     }
     setPending(false);
+    triggerRef.current?.focus();
     if (result.ok) {
       onStatusCommitted?.(next);
       router.refresh();
@@ -112,9 +115,41 @@ export function StatusLineControl({
 
   const currentLabel = statusLabel(displayStatus, catalog);
 
+  function onTriggerKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setMenuOpen((v) => !v);
+    }
+    if (e.key === "ArrowDown" && !menuOpen) {
+      e.preventDefault();
+      setMenuOpen(true);
+    }
+  }
+
+  function onMenuKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeMenu();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      '[role="menuitem"]',
+    );
+    if (!items?.length) return;
+    e.preventDefault();
+    const active = document.activeElement;
+    let idx = Array.from(items).indexOf(active as HTMLButtonElement);
+    if (idx < 0) idx = 0;
+    else if (e.key === "ArrowDown") idx = Math.min(idx + 1, items.length - 1);
+    else idx = Math.max(idx - 1, 0);
+    focusMenuItem(idx);
+  }
+
   return (
-    <div ref={rootRef} className="relative flex flex-col items-center gap-1">
+    <div className="flex flex-col items-center gap-1">
       <button
+        ref={triggerRef}
         type="button"
         id={`${menuId}-trigger`}
         disabled={pending}
@@ -122,6 +157,7 @@ export function StatusLineControl({
         aria-expanded={menuOpen}
         aria-controls={`${menuId}-menu`}
         onClick={() => setMenuOpen((v) => !v)}
+        onKeyDown={onTriggerKeyDown}
         title={`${currentLabel} — escolher status`}
         className={cn(
           "inline-flex items-center justify-center gap-0.5 w-7 h-7 text-mute hover:text-ink transition-colors",
@@ -131,19 +167,26 @@ export function StatusLineControl({
         <span className="sr-only">Status: {currentLabel}</span>
         <ChevronDown className="w-5 h-5" strokeWidth={1.75} aria-hidden />
       </button>
-      {menuOpen ? (
+      <PortalFloatingSurface
+        open={menuOpen}
+        anchorRef={triggerRef}
+        onDismiss={closeMenu}
+        className="rounded py-1 text-left"
+      >
         <ul
+          ref={menuRef}
           id={`${menuId}-menu`}
           role="menu"
           aria-labelledby={`${menuId}-trigger`}
-          className="absolute top-full z-20 mt-1 min-w-[11rem] max-w-[16rem] rounded border border-line bg-card shadow-md py-1 text-left"
+          onKeyDown={onMenuKeyDown}
+          className="w-max max-w-[calc(100vw-16px)] whitespace-nowrap py-0"
         >
           {picks.map((opt) => (
             <li key={opt.key} role="none">
               <button
                 type="button"
                 role="menuitem"
-                className="w-full px-3 py-1.5 text-sm text-ink-soft hover:bg-surface text-left"
+                className="block w-full px-3 py-1.5 text-sm text-ink-soft hover:bg-surface text-left whitespace-nowrap"
                 onClick={() => void pickStatus(opt.key)}
               >
                 {opt.label}
@@ -151,7 +194,7 @@ export function StatusLineControl({
             </li>
           ))}
         </ul>
-      ) : null}
+      </PortalFloatingSurface>
       {inlineError ? (
         <p
           role="alert"

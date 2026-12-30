@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/ui/Avatar";
 import { Pill, type PillVariant } from "@/components/ui/Pill";
 import { DeleteTaskButton } from "@/components/domain/DeleteTaskButton";
-import { StatusCycleButton } from "@/components/domain/StatusCycleButton";
+import { StatusLineControl } from "@/components/domain/StatusLineControl";
 import type { TaskRow } from "@/lib/db/queries/tasks";
 import { getInitials } from "@/lib/utils/initials";
 import { assigneeDisplayName } from "@/lib/utils/task-assignees";
@@ -69,7 +69,7 @@ export function TaskListItem({
     >
       <div className="flex items-center gap-3 md:contents">
         <div className="md:col-span-1 md:flex md:justify-center shrink-0">
-          <StatusCycleButton
+          <StatusLineControl
             taskId={task.id}
             taskTitle={task.title}
             currentStatus={task.status}
