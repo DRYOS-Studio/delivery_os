@@ -1,4 +1,4 @@
--- Aplicar manualmente no Supabase ANTES do deploy que lê commissionHeadline / recurringCommissionEstimate.
+-- Aplicar manualmente no Supabase ANTES do deploy que lê commissionRules / recurringCommissionEstimate.
 -- Aditiva: corrige próximo pagamento (ignora vencidos) e expõe percentual/prazo ao parceiro sem liberar operation_financials no cliente.
 
 CREATE OR REPLACE FUNCTION public._partner_portal_commission_rules_json(

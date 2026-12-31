@@ -6,7 +6,6 @@ import {
   formatPartnerCommissionMonthLabel,
   isPartnerCommissionFixedMonthly,
   isPartnerCommissionOneTime,
-  partnerCommissionEndLabel,
   partnerCommissionRulePhase,
   type PartnerCommissionDisplayPick,
 } from "@/lib/utils/partner-portal-commission-display";
@@ -17,6 +16,22 @@ type Props = {
   className?: string;
 };
 
+function CommissionEndPhrase({
+  endedAt,
+}: {
+  endedAt: string | null;
+}): React.JSX.Element {
+  if (endedAt) {
+    return (
+      <>
+        {" · Comissão até "}
+        {formatPartnerCommissionMonthLabel(endedAt)}
+      </>
+    );
+  }
+  return <>{" · Sem data final definida"}</>;
+}
+
 export function PartnerCommissionRuleLine({
   rule,
   todayYmd,
@@ -24,18 +39,35 @@ export function PartnerCommissionRuleLine({
 }: Props): React.JSX.Element {
   const phase = partnerCommissionRulePhase(rule, todayYmd);
 
+  if (isPartnerCommissionOneTime(rule)) {
+    return <span className={className}>Comissão única</span>;
+  }
+
   if (isPartnerCommissionFixedMonthly(rule)) {
+    if (phase === "future" && rule.startedAt) {
+      return (
+        <span className={className}>
+          Comissão fixa mensal a partir de{" "}
+          {formatPartnerCommissionMonthLabel(rule.startedAt)}
+        </span>
+      );
+    }
+    if (phase === "ended" && rule.endedAt) {
+      return (
+        <span className={className}>
+          Comissão fixa mensal encerrada em{" "}
+          {formatPartnerCommissionMonthLabel(rule.endedAt)}
+        </span>
+      );
+    }
     return (
       <span className={className}>
         Comissão fixa mensal:{" "}
         <FinancialValue kind="currency" value={rule.fixedMonthlyAmount} />
         /mês
+        <CommissionEndPhrase endedAt={rule.endedAt} />
       </span>
     );
-  }
-
-  if (isPartnerCommissionOneTime(rule)) {
-    return <span className={className}>Comissão única</span>;
   }
 
   if (phase === "future" && rule.startedAt) {
@@ -60,9 +92,12 @@ export function PartnerCommissionRuleLine({
 
   return (
     <span className={className}>
-      <FinancialValue kind="percent" value={rule.commissionPercent} />
-      {" · Comissão até "}
-      {partnerCommissionEndLabel(rule.endedAt)}
+      <FinancialValue
+        kind="percent"
+        value={rule.commissionPercent}
+        fractionDigits={0}
+      />
+      <CommissionEndPhrase endedAt={rule.endedAt} />
     </span>
   );
 }
