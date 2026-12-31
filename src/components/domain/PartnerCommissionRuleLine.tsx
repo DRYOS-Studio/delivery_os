@@ -95,7 +95,7 @@ export function PartnerCommissionRuleLine({
       <FinancialValue
         kind="percent"
         value={rule.commissionPercent}
-        fractionDigits={0}
+        maximumFractionDigits={3}
       />
       <CommissionEndPhrase endedAt={rule.endedAt} />
     </span>

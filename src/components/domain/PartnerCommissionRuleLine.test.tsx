@@ -71,9 +71,19 @@ afterEach(() => {
 });
 
 describe("PartnerCommissionRuleLine — percentual", () => {
-  it("sem endedAt: texto visível exato", () => {
+  it("sem endedAt: texto visível exato (10%)", () => {
     renderLine(percentRule(), false);
     expect(container.textContent).toBe("10% · Sem data final definida");
+  });
+
+  it("7,5% sem arredondar", () => {
+    renderLine(percentRule({ commissionPercent: 7.5 }), false);
+    expect(container.textContent).toBe("7,5% · Sem data final definida");
+  });
+
+  it("0,4% sem arredondar para zero", () => {
+    renderLine(percentRule({ commissionPercent: 0.4 }), false);
+    expect(container.textContent).toBe("0,4% · Sem data final definida");
   });
 
   it("sem endedAt: texto oculto exato", () => {
