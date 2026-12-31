@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
+import { filterPendingNotifications } from "@/lib/notifications/dedup";
 import { resolveOperationWebhookFromDb } from "@/lib/notifications/webhook-resolve";
 
 const STALE_DAYS_THRESHOLD = 7;
-const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type StaleFrenteToNotify = {
   frente_id: string;
@@ -48,7 +48,7 @@ function pickOne<T>(v: T | T[] | null): T | null {
 
 /**
  * Lista frentes paradas (actionable_status_since > 7 dias) cuja Operação tem
- * webhook configurado e que ainda não foram notificadas nas últimas 24h.
+ * webhook configurado e que ainda não receberam notificação com sucesso hoje.
  */
 export async function listStaleFrentesPendingNotification(
   supabase: SupabaseClient<Database>,
@@ -113,22 +113,10 @@ export async function listStaleFrentesPendingNotification(
     });
   }
 
-  if (candidates.length === 0) return [];
-
-  // 3. Filtra os já notificados na janela de dedup
-  const dedupSince = new Date(Date.now() - DEDUP_WINDOW_MS).toISOString();
-  const ids = candidates.map((c) => c.frente_id);
-  const { data: recent, error: e2 } = await supabase
-    .from("notifications_log")
-    .select("subject_id")
-    .eq("event_type", "frente_stale")
-    .in("subject_id", ids)
-    .gt("sent_at", dedupSince);
-
-  if (e2) {
-    throw new Error(`detector.frente_stale.dedup: ${e2.message}`);
-  }
-
-  const blocked = new Set((recent ?? []).map((r) => r.subject_id));
-  return candidates.filter((c) => !blocked.has(c.frente_id));
+  return filterPendingNotifications(
+    supabase,
+    "frente_stale",
+    candidates,
+    (c) => c.frente_id,
+  );
 }

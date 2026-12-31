@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import type { NotificationPayload, SubjectKind } from "./types";
+import { todayIsoDateSP } from "./dedup";
 import { checkWebhookUrl } from "./webhook-url";
 
 const TIMEOUT_MS = 10_000;
@@ -39,7 +40,12 @@ export async function dispatch(
     try {
       const res = await fetch(input.webhookUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          // Igual em toda tentativa do mesmo alerta no dia: o destino descarta a
+          // repetição quando recebeu mas não respondeu a tempo.
+          "Idempotency-Key": `${input.payload.event}:${input.subjectId}:${todayIsoDateSP()}`,
+        },
         body: JSON.stringify(input.payload),
         signal: AbortSignal.timeout(TIMEOUT_MS),
         // Sem seguir redirect: um webhook legítimo não redireciona, e seguir

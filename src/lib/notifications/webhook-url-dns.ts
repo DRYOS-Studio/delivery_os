@@ -5,6 +5,9 @@ import {
   WEBHOOK_URL_PROBLEM_MESSAGE,
 } from "@/lib/notifications/webhook-url";
 
+/** dns.lookup não aceita AbortSignal nem tem limite próprio. */
+export const DNS_LOOKUP_TIMEOUT_MS = 5_000;
+
 export type WebhookUrlValidationProblem = WebhookUrlProblem | "dns_private" | "dns_failed";
 
 export const WEBHOOK_DNS_PROBLEM_MESSAGE: Record<WebhookUrlValidationProblem, string> = {
@@ -54,14 +57,25 @@ export async function validateWebhookDestinationUrl(
   }
 
   const hostname = url.hostname;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const records = await lookup(hostname, { all: true, verbatim: true });
+    const records = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("dns_timeout")),
+          DNS_LOOKUP_TIMEOUT_MS,
+        );
+      }),
+    ]);
     if (!records.length) return "dns_failed";
     for (const r of records) {
       if (isPrivateResolvedIp(r.address)) return "dns_private";
     }
   } catch {
     return "dns_failed";
+  } finally {
+    clearTimeout(timer);
   }
 
   return null;

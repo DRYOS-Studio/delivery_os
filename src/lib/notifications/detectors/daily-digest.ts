@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { getTaskStatusCatalog } from "@/lib/db/queries/task-statuses";
 import { openStatusKeys } from "@/lib/tasks/task-status-catalog";
+import { startOfTodaySP, todayIsoDateSP } from "@/lib/notifications/dedup";
 import { detectSlaBreach } from "@/lib/notifications/detectors/sla-breach";
 import {
   type DailyDigestData,
@@ -13,13 +14,6 @@ import { resolveGlobalDigestWebhook } from "@/lib/notifications/webhook-resolve"
 const DIGEST_SUBJECT_ID = "00000000-0000-0000-0000-000000000001";
 const STALE_DAYS_THRESHOLD = DAILY_DIGEST_STALE_DAYS;
 const DUE_SOON_DAYS = DAILY_DIGEST_DUE_SOON_DAYS;
-
-/** Data civil (YYYY-MM-DD) em America/Sao_Paulo — alinhada a `due_date` (date). */
-export function todayIsoDateSP(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-  }).format(new Date());
-}
 
 function addDaysIso(base: string, days: number): string {
   const parts = base.split("-").map((p) => Number(p));
@@ -76,21 +70,22 @@ function pickOne<T>(v: T | T[] | null): T | null {
 }
 
 /**
- * Verifica se já enviamos o digest nas últimas ~20h (dedup por `subject_id` fixo).
+ * O resumo já foi entregue (2xx) hoje, no dia civil de São Paulo? Falha não conta.
+ * Erro de leitura lança: responder "não" reenviaria o resumo a cada execução.
  */
 export async function dailyDigestAlreadySent(
   supabase: SupabaseClient<Database>,
-  windowMs: number = 20 * 60 * 60 * 1000,
 ): Promise<boolean> {
-  const since = new Date(Date.now() - windowMs).toISOString();
   const { data, error } = await supabase
     .from("notifications_log")
     .select("id")
     .eq("event_type", "daily_digest")
     .eq("subject_id", DIGEST_SUBJECT_ID)
-    .gt("sent_at", since)
+    .gte("sent_at", startOfTodaySP())
+    .gte("response_status", 200)
+    .lt("response_status", 300)
     .limit(1);
-  if (error) return false;
+  if (error) throw new Error(`daily_digest.dedup: ${error.message}`);
   return (data ?? []).length > 0;
 }
 

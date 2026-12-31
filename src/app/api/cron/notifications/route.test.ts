@@ -61,11 +61,11 @@ describe("GET /api/cron/notifications", () => {
     expect(mocks.dispatch).not.toHaveBeenCalled();
   });
 
-  it("com destinos lentos, corta alertas, ainda envia o resumo e fica abaixo de 60 s", async () => {
+  it("com frentes lentas, o SLA sai primeiro, o resumo ainda sai e fica abaixo de 60 s", async () => {
     const res = await call({ authorization: "Bearer test-cron-secret" });
     const body = await res.json();
-    expect(body.stale).toEqual({ detected: 10, success: 3, failed: 0 });
-    expect(body.sla).toEqual({ detected: 1, success: 0, failed: 0 });
+    expect(body.stale).toEqual({ detected: 10, success: 2, failed: 0 });
+    expect(body.sla).toEqual({ detected: 1, success: 1, failed: 0 });
     expect(body.daily_digest.success).toBe(1);
     expect(Date.now() - START).toBeLessThan(60_000);
     expect(mocks.batch).toHaveBeenCalledWith(
