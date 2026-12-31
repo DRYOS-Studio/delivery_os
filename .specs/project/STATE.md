@@ -35,6 +35,8 @@ Anteriormente: `operation-members` — COMPLETE (issue #80, PRs #81 + #82 + #83)
 2. Crons passam ao `pg_cron` (SQL em `docs/migrations-pending/`). As rotas param de iniciar envios aos 25 s e 35 s porque o host corta em 60 s.
 3. Todos os segmentos dinâmicos de um mesmo nível usam o mesmo nome. `[taskId]` e `[tid]` juntos passavam no build e davam 500 em todas as rotas no `next start` e no artefato do Amplify (`src/app/dynamic-segments.test.ts`).
 4. `/api/mcp`, `/api/cron/*`, `/api/webhooks/*` e `/api/integrations/ntfy` saem do matcher do `src/proxy.ts` para não contar execução em dobro. As rotas do Google Calendar continuam nele porque autenticam por sessão.
+5. Fontes servidas de `src/fonts/`. O `next/font/google` falhava de forma intermitente no build quando o Google respondia URLs com `&` (vercel/next.js#99114), inclusive no primeiro build do Amplify.
+6. `after()` e promessa solta foram medidos no Amplify em 2026-12-30: 12 s de trabalho após a resposta terminaram em 5 de 5 chamadas. O WhatsApp de atribuição fica como está.
 
 ### AD-020: Diagnóstico de Gestão em 13 dimensões integrado ao cadastro do cliente (2026-10-16)
 

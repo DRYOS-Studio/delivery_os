@@ -21,7 +21,7 @@ Os dois convivem de propósito; não "corrija" um pro outro.
 | Auth / Storage | Supabase |
 | Estilo | Tailwind 4 (CSS-first via `@theme`) + shadcn/ui customizado |
 | Ícones / gráficos | Lucide React · Recharts |
-| Tipografia | Funnel Display + Onest + JetBrains Mono via `next/font/google` |
+| Tipografia | Funnel Display + Onest + JetBrains Mono servidas de `src/fonts/` (`next/font/local`) |
 | Hospedagem | AWS Amplify Hosting (Gen 3) — `amplify.jsonc` |
 
 Integrações que o sistema **não** substitui: Bitwarden (senhas), Tally

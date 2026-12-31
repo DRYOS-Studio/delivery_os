@@ -1,27 +1,29 @@
 import type { Metadata } from "next";
-import { Funnel_Display, Onest, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { FinancialPrivacyInlineScript } from "@/components/financial-privacy/FinancialPrivacyInlineScript";
 import { FinancialPrivacyProvider } from "@/components/financial-privacy/FinancialPrivacyProvider";
 import { getServerFinancialValuesHidden } from "@/lib/financial-privacy/server";
 import "../styles/globals.css";
 
-const funnelDisplay = Funnel_Display({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// Servidas do repo: next/font/google baixa as fontes no build, e o Turbopack falha
+// quando o Google responde URLs com "&" (vercel/next.js#99114).
+const funnelDisplay = localFont({
+  src: "../fonts/funnel-display.woff2",
+  weight: "300 800",
   variable: "--font-funnel-display",
   display: "swap",
 });
 
-const onest = Onest({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const onest = localFont({
+  src: "../fonts/onest.woff2",
+  weight: "100 900",
   variable: "--font-onest",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const jetbrainsMono = localFont({
+  src: "../fonts/jetbrains-mono.woff2",
+  weight: "100 800",
   variable: "--font-jetbrains-mono",
   display: "swap",
 });

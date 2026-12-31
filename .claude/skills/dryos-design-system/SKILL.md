@@ -130,7 +130,7 @@ body.dark {
   --color-ok-bg: var(--ok-bg);
 
   /* Fontes → classes font-display/body/mono. As vars `--font-funnel-display`,
-     `--font-onest`, `--font-jetbrains-mono` vêm do next/font/google no layout. */
+     `--font-onest`, `--font-jetbrains-mono` vêm do next/font/local no layout. */
   --font-display: var(--font-funnel-display);
   --font-body: var(--font-onest);
   --font-mono: var(--font-jetbrains-mono);
@@ -162,25 +162,11 @@ body.dark {
 Carregar via `next/font` em `src/app/layout.tsx`:
 
 ```typescript
-import { Funnel_Display, Onest, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local'; // next/font/google quebra o build de forma intermitente
 
-const funnelDisplay = Funnel_Display({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-display',
-});
-
-const onest = Onest({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-body',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
-  variable: '--font-mono',
-});
+const funnelDisplay = localFont({ src: '../fonts/funnel-display.woff2', weight: '300 800', variable: '--font-funnel-display', display: 'swap' });
+const onest = localFont({ src: '../fonts/onest.woff2', weight: '100 900', variable: '--font-onest', display: 'swap' });
+const jetbrainsMono = localFont({ src: '../fonts/jetbrains-mono.woff2', weight: '100 800', variable: '--font-jetbrains-mono', display: 'swap' });
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

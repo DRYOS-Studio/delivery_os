@@ -111,7 +111,7 @@ Detalhes completos em `docs/prd.md` seção 04.
 | Estilo | Tailwind 4 (CSS-first via `@theme`) + shadcn/ui customizado |
 | Ícones | Lucide React |
 | Gráficos | Recharts |
-| Tipografia | Funnel Display + Onest + JetBrains Mono (Google Fonts) |
+| Tipografia | Funnel Display + Onest + JetBrains Mono (servidas de `src/fonts/`) |
 | Hospedagem | AWS Amplify Hosting (Gen 3) |
 | Cofre senhas | Bitwarden Teams (API) |
 | Formulários | Tally (webhook) |

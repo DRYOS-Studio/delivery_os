@@ -11,8 +11,7 @@ Supabase (banco, auth, storage) não muda.
    (`src/lib/integrations/task-webhooks/schedule-dispatch.ts`) para destinos reais.
 4. **Produção.** Merge com OK, domínio, SQLs de `docs/migrations-pending/` e URLs externas.
 
-## Em aberto
+## Medido
 
-- `after()` e o envio de WhatsApp em `notifyTaskAssignedWhatsAppFireAndForget` rodam depois da resposta, e a
-  documentação da AWS lida não diz se isso é suportado. Medir no preview. Se o envio se perder, o WhatsApp
-  passa para antes da resposta.
+- Trabalho após a resposta (`after()` e promessa solta, como em `notifyTaskAssignedWhatsAppFireAndForget`): 12 s
+  completos em 5 de 5 chamadas no preview, em 2026-12-30. Não foi medido além de 12 s.
