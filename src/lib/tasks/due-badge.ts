@@ -3,7 +3,10 @@
  * vencimento é DATE sem fuso (AAAA-MM-DD), então a conta é feita em dias de
  * calendário, nunca com `new Date("AAAA-MM-DD")` (que vira UTC e erra o dia).
  */
-import { isCalendarDate } from "@/lib/utils/calendar-date";
+import {
+  calendarDateInTimeZone,
+  isCalendarDate,
+} from "@/lib/utils/calendar-date";
 import type { TaskStatus } from "@/lib/db/queries/tasks";
 import {
   defaultTaskStatusCatalog,
@@ -33,16 +36,7 @@ export function calendarDaysBetween(from: string, to: string): number {
   return Math.round(dayNumber(to) - dayNumber(from));
 }
 
-/** AAAA-MM-DD de `now` no fuso informado (ex.: hoje em São Paulo no servidor UTC). */
-export function calendarDateInTimeZone(now: Date, timeZone: string): string {
-  // en-CA formata como AAAA-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
+export { calendarDateInTimeZone } from "@/lib/utils/calendar-date";
 
 export const TASKS_TIME_ZONE = "America/Sao_Paulo";
 

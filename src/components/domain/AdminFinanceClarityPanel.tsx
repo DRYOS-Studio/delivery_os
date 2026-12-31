@@ -32,7 +32,7 @@ export function AdminFinanceClarityPanel({
         <p className="text-sm text-mute">
           {dreOnly
             ? `Competência ${dre.competenceYm}: receita, custos e lucro líquido do mês.`
-            : `Competência ${dre.competenceYm}: receita e custos do mês. Caixa real liquidado até ${cashFlow ? formatDateBR(cashFlow.asOf) : "—"} com projeção +30 dias.`}
+            : `Competência ${dre.competenceYm}: receita e custos do mês. Caixa real liquidado até ${cashFlow ? formatDateBR(cashFlow.asOf) : "—"} com projeção até o último dia do mês selecionado.`}
         </p>
       </div>
 

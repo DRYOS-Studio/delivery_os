@@ -65,7 +65,7 @@ export function resolveCommissionCashFlowDate(
   );
 }
 
-function disbursementOutFromResolved(row: CommissionDisbursementRow): {
+export function disbursementOutFromResolved(row: CommissionDisbursementRow): {
   date: string;
   amount: number;
   projected: boolean;
@@ -201,20 +201,46 @@ export function collectCommissionUpcomingEvents(
   asOf: string,
   windowEnd: string,
 ): CashFlowUpcomingEvent[] {
+  return collectCommissionEventsInInclusiveRange(rows, asOf, windowEnd, {
+    excludeSettledOnOrBeforeAsOf: true,
+    asOf,
+  });
+}
+
+/** Eventos de comissão com data civil em [windowStart, windowEnd]. */
+export function collectCommissionEventsInInclusiveRange(
+  rows: CommissionDisbursementRow[],
+  windowStart: string,
+  windowEnd: string,
+  opts?: { excludeSettledOnOrBeforeAsOf?: boolean; asOf?: string },
+): CashFlowUpcomingEvent[] {
   const events: CashFlowUpcomingEvent[] = [];
+  const excludeBefore =
+    opts?.excludeSettledOnOrBeforeAsOf === true ? (opts.asOf ?? windowStart) : null;
+
   for (const row of rows) {
     const out = disbursementOutFromResolved(row);
     if (!out) continue;
-    if (out.projected === false) {
-      if (out.date <= asOf || out.date > windowEnd) continue;
-    } else if (out.date <= asOf || out.date > windowEnd) {
+    if (out.date < windowStart || out.date > windowEnd) continue;
+    if (
+      excludeBefore &&
+      out.projected === false &&
+      out.date <= excludeBefore
+    ) {
+      continue;
+    }
+    if (
+      excludeBefore &&
+      out.projected &&
+      out.date <= excludeBefore
+    ) {
       continue;
     }
     events.push({
       date: out.date,
       amount: out.amount,
       direction: "out",
-      label: "Comissão prevista",
+      label: out.projected ? "Comissão prevista" : "Comissão paga",
       kind: "commission",
       sourceKey: `commission:${row.id}`,
     });

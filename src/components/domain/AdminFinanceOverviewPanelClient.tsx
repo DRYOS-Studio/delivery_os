@@ -10,7 +10,7 @@ import type { FinancialSettingsRow } from "@/lib/db/queries/financial-settings";
 import type { FinanceOverviewAlert } from "@/lib/utils/admin-finance-overview-alerts";
 import type { DreCompetenceSummary } from "@/lib/utils/dre-competence";
 import type { RealCashFlowSummary } from "@/lib/utils/real-cash-flow";
-import { formatDateBR } from "@/lib/utils/date";
+import { formatDateBR, formatDateShortBR } from "@/lib/utils/date";
 
 type Props = {
   competenceYm: string;
@@ -26,31 +26,60 @@ function ProjectionHint({
 }: {
   cashFlow: RealCashFlowSummary;
 }): React.JSX.Element | string {
+  const comp = cashFlow.competenceMonthProjection;
   const das = cashFlow.upcomingEvents.filter((e) => e.kind === "das");
   const comm = cashFlow.upcomingEvents.filter(
     (e) => e.kind === "commission" || e.kind === "disbursement",
   );
-  const parts: React.ReactNode[] = [];
+  const extra: React.ReactNode[] = [];
   if (das.length > 0) {
     const total = das.reduce((s, e) => s + e.amount, 0);
-    parts.push(
+    extra.push(
       <span key="das">
-        DAS <FinancialValue kind="currency" value={total} /> na janela
+        DAS <FinancialValue kind="currency" value={total} /> no mês
       </span>,
     );
   }
   if (comm.length > 0) {
     const total = comm.reduce((s, e) => s + e.amount, 0);
-    parts.push(
+    extra.push(
       <span key="comm">
-        Comissões <FinancialValue kind="currency" value={total} /> na janela
+        Comissões <FinancialValue kind="currency" value={total} /> no mês
       </span>,
     );
   }
-  if (parts.length === 0) return "Projeção a partir do caixa de hoje";
+
+  if (comp) {
+    return (
+      <>
+        <span>
+          Saldo inicial{" "}
+          <FinancialValue kind="currency" value={comp.startBalance} /> ·
+          entradas{" "}
+          <FinancialValue kind="currency" value={cashFlow.projected30dIn} /> ·
+          saídas{" "}
+          <FinancialValue kind="currency" value={cashFlow.projected30dOut} /> ·
+          saldo final{" "}
+          <FinancialValue kind="currency" value={cashFlow.projected30dBalance} />
+        </span>
+        {extra.length > 0 ? (
+          <span>
+            {extra.map((p, i) => (
+              <span key={i}>
+                {i > 0 ? " · " : " · "}
+                {p}
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+
+  if (extra.length === 0) return "Projeção a partir do caixa de hoje";
   return (
     <>
-      {parts.map((p, i) => (
+      {extra.map((p, i) => (
         <span key={i}>
           {i > 0 ? " · " : null}
           {p}
@@ -95,7 +124,11 @@ export function AdminFinanceOverviewPanelClient({
           }
         />
         <KpiCard
-          label="Caixa projetado em 30 dias"
+          label={
+            cashFlow.competenceMonthProjection
+              ? `Caixa projetado em ${formatDateShortBR(cashFlow.competenceMonthProjection.windowEnd)}`
+              : "Caixa projetado em 30 dias"
+          }
           value={
             <FinancialValue kind="currency" value={cashFlow.projected30dBalance} />
           }

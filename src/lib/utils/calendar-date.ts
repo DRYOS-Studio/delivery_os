@@ -41,6 +41,23 @@ export function calendarDateLocalToday(): string {
   return `${y}-${m}-${day}`;
 }
 
+export const FINANCE_TIME_ZONE = "America/Sao_Paulo";
+
+/** AAAA-MM-DD de `now` no fuso informado (ex.: hoje em São Paulo no servidor UTC). */
+export function calendarDateInTimeZone(now: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/** “Hoje” financeiro/admin em America/Sao_Paulo (competência, atraso, asOf de caixa). */
+export function financeCalendarToday(now: Date = new Date()): string {
+  return calendarDateInTimeZone(now, FINANCE_TIME_ZONE);
+}
+
 /** Soma dias civis a uma data AAAA-MM-DD. */
 export function addCalendarDays(ymd: string, days: number): string {
   const [ys, ms, ds] = ymd.split("-").map(Number);

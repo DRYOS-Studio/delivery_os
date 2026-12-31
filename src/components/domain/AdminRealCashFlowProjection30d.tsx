@@ -25,6 +25,10 @@ type Props = {
   projected30dOut: number;
   projected30dBalance: number;
   upcomingEvents: CashFlowUpcomingEvent[];
+  /** Rótulo do fim da janela (ex.: 31/01); ausente usa projeção +30 dias. */
+  projectionEndLabel?: string;
+  /** Saldo no início da janela mensal (antes das entradas/saídas listadas). */
+  monthStartBalance?: number;
 };
 
 function kindPillVariant(
@@ -52,13 +56,18 @@ export function AdminRealCashFlowProjection30d({
   projected30dOut,
   projected30dBalance,
   upcomingEvents,
+  projectionEndLabel,
+  monthStartBalance,
 }: Props): React.JSX.Element {
   const [filter, setFilter] = useState<FilterMode>("all");
   const [expanded, setExpanded] = useState(false);
 
+  const runningStart =
+    monthStartBalance !== undefined ? monthStartBalance : startBalance;
+
   const rowsWithBalance = useMemo(
-    () => attachRunningBalances(startBalance, upcomingEvents),
-    [startBalance, upcomingEvents],
+    () => attachRunningBalances(runningStart, upcomingEvents),
+    [runningStart, upcomingEvents],
   );
 
   const nadir = useMemo(
@@ -97,7 +106,9 @@ export function AdminRealCashFlowProjection30d({
   <div className="sm:col-span-2 lg:col-span-4 border-t border-line pt-3 mt-1">
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <p className="text-xs text-mute uppercase tracking-wide">
-          Projeção 30 dias (após {formatDateBR(asOf)})
+          {projectionEndLabel
+            ? `Projeção até ${projectionEndLabel}`
+            : `Projeção 30 dias (após ${formatDateBR(asOf)})`}
         </p>
         {nadir ? (
           <span className="text-[11px] px-2 py-0.5 rounded border border-danger/30 bg-critical-bg text-danger tabular-nums">
@@ -107,10 +118,27 @@ export function AdminRealCashFlowProjection30d({
         ) : null}
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-3 mb-3">
+      <div
+        className={cn(
+          "grid gap-2 mb-3",
+          monthStartBalance !== undefined
+            ? "sm:grid-cols-2 lg:grid-cols-4"
+            : "sm:grid-cols-3",
+        )}
+      >
+        {monthStartBalance !== undefined ? (
+          <div className="rounded border border-line bg-surface/50 px-3 py-2">
+            <p className="text-[10px] text-mute uppercase tracking-wide">
+              Saldo inicial
+            </p>
+            <p className="text-sm font-medium text-ink tabular-nums">
+              <FinancialValue kind="currency" value={monthStartBalance} />
+            </p>
+          </div>
+        ) : null}
         <div className="rounded border border-line bg-surface/50 px-3 py-2">
           <p className="text-[10px] text-mute uppercase tracking-wide">
-            Entradas 30d
+            {projectionEndLabel ? "Entradas" : "Entradas 30d"}
           </p>
           <p className="text-sm font-medium text-ok tabular-nums">
             <FinancialValue kind="currency" value={projected30dIn} />
@@ -118,7 +146,7 @@ export function AdminRealCashFlowProjection30d({
         </div>
         <div className="rounded border border-line bg-surface/50 px-3 py-2">
           <p className="text-[10px] text-mute uppercase tracking-wide">
-            Saídas 30d
+            {projectionEndLabel ? "Saídas" : "Saídas 30d"}
           </p>
           <p className="text-sm font-medium text-warning tabular-nums">
             <FinancialValue kind="currency" value={projected30dOut} />
@@ -126,7 +154,9 @@ export function AdminRealCashFlowProjection30d({
         </div>
         <div className="rounded border border-line bg-surface/50 px-3 py-2">
           <p className="text-[10px] text-mute uppercase tracking-wide">
-            Saldo em 30d
+            {projectionEndLabel
+              ? `Saldo final (${projectionEndLabel})`
+              : "Saldo em 30d"}
           </p>
           <p
             className={cn(
@@ -141,7 +171,9 @@ export function AdminRealCashFlowProjection30d({
 
       {upcomingEvents.length === 0 ? (
         <p className="text-sm text-mute py-2">
-          Nenhum lançamento previsto na janela de 30 dias.
+          {projectionEndLabel
+            ? "Nenhum lançamento neste mês."
+            : "Nenhum lançamento previsto na janela de 30 dias."}
         </p>
       ) : (
         <>
@@ -194,11 +226,19 @@ export function AdminRealCashFlowProjection30d({
                       </td>
                       <td className="py-1.5 pr-2 text-ink align-top">
                         <span className="block">{ev.label}</span>
-                        <span className="sm:hidden mt-1 inline-block">
+                        <span className="flex flex-wrap gap-1 mt-1 sm:hidden">
                           <Pill variant={kindPillVariant(ev.kind)}>
                             {cashFlowKindDisplayLabel[ev.kind]}
                           </Pill>
+                          {ev.overdue ? (
+                            <Pill variant="critical">Atrasada</Pill>
+                          ) : null}
                         </span>
+                        {ev.overdue ? (
+                          <span className="hidden sm:inline-block mt-1">
+                            <Pill variant="critical">Atrasada</Pill>
+                          </span>
+                        ) : null}
                       </td>
                       <td
                         className={cn(

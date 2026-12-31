@@ -17,7 +17,7 @@ import { loadRealCashFlowSummary } from "@/lib/db/queries/real-cash-flow-summary
 import { loadDreCompetenceSummary } from "@/lib/db/queries/dre-competence-summary";
 import { listFinancialLiabilities } from "@/lib/db/queries/financial-liabilities";
 import { AdminFinancialLiabilitiesPanel } from "@/components/domain/AdminFinancialLiabilitiesPanel";
-import { calendarDateLocalToday } from "@/lib/utils/calendar-date";
+import { financeCalendarToday } from "@/lib/utils/calendar-date";
 import { resolveAdminFinanceNavigation } from "@/lib/utils/admin-finance-navigation";
 import { AdminFinanceSectionNav } from "@/components/domain/AdminFinanceSectionNav";
 import { AdminFinancePagarSubNav } from "@/components/domain/AdminFinancePagarSubNav";
@@ -36,7 +36,7 @@ export default async function AdminFinanceiroPage({
 }) {
   await requireAdmin();
   const params = await searchParams;
-  const asOf = calendarDateLocalToday();
+  const asOf = financeCalendarToday();
   const defaultCompetenceYm = asOf.slice(0, 7);
   const nav = resolveAdminFinanceNavigation(params, defaultCompetenceYm);
 
@@ -48,7 +48,12 @@ export default async function AdminFinanceiroPage({
         loadDreCompetenceSummary(nav.competenceYm),
         loadAdminReceivablesSummary(undefined, asOf),
         accountsPayablePromise.then((rows) =>
-          loadRealCashFlowSummary(asOf, undefined, rows),
+          loadRealCashFlowSummary(
+            asOf,
+            undefined,
+            rows,
+            nav.competenceYm,
+          ),
         ),
         accountsPayablePromise,
       ]);
