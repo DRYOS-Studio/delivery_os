@@ -17,17 +17,29 @@ describe("migration pendente portal parceiro", () => {
     expect(sql).toContain("America/Sao_Paulo");
   });
 
-  it("expõe metadados de comissão sem GRANT em operation_financials ao cliente", () => {
-    expect(sql).toContain("commissionHeadline");
+  it("expõe metadados estruturados de comissão sem percentual em texto", () => {
+    expect(sql).toContain("commissionRules");
+    expect(sql).toContain("commissionPercent");
+    expect(sql).toContain("startedAt");
     expect(sql).toContain("recurringCommissionEstimate");
+    expect(sql).not.toContain("_partner_portal_commission_headline");
+    expect(sql).not.toMatch(/'% · Comissão até '/);
     expect(sql).not.toMatch(
       /GRANT\s+SELECT\s+ON\s+public\.operation_financials\s+TO\s+authenticated/i,
     );
   });
 
-  it("helpers revogam execução de anon", () => {
+  it("helpers revogam execução de anon e authenticated", () => {
     expect(sql).toContain(
-      "REVOKE ALL ON FUNCTION public._partner_portal_recurring_commission_estimate(uuid) FROM anon",
+      "REVOKE ALL ON FUNCTION public._partner_portal_recurring_commission_estimate(uuid) FROM anon, authenticated",
     );
+    expect(sql).toContain(
+      "REVOKE ALL ON FUNCTION public._partner_portal_commission_rules_json(uuid, uuid, uuid) FROM anon, authenticated",
+    );
+  });
+
+  it("filtra commissionRules pela operação da indicação", () => {
+    expect(sql).toContain("pr.operation_id");
+    expect(sql).not.toContain("'operationId'");
   });
 });

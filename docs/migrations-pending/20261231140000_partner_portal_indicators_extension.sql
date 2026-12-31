@@ -3,7 +3,8 @@
 
 CREATE OR REPLACE FUNCTION public._partner_portal_commission_rules_json(
   p_partner_id uuid,
-  p_client_id uuid
+  p_client_id uuid,
+  p_operation_id uuid
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -20,9 +21,11 @@ AS $$
           public._partner_commission_effective_cost_mode(oc.commission_mode, oc.commission_percent),
           'percent'
         )::text,
+        'recurrence', oc.recurrence::text,
         'commissionPercent', oc.commission_percent,
         'fixedMonthlyAmount', oc.amount,
-        'headline', oc.label
+        'startedAt', CASE WHEN oc.started_at IS NULL THEN NULL ELSE oc.started_at::date END,
+        'endedAt', CASE WHEN oc.ended_at IS NULL THEN NULL ELSE oc.ended_at::date END
       )
       ORDER BY oc.started_at NULLS LAST, oc.id
     ),
@@ -33,87 +36,18 @@ AS $$
   WHERE oc.referral_partner_id = p_partner_id
     AND oc.category = 'comissoes'::public.operation_cost_category
     AND oc.voided_at IS NULL
-    AND op.client_id = p_client_id;
+    AND op.client_id = p_client_id
+    AND (
+      p_operation_id IS NOT NULL AND oc.operation_id = p_operation_id
+      OR p_operation_id IS NULL AND oc.operation_id IN (
+        SELECT o.id FROM public.operations o
+        WHERE o.client_id = p_client_id AND o.archived_at IS NULL
+      )
+    );
 $$;
 
-REVOKE ALL ON FUNCTION public._partner_portal_commission_rules_json(uuid, uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public._partner_portal_commission_rules_json(uuid, uuid) FROM anon;
-
-CREATE OR REPLACE FUNCTION public._partner_portal_commission_headline(
-  p_partner_id uuid,
-  p_client_id uuid,
-  p_operation_id uuid
-)
-RETURNS text
-LANGUAGE plpgsql
-STABLE
-SECURITY INVOKER
-SET search_path = public
-AS $$
-DECLARE
-  v_sp_today date := (timezone('America/Sao_Paulo', now()))::date;
-  v_count int;
-  v_rec record;
-BEGIN
-  SELECT count(*)::int
-  INTO v_count
-  FROM public.operation_costs oc
-  JOIN public.operations op ON op.id = oc.operation_id AND op.archived_at IS NULL
-  WHERE oc.referral_partner_id = p_partner_id
-    AND oc.category = 'comissoes'::public.operation_cost_category
-    AND oc.voided_at IS NULL
-    AND op.client_id = p_client_id
-    AND (p_operation_id IS NULL OR oc.operation_id = p_operation_id);
-
-  IF v_count = 0 THEN
-    RETURN NULL;
-  END IF;
-  IF v_count > 1 THEN
-    RETURN 'Mais de uma comissão';
-  END IF;
-
-  SELECT
-    oc.commission_percent,
-    oc.amount,
-    oc.started_at,
-    oc.ended_at,
-    oc.recurrence,
-    public._partner_commission_effective_cost_mode(oc.commission_mode, oc.commission_percent) AS eff_mode
-  INTO v_rec
-  FROM public.operation_costs oc
-  JOIN public.operations op ON op.id = oc.operation_id AND op.archived_at IS NULL
-  WHERE oc.referral_partner_id = p_partner_id
-    AND oc.category = 'comissoes'::public.operation_cost_category
-    AND oc.voided_at IS NULL
-    AND op.client_id = p_client_id
-    AND (p_operation_id IS NULL OR oc.operation_id = p_operation_id)
-  LIMIT 1;
-
-  IF v_rec.eff_mode = 'fixed_monthly'::public.operation_cost_commission_mode THEN
-    RETURN 'Comissão fixa mensal';
-  END IF;
-  IF v_rec.recurrence = 'unica'::public.cost_recurrence THEN
-    RETURN 'Comissão única';
-  END IF;
-  IF v_rec.started_at IS NOT NULL
-    AND date_trunc('month', v_rec.started_at)::date > date_trunc('month', v_sp_today)::date THEN
-    RETURN 'Comissão a partir de ' || to_char(v_rec.started_at, 'MM/YYYY');
-  END IF;
-  IF v_rec.ended_at IS NOT NULL
-    AND date_trunc('month', v_rec.ended_at)::date < date_trunc('month', v_sp_today)::date THEN
-    RETURN 'Comissão encerrada em ' || to_char(v_rec.ended_at, 'MM/YYYY');
-  END IF;
-  IF v_rec.commission_percent IS NULL THEN
-    RETURN 'Comissão não cadastrada';
-  END IF;
-
-  RETURN trim(to_char(v_rec.commission_percent, 'FM990D99')) || '% · Comissão até ' ||
-    COALESCE(to_char(v_rec.ended_at, 'MM/YYYY'), 'Sem data final definida');
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public._partner_portal_commission_headline(uuid, uuid, uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public._partner_portal_commission_headline(uuid, uuid, uuid) FROM anon;
+REVOKE ALL ON FUNCTION public._partner_portal_commission_rules_json(uuid, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._partner_portal_commission_rules_json(uuid, uuid, uuid) FROM anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public._partner_portal_recurring_commission_estimate(
   p_partner_id uuid
@@ -152,7 +86,7 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public._partner_portal_recurring_commission_estimate(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public._partner_portal_recurring_commission_estimate(uuid) FROM anon;
+REVOKE ALL ON FUNCTION public._partner_portal_recurring_commission_estimate(uuid) FROM anon, authenticated;
 
 -- Atualiza snapshot de comissão: % de referência dinâmico (6→10) e exclui custo fixo da projeção legada.
 
@@ -389,7 +323,6 @@ BEGIN
         jsonb_build_object(
           'referralId', r.referral_id,
           'clientId', r.client_id,
-          'operationId', r.operation_id,
           'clientName', r.client_name,
           'journeyStatus', r.journey_status,
           'lines', COALESCE(
@@ -463,15 +396,20 @@ BEGIN
 
   SELECT COALESCE(
     jsonb_agg(
-      elem || jsonb_build_object(
-        'commissionHeadline', public._partner_portal_commission_headline(
-          p_partner_id,
-          (elem->>'clientId')::uuid,
-          COALESCE((elem->>'operationId')::uuid, NULL)
-        ),
+      jsonb_build_object(
+        'referralId', elem->>'referralId',
+        'clientId', elem->>'clientId',
+        'clientName', elem->>'clientName',
+        'journeyStatus', elem->>'journeyStatus',
+        'lines', elem->'lines',
         'commissionRules', public._partner_portal_commission_rules_json(
           p_partner_id,
-          (elem->>'clientId')::uuid
+          (elem->>'clientId')::uuid,
+          (
+            SELECT pr.operation_id
+            FROM public.partner_referrals pr
+            WHERE pr.id = (elem->>'referralId')::uuid
+          )
         )
       )
       ORDER BY elem->>'clientName'

@@ -17,9 +17,11 @@ export type PartnerPortalCommissionRule = {
   costId: string;
   label: string;
   mode: string;
+  recurrence: string;
   commissionPercent: number | null;
   fixedMonthlyAmount: number | null;
-  headline: string;
+  startedAt: string | null;
+  endedAt: string | null;
 };
 
 export type PartnerPortalReferral = {
@@ -28,8 +30,6 @@ export type PartnerPortalReferral = {
   clientName: string;
   journeyStatus: ClientJourneyStatus;
   lines: PartnerPortalLine[];
-  /** Linha única de resumo (extensão RPC); omitida sem migration. */
-  commissionHeadline?: string | null;
   commissionRules?: PartnerPortalCommissionRule[];
 };
 
@@ -60,14 +60,15 @@ export type PartnerPortalRpcPayload = {
     clientId: string;
     clientName: string;
     journeyStatus: string;
-    commissionHeadline?: string | null;
     commissionRules?: Array<{
       costId: string;
       label: string;
       mode: string;
+      recurrence?: string;
       commissionPercent?: number | null;
       fixedMonthlyAmount?: number | null;
-      headline: string;
+      startedAt?: string | null;
+      endedAt?: string | null;
     }>;
     lines: Array<{
       kind: string;
@@ -135,14 +136,12 @@ export function mapPartnerPortalPayload(raw: PartnerPortalRpcPayload): PartnerPo
           paidAt: isoDate(l.paidAt),
         })),
       };
-      if (r.commissionHeadline !== undefined) {
-        referral.commissionHeadline = r.commissionHeadline;
-      }
       if (r.commissionRules) {
         referral.commissionRules = r.commissionRules.map((rule) => ({
           costId: rule.costId,
           label: rule.label,
           mode: rule.mode,
+          recurrence: rule.recurrence ?? "mensal",
           commissionPercent:
             rule.commissionPercent === null ||
             rule.commissionPercent === undefined
@@ -153,7 +152,8 @@ export function mapPartnerPortalPayload(raw: PartnerPortalRpcPayload): PartnerPo
             rule.fixedMonthlyAmount === undefined
               ? null
               : num(rule.fixedMonthlyAmount),
-          headline: rule.headline,
+          startedAt: isoDate(rule.startedAt ?? null),
+          endedAt: isoDate(rule.endedAt ?? null),
         }));
       }
       return referral;

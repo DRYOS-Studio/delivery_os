@@ -14,7 +14,7 @@ export function PartnerReferralWhatsAppButton({
   previewMode = false,
   className,
 }: Props): React.JSX.Element | null {
-  if (!href && !previewMode) return null;
+  if (!href) return null;
 
   if (previewMode) {
     return (

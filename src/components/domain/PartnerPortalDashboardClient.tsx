@@ -20,6 +20,11 @@ import {
   sumClientPending,
 } from "@/lib/utils/partner-portal-metrics";
 import { partnerCommissionLineStatus } from "@/lib/utils/partner-commission-line-status";
+import { pickPartnerCommissionDisplayRule } from "@/lib/utils/partner-portal-commission-display";
+import {
+  PartnerCommissionRuleLine,
+  PartnerCommissionSummaryLine,
+} from "@/components/domain/PartnerCommissionRuleLine";
 import { cn } from "@/lib/utils/cn";
 
 type Props = {
@@ -44,19 +49,6 @@ function kindLabel(kind: string): string {
     default:
       return kind;
   }
-}
-
-function commissionHeadlineForReferral(
-  ref: PartnerPortalSnapshot["referrals"][number],
-): string | null {
-  if (ref.commissionHeadline?.trim()) return ref.commissionHeadline.trim();
-  if (ref.commissionRules && ref.commissionRules.length === 1) {
-    return ref.commissionRules[0]?.headline ?? null;
-  }
-  if (ref.commissionRules && ref.commissionRules.length > 1) {
-    return "Mais de uma comissão";
-  }
-  return null;
 }
 
 export function PartnerPortalDashboardClient({
@@ -215,7 +207,9 @@ export function PartnerPortalDashboardClient({
               {sortedReferrals.map((ref) => {
                 const pending = sumClientPending(ref.lines);
                 const open = openClientId === ref.clientId;
-                const commissionLine = commissionHeadlineForReferral(ref);
+                const commissionPick = pickPartnerCommissionDisplayRule(
+                  ref.commissionRules,
+                );
                 return (
                   <li key={ref.referralId} className="min-w-0">
                     <button
@@ -240,9 +234,9 @@ export function PartnerPortalDashboardClient({
                           {partnerPortalJourneyLabel(ref.journeyStatus)}
                         </Pill>
                       </div>
-                      {commissionLine ? (
+                      {commissionPick.kind !== "none" ? (
                         <p className="text-sm text-mute break-words">
-                          {commissionLine}
+                          <PartnerCommissionSummaryLine pick={commissionPick} />
                         </p>
                       ) : null}
                       <p className="text-sm text-ink-soft">
@@ -320,33 +314,13 @@ function ClientHistory({
 
   return (
     <div className="bg-surface/40">
-      {rules && rules.length > 1 ? (
-        <ul className="px-4 pb-2 space-y-1 border-t border-line pt-2">
+      {rules && rules.length > 0 ? (
+        <ul className="px-4 pb-2 space-y-2 border-t border-line pt-2">
           {rules.map((rule) => (
             <li key={rule.costId} className="text-sm text-mute break-words">
-              {rule.headline}
-              {rule.mode === "percent" && rule.commissionPercent != null ? (
-                <>
-                  {" "}
-                  ·{" "}
-                  <FinancialValue
-                    kind="percent"
-                    value={rule.commissionPercent}
-                  />
-                </>
-              ) : null}
-              {rule.mode === "fixed_monthly" &&
-              rule.fixedMonthlyAmount != null ? (
-                <>
-                  {" "}
-                  ·{" "}
-                  <FinancialValue
-                    kind="currency"
-                    value={rule.fixedMonthlyAmount}
-                  />
-                  /mês
-                </>
-              ) : null}
+              <span className="text-ink-soft font-medium">{rule.label}</span>
+              {" · "}
+              <PartnerCommissionRuleLine rule={rule} />
             </li>
           ))}
         </ul>
