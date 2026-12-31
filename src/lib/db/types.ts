@@ -872,6 +872,15 @@ export type Database = {
           storage_path: string | null
           updated_at: string
           uploaded_by: string | null
+          zapsign_doc_token: string | null
+          zapsign_env: string | null
+          signature_status: string | null
+          signature_sent_at: string | null
+          signature_completed_at: string | null
+          signature_last_checked_at: string | null
+          signature_error: string | null
+          signed_file_sha256: string | null
+          original_storage_path: string | null
         }
         Insert: {
           client_id: string
@@ -898,6 +907,15 @@ export type Database = {
           storage_path?: string | null
           updated_at?: string
           uploaded_by?: string | null
+          zapsign_doc_token?: string | null
+          zapsign_env?: string | null
+          signature_status?: string | null
+          signature_sent_at?: string | null
+          signature_completed_at?: string | null
+          signature_last_checked_at?: string | null
+          signature_error?: string | null
+          signed_file_sha256?: string | null
+          original_storage_path?: string | null
         }
         Update: {
           client_id?: string
@@ -924,6 +942,15 @@ export type Database = {
           storage_path?: string
           updated_at?: string
           uploaded_by?: string | null
+          zapsign_doc_token?: string | null
+          zapsign_env?: string | null
+          signature_status?: string | null
+          signature_sent_at?: string | null
+          signature_completed_at?: string | null
+          signature_last_checked_at?: string | null
+          signature_error?: string | null
+          signed_file_sha256?: string | null
+          original_storage_path?: string | null
         }
         Relationships: [
           {
@@ -945,6 +972,56 @@ export type Database = {
             columns: ["operation_id"]
             isOneToOne: false
             referencedRelation: "operations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_contract_signers: {
+        Row: {
+          contract_id: string
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          order_group: number | null
+          role: string
+          sign_url: string
+          signed_at: string | null
+          status: string
+          zapsign_signer_token: string
+        }
+        Insert: {
+          contract_id: string
+          created_at?: string
+          email?: string | null
+          id?: string
+          name: string
+          order_group?: number | null
+          role: string
+          sign_url: string
+          signed_at?: string | null
+          status?: string
+          zapsign_signer_token: string
+        }
+        Update: {
+          contract_id?: string
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          order_group?: number | null
+          role?: string
+          sign_url?: string
+          signed_at?: string | null
+          status?: string
+          zapsign_signer_token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_client_contract_signers_contract"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "client_contracts"
             referencedColumns: ["id"]
           },
         ]
@@ -4436,6 +4513,45 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      zapsign_webhook_events: {
+        Row: {
+          created_at: string
+          dedupe_key: string
+          doc_token: string
+          error_message: string | null
+          event_type: string
+          id: string
+          payload: Json
+          processed_at: string | null
+          signer_token: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          dedupe_key: string
+          doc_token: string
+          error_message?: string | null
+          event_type: string
+          id?: string
+          payload: Json
+          processed_at?: string | null
+          signer_token?: string | null
+          status: string
+        }
+        Update: {
+          created_at?: string
+          dedupe_key?: string
+          doc_token?: string
+          error_message?: string | null
+          event_type?: string
+          id?: string
+          payload?: Json
+          processed_at?: string | null
+          signer_token?: string | null
+          status?: string
+        }
+        Relationships: []
       }
       villains: {
         Row: {

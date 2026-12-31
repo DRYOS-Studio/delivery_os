@@ -487,6 +487,17 @@ const BASE_MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_contract_signature_status",
+    access: "admin",
+    description:
+      "Status de assinatura ZapSign do contrato e signatários (sem links). Admin only.",
+    inputSchema: {
+      type: "object",
+      properties: { contract_id: { type: "string" } },
+      required: ["contract_id"],
+    },
+  },
+  {
     name: "update_client_contract",
     access: "admin",
     idempotent: true,

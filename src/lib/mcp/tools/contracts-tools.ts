@@ -289,6 +289,60 @@ export async function mcpCreateClientContract(
   return { ok: true, data: { id: data.id } };
 }
 
+export async function mcpGetContractSignatureStatus(
+  ctx: McpHandlerContext,
+  args: Record<string, unknown>,
+): Promise<
+  McpToolResult<{
+    contract_id: string;
+    contract_status: string;
+    signature_status: string | null;
+    signature_sent_at: string | null;
+    signature_completed_at: string | null;
+    signed_file_stored: boolean;
+    signers: { role: string; name: string; status: string; signed_at: string | null }[];
+  }>
+> {
+  const denied = await mcpRequireAdmin(ctx);
+  if (denied) return denied;
+  const id = typeof args.contract_id === "string" ? args.contract_id.trim() : "";
+  if (!id) return { ok: false, message: "contract_id obrigatório." };
+
+  const { data: contract, error } = await ctx.supabase
+    .from("client_contracts")
+    .select(
+      "id, status, signature_status, signature_sent_at, signature_completed_at, signed_file_sha256, storage_path",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) return { ok: false, message: error.message };
+  if (!contract) return { ok: false, message: "Contrato não encontrado.", notFound: true };
+
+  const { data: signers } = await ctx.supabase
+    .from("client_contract_signers")
+    .select("role, name, status, signed_at")
+    .eq("contract_id", id)
+    .order("order_group", { ascending: true });
+
+  return {
+    ok: true,
+    data: {
+      contract_id: contract.id,
+      contract_status: contract.status,
+      signature_status: contract.signature_status,
+      signature_sent_at: contract.signature_sent_at,
+      signature_completed_at: contract.signature_completed_at,
+      signed_file_stored: Boolean(contract.signed_file_sha256 && contract.storage_path),
+      signers: (signers ?? []).map((s) => ({
+        role: s.role,
+        name: s.name,
+        status: s.status,
+        signed_at: s.signed_at,
+      })),
+    },
+  };
+}
+
 export async function mcpGetClientContractDownloadUrl(
   ctx: McpHandlerContext,
   args: Record<string, unknown>,

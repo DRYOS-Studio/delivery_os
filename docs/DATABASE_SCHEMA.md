@@ -198,6 +198,21 @@ Metadados financeiros e PDF/arquivo no bucket privado `contracts` (Storage path 
 | `size_bytes` | bigint | CHECK > 0 e ≤ 50 MB |
 | `uploaded_by` | uuid → profiles | SET NULL |
 | `created_at`, `updated_at` | timestamptz | |
+| `zapsign_doc_token` | text | nullable; token do documento ZapSign (unique when set) |
+| `zapsign_env` | text | `sandbox` \| `production` |
+| `signature_status` | text | estado da assinatura ZapSign (paralelo ao status comercial) |
+| `signature_sent_at`, `signature_completed_at`, `signature_last_checked_at` | timestamptz | |
+| `signature_error` | text | último erro de envio/download |
+| `signed_file_sha256` | text | hash do PDF assinado guardado |
+| `original_storage_path` | text | PDF aprovado antes da troca pelo assinado |
+
+### `client_contract_signers` — signatários ZapSign
+
+Admin-only (RLS). Links de assinatura por signatário; não expor via MCP.
+
+### `zapsign_webhook_events` — log idempotente de webhooks
+
+Admin SELECT; insert via `service_role`. `dedupe_key` unique.
 
 Trigger `set_client_contracts_updated_at`. Trigger `trg_activity_client_contracts_aiud` → `activity_events` (`subject_type = client_contract`). Triggers de trava de entrada (`client_contracts_gate_rules`, `client_contracts_sync_onboarding_d0`) para clientes em `client_contract_gates`.
 

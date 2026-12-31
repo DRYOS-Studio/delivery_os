@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
+import { ClientContractSignaturePanel } from "@/components/domain/ClientContractSignaturePanel";
 import { ClientContractForm } from "@/components/domain/ClientContractForm";
 import { ClientContractRemoveSection } from "@/components/domain/ClientContractRemoveSection";
 import { ContractPriceStepsSection } from "@/components/domain/ContractPriceStepsSection";
 import { requireAdmin } from "@/lib/auth/server";
 import { listContractPriceSteps } from "@/lib/db/queries/contract-price-steps";
+import { listClientContractSigners } from "@/lib/db/queries/client-contract-signers";
 import { getClientContract } from "@/lib/db/queries/client-contracts";
 import { listClientOperationOptions } from "@/lib/db/queries/client-operation-options";
 
@@ -23,14 +25,27 @@ export default async function Page({
   const safeReturnTo = returnTo?.startsWith("/clients/") ? returnTo : undefined;
   if (!UUID_RE.test(id) || !UUID_RE.test(cid)) notFound();
   await requireAdmin(`/clients/${id}/contratos/${cid}/edit`);
-  const [contract, operationOptions, priceSteps] = await Promise.all([
+  const [contract, operationOptions, priceSteps, signers] = await Promise.all([
     getClientContract(cid),
     listClientOperationOptions(id),
     listContractPriceSteps(cid),
+    listClientContractSigners(cid),
   ]);
   if (!contract || contract.clientId !== id) notFound();
   return (
     <>
+      <ClientContractSignaturePanel
+        clientId={id}
+        contract={{
+          ...contract,
+          signatureStatus: contract.signatureStatus,
+          signatureSentAt: contract.signatureSentAt,
+          signatureCompletedAt: contract.signatureCompletedAt,
+          signatureError: contract.signatureError,
+          zapsignDocToken: contract.zapsignDocToken,
+        }}
+        signers={signers}
+      />
       <ClientContractForm
         mode="edit"
         clientId={id}

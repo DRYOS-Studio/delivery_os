@@ -75,6 +75,7 @@ export async function mcpGetClientIntakeStatus(
         status: c.status,
         status_changed_at: c.statusChangedAt,
         start_date: c.startDate,
+        signature_status: c.signatureStatus ?? null,
       })),
     },
   };
