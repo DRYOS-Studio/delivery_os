@@ -9,8 +9,8 @@ import type { NextConfig } from "next";
  * aperta a CSP (falha restritiva e visível: auth para no browser), enquanto
  * exigir a env pra buildar tornaria `npm run build` impossível sem `.env.local`
  * — e o build é a única rede deste repo (não há teste nem linter, e `tsc` não
- * pega violação de fronteira client/server). Na Vercel a env existe, então
- * preview e produção montam a CSP completa.
+ * pega violação de fronteira client/server). No Amplify a env tem de
+ * estar cadastrada antes do build, em preview e produção, para a CSP sair completa.
  */
 function supabaseOrigin(): string | null {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();

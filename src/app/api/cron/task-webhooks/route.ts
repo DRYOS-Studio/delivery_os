@@ -1,4 +1,4 @@
-/** Despacho dedicado (GET + CRON_SECRET). No Hobby não há cron neste path — use o job diário em /api/cron/notifications ou agende aqui no Pro (ex. a cada 2 min). */
+/** Despacho dedicado (GET + CRON_SECRET), chamado pelo pg_cron a cada 10 min. SQL em docs/migrations-pending/20261230160000_task_webhook_pg_cron_net.sql. */
 import { NextResponse } from "next/server";
 import { createAdmin } from "@/lib/db/client";
 import { dispatchTaskWebhookBatch } from "@/lib/integrations/task-webhooks/dispatch";

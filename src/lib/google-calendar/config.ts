@@ -33,6 +33,9 @@ export const GOOGLE_OAUTH_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 export const GOOGLE_CALENDAR_API_BASE =
   "https://www.googleapis.com/calendar/v3";
 
+/** Teto por chamada HTTP ao Google (a função no Amplify morre em 60 s). */
+export const GOOGLE_API_TIMEOUT_MS = 10_000;
+
 export function googleOAuthConfigured(): boolean {
   return (
     Boolean(process.env.GOOGLE_CLIENT_ID?.trim()) &&

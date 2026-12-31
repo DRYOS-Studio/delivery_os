@@ -6,6 +6,7 @@ export const PUBLIC_PATH_PREFIXES = [
   "/api/webhooks",
   "/api/cron",
   "/api/mcp",
+  "/api/integrations/ntfy",
   "/public",
   "/cadastro",
   "/dev-screenshots",

@@ -91,6 +91,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
+/**
+ * Fora do proxy: rotas que autenticam por token próprio no handler (cada passagem
+ * aqui é uma execução cobrada a mais). Rota nova nesses prefixos TEM de validar
+ * token; src/proxy-matcher.test.ts cobra 401. `/api/integrations/google-calendar/*` fica
+ * dentro: usa sessão, e é este proxy que barra o papel partner nela.
+ */
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|api/mcp(?:/|$)|api/cron/|api/webhooks/|api/integrations/ntfy(?:/|$)|.*\\..*).*)",
+  ],
 };

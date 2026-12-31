@@ -11,6 +11,13 @@ describe("isPublicPath (proxy auth bypass)", () => {
     expect(isPublicPath("/clients/registration-invites")).toBe(false);
   });
 
+  it("opens only the ntfy ingest among integrations", () => {
+    expect(isPublicPath("/api/integrations/ntfy")).toBe(true);
+    expect(isPublicPath("/api/integrations/ntfy-outro")).toBe(false);
+    expect(isPublicPath("/api/integrations/google-calendar/connect")).toBe(false);
+    expect(isPublicPath("/api/integrations/google-calendar/callback")).toBe(false);
+  });
+
   it("matches existing public prefixes", () => {
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/public/some-uuid")).toBe(true);

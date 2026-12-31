@@ -301,7 +301,7 @@ Replica o tratamento da seção Core do site: fundo `#0E0E0C`, texto cream, oak 
 | Storage | Supabase Storage |
 | Criptografia at-rest | Supabase Vault (apenas como câmara temporária de senhas) |
 | Frontend | Next.js 15 (App Router) |
-| Hospedagem | Vercel |
+| Hospedagem | AWS Amplify Hosting (Gen 3) |
 | UI base | Tailwind + shadcn/ui customizado |
 | Tipografia | Funnel Display + Onest + JetBrains Mono |
 | Ícones | Lucide React |

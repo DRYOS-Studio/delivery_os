@@ -1,4 +1,4 @@
-/** Origem pública do app (links absolutos em convites). Nunca usa VERCEL_URL (preview instável). */
+/** Origem pública do app (links absolutos em convites). */
 
 function normalizeOriginUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/$/, "");
@@ -10,14 +10,14 @@ function normalizeOriginUrl(raw: string): string {
 
 /**
  * Resolve origem para links de convite.
- * Ordem: NEXT_PUBLIC_SITE_URL → VERCEL_PROJECT_PRODUCTION_URL → requestHost → localhost.
+ * Ordem: NEXT_PUBLIC_SITE_URL → NEXT_PUBLIC_APP_URL → requestHost → localhost.
  */
 export function resolveSiteOrigin(requestHost?: string | null): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (explicit) return normalizeOriginUrl(explicit);
 
-  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  if (prod) return normalizeOriginUrl(prod);
+  const app = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (app) return normalizeOriginUrl(app);
 
   const host = requestHost?.trim();
   if (host) {

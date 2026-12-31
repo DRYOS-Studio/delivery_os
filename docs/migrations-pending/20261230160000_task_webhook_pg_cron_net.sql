@@ -6,7 +6,7 @@
 --
 -- Vault (Settings → Vault ou SQL):
 --   SELECT vault.create_secret('<CRON_SECRET>', 'deliveryos_cron_secret', 'Bearer para /api/cron/task-webhooks');
--- Use o mesmo valor da env CRON_SECRET na Vercel.
+-- Use o mesmo valor da env CRON_SECRET no Amplify.
 
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
 CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
@@ -14,7 +14,7 @@ CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 DO $deliveryos$
 DECLARE
   v_job_name text := 'deliveryos_task_webhook_dispatch';
-  v_app_url text := 'https://delivery-os-phi.vercel.app/api/cron/task-webhooks';
+  v_app_url text := 'https://app.dryos.studio/api/cron/task-webhooks';
   v_cron_secret text;
   v_sql text;
 BEGIN
@@ -25,7 +25,7 @@ BEGIN
 
   IF v_cron_secret IS NULL OR btrim(v_cron_secret) = '' THEN
     RAISE EXCEPTION
-      'Vault: crie o segredo deliveryos_cron_secret (mesmo valor que CRON_SECRET na Vercel) antes de executar este SQL. Ex.: SELECT vault.create_secret(''<CRON_SECRET>'', ''deliveryos_cron_secret'', ''Bearer para /api/cron/task-webhooks'');';
+      'Vault: crie o segredo deliveryos_cron_secret (mesmo valor que CRON_SECRET no Amplify) antes de executar este SQL. Ex.: SELECT vault.create_secret(''<CRON_SECRET>'', ''deliveryos_cron_secret'', ''Bearer para /api/cron/task-webhooks'');';
   END IF;
 
   PERFORM cron.unschedule(jobid)
@@ -43,7 +43,7 @@ BEGIN
           LIMIT 1
         )
       ),
-      timeout_milliseconds := 15000
+      timeout_milliseconds := 60000
     );
   $cmd$, v_app_url);
 

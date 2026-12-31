@@ -21,8 +21,8 @@ Os dois convivem de propósito; não "corrija" um pro outro.
 | Auth / Storage | Supabase |
 | Estilo | Tailwind 4 (CSS-first via `@theme`) + shadcn/ui customizado |
 | Ícones / gráficos | Lucide React · Recharts |
-| Tipografia | Funnel Display + Onest + JetBrains Mono via `next/font/google` |
-| Hospedagem | Vercel |
+| Tipografia | Funnel Display + Onest + JetBrains Mono servidas de `src/fonts/` (`next/font/local`) |
+| Hospedagem | AWS Amplify Hosting (Gen 3) — `amplify.jsonc` |
 
 Integrações que o sistema **não** substitui: Bitwarden (senhas), Tally
 (formulários), Discord (chat), Toggl (tempo). Detalhe em `docs/prd.md`.
@@ -48,7 +48,7 @@ inicialização do cliente Supabase, de propósito.
 
 `gen:types` roda **depois de cada migration**, e o resultado é commitado.
 
-**Notificações / cron:** defina `CRON_SECRET` e, para enviar o resumo diário agregado e usar webhook global quando a Operação não tem URL, `NOTIFICATION_WEBHOOK_URL` (HTTPS, ver `checkWebhookUrl`). Ver `docs/DATABASE_SCHEMA.md` (`notifications_log`).
+**Notificações / cron:** os jobs rodam no `pg_cron` do Supabase (SQL em `docs/migrations-pending/`). Defina `CRON_SECRET` e, para enviar o resumo diário agregado e usar webhook global quando a Operação não tem URL, `NOTIFICATION_WEBHOOK_URL` (HTTPS, ver `checkWebhookUrl`). Ver `docs/DATABASE_SCHEMA.md` (`notifications_log`).
 
 **Convites / admin (service role):** em produção defina `SUPABASE_SERVICE_ROLE_KEY` (mesmo segredo que o Dashboard chama de *service_role*). Server Actions de `/admin` que convidam usuários leem essa variável; o nome legado `SUPABASE_SECRET_KEY` ainda é aceito como fallback. Nunca exponha no cliente.
 

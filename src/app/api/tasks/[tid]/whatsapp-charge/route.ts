@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { sendTaskWhatsAppChargeAction } from "@/lib/actions/task-whatsapp";
 
-type RouteContext = { params: Promise<{ taskId: string }> };
+type RouteContext = { params: Promise<{ tid: string }> };
 
 /** POST — dispara template `deliveryos_cobranca_tarefa` para responsáveis da tarefa. */
 export async function POST(
   request: Request,
   context: RouteContext,
 ): Promise<NextResponse> {
-  const { taskId } = await context.params;
+  const { tid: taskId } = await context.params;
   let assigneePersonId: string | undefined;
   try {
     const body = (await request.json()) as { assignee_person_id?: string };

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  GOOGLE_API_TIMEOUT_MS,
   GOOGLE_CALENDAR_API_BASE,
   GOOGLE_CALENDAR_TIMEZONE,
 } from "@/lib/google-calendar/config";
@@ -68,6 +69,7 @@ export class GoogleCalendarApiClient {
     }
     const res = await fetch(url, {
       ...init,
+      signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
       headers: {
         Authorization: `Bearer ${this.accessToken}`,
         "Content-Type": "application/json",
