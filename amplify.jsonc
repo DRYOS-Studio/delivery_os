@@ -1,5 +1,5 @@
 {
-  "name": "delivery-os",
+  "name": "studio-dryos",
   "deploy": {
     "install": "npm ci",
     "build": "npx --yes @aws-amplifygen3/adapter-nextjs@1.1.1",
