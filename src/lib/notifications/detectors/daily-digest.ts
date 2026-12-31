@@ -76,21 +76,22 @@ function pickOne<T>(v: T | T[] | null): T | null {
 }
 
 /**
- * Verifica se já enviamos o digest nas últimas ~20h (dedup por `subject_id` fixo).
+ * O resumo já foi entregue (2xx) hoje, no dia civil de São Paulo? Falha não conta.
+ * Erro de leitura lança: responder "não" reenviaria o resumo a cada execução.
  */
 export async function dailyDigestAlreadySent(
   supabase: SupabaseClient<Database>,
-  windowMs: number = 20 * 60 * 60 * 1000,
 ): Promise<boolean> {
-  const since = new Date(Date.now() - windowMs).toISOString();
   const { data, error } = await supabase
     .from("notifications_log")
     .select("id")
     .eq("event_type", "daily_digest")
     .eq("subject_id", DIGEST_SUBJECT_ID)
-    .gt("sent_at", since)
+    .gte("sent_at", `${todayIsoDateSP()}T00:00:00-03:00`)
+    .gte("response_status", 200)
+    .lt("response_status", 300)
     .limit(1);
-  if (error) return false;
+  if (error) throw new Error(`daily_digest.dedup: ${error.message}`);
   return (data ?? []).length > 0;
 }
 

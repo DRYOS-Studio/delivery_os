@@ -23,10 +23,12 @@ import { resolveGlobalDigestWebhook } from "@/lib/notifications/webhook-resolve"
 export const dynamic = "force-dynamic";
 
 /**
- * O Amplify corta a execução em 60 s. Frentes e SLA param de iniciar envios aos
- * 25 s para sobrar tempo ao resumo diário; o que ficar de fora não é gravado em
+ * O Amplify corta a execução em 60 s e cada envio leva até 10 s. O SLA vai
+ * primeiro e para de iniciar envios aos 12 s; as frentes param aos 25 s, para
+ * sobrar tempo ao resumo diário. O que ficar de fora não é gravado em
  * notifications_log e volta a ser detectado na próxima execução.
  */
+const SLA_START_BUDGET_MS = 12_000;
 const ALERTS_START_BUDGET_MS = 25_000;
 
 function isAuthorized(req: Request): boolean {
@@ -42,10 +44,55 @@ export async function GET(req: Request) {
   }
 
   const startedAt = Date.now();
+  const slaDeadlineMs = startedAt + SLA_START_BUDGET_MS;
   const alertsDeadlineMs = startedAt + ALERTS_START_BUDGET_MS;
   const supabase = createAdmin();
 
-  // === 1. Frentes paradas ===
+  // === 1. SLA incidents (safety net) ===
+  let slaSuccess = 0;
+  let slaFail = 0;
+  let slaDetected = 0;
+  try {
+    const breached = await listOpenSlaIncidentsPendingNotification(supabase);
+    slaDetected = breached.length;
+    for (const b of breached) {
+      if (Date.now() >= slaDeadlineMs) break;
+      const payload = buildSlaBreachPayload({
+        operation: {
+          id: b.operation_id,
+          name: b.operation_name,
+          client: { id: b.client_id, name: b.client_name },
+        },
+        incident: { id: b.incident_id, title: b.incident_title },
+        context: {
+          severity: b.severity,
+          breach_kind: b.breach.kind,
+          hours_elapsed: b.breach.hoursElapsed,
+          hours_limit: b.breach.hoursLimit,
+        },
+      });
+      const result = await dispatch({
+        webhookUrl: b.webhook_url,
+        operationId: b.operation_id,
+        subjectKind: "sla_incident",
+        subjectId: b.incident_id,
+        payload,
+        supabaseAdmin: supabase,
+      });
+      if (result.ok) slaSuccess++;
+      else slaFail++;
+    }
+  } catch (e) {
+    return NextResponse.json(
+      {
+        error: "sla_breach detector failed",
+        detail: e instanceof Error ? e.message : "unknown",
+      },
+      { status: 500 },
+    );
+  }
+
+  // === 2. Frentes paradas ===
   let staleSuccess = 0;
   let staleFail = 0;
   let staleDetected = 0;
@@ -82,51 +129,7 @@ export async function GET(req: Request) {
       {
         error: "frente_stale detector failed",
         detail: e instanceof Error ? e.message : "unknown",
-      },
-      { status: 500 },
-    );
-  }
-
-  // === 2. SLA incidents (safety net) ===
-  let slaSuccess = 0;
-  let slaFail = 0;
-  let slaDetected = 0;
-  try {
-    const breached = await listOpenSlaIncidentsPendingNotification(supabase);
-    slaDetected = breached.length;
-    for (const b of breached) {
-      if (Date.now() >= alertsDeadlineMs) break;
-      const payload = buildSlaBreachPayload({
-        operation: {
-          id: b.operation_id,
-          name: b.operation_name,
-          client: { id: b.client_id, name: b.client_name },
-        },
-        incident: { id: b.incident_id, title: b.incident_title },
-        context: {
-          severity: b.severity,
-          breach_kind: b.breach.kind,
-          hours_elapsed: b.breach.hoursElapsed,
-          hours_limit: b.breach.hoursLimit,
-        },
-      });
-      const result = await dispatch({
-        webhookUrl: b.webhook_url,
-        operationId: b.operation_id,
-        subjectKind: "sla_incident",
-        subjectId: b.incident_id,
-        payload,
-        supabaseAdmin: supabase,
-      });
-      if (result.ok) slaSuccess++;
-      else slaFail++;
-    }
-  } catch (e) {
-    return NextResponse.json(
-      {
-        error: "sla_breach detector failed",
-        detail: e instanceof Error ? e.message : "unknown",
-        partial: { stale: { detected: staleDetected, success: staleSuccess, failed: staleFail } },
+        partial: { sla: { detected: slaDetected, success: slaSuccess, failed: slaFail } },
       },
       { status: 500 },
     );

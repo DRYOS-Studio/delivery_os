@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
+import { filterPendingNotifications } from "@/lib/notifications/dedup";
 import { resolveOperationWebhookFromDb } from "@/lib/notifications/webhook-resolve";
-
-const DEDUP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type SlaBreach = {
   kind: "response" | "resolution";
@@ -112,7 +111,7 @@ function pickOne<T>(v: T | T[] | null): T | null {
 
 /**
  * Safety net: lista incidentes abertos (open|responded) em breach que ainda não
- * foram notificados nas últimas 24h. Usado pelo cron.
+ * receberam notificação com sucesso nas últimas 24h. Usado pelo cron.
  */
 export async function listOpenSlaIncidentsPendingNotification(
   supabase: SupabaseClient<Database>,
@@ -174,22 +173,10 @@ export async function listOpenSlaIncidentsPendingNotification(
     });
   }
 
-  if (candidates.length === 0) return [];
-
-  // Dedup
-  const dedupSince = new Date(Date.now() - DEDUP_WINDOW_MS).toISOString();
-  const ids = candidates.map((c) => c.incident_id);
-  const { data: recent, error: e2 } = await supabase
-    .from("notifications_log")
-    .select("subject_id")
-    .eq("event_type", "sla_breach")
-    .in("subject_id", ids)
-    .gt("sent_at", dedupSince);
-
-  if (e2) {
-    throw new Error(`detector.sla_breach.dedup: ${e2.message}`);
-  }
-
-  const blocked = new Set((recent ?? []).map((r) => r.subject_id));
-  return candidates.filter((c) => !blocked.has(c.incident_id));
+  return filterPendingNotifications(
+    supabase,
+    "sla_breach",
+    candidates,
+    (c) => c.incident_id,
+  );
 }
