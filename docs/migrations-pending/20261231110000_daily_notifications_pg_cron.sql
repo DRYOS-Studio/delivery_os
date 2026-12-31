@@ -1,4 +1,4 @@
--- Aplicar manualmente no Supabase SÓ depois que https://app.dryos.com.br estiver no ar.
+-- Aplicar manualmente no Supabase SÓ depois que https://app.dryos.studio estiver no ar.
 -- Substitui o cron do vercel.json: todo dia às 11:00 UTC (08:00 BRT), via pg_net.
 -- ⚠️ A primeira execução envia alertas e resumo reais aos webhooks configurados.
 -- Idempotente: remove o job anterior pelo nome antes de agendar.
@@ -17,7 +17,7 @@ CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 DO $deliveryos$
 DECLARE
   v_job_name text := 'deliveryos_daily_notifications';
-  v_app_url text := 'https://app.dryos.com.br/api/cron/notifications';
+  v_app_url text := 'https://app.dryos.studio/api/cron/notifications';
   v_cron_secret text;
   v_sql text;
 BEGIN

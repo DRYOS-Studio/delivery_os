@@ -9,7 +9,7 @@ Repassa alertas do servidor **ntfy self-hosted** (VPS Dryos) para o endpoint seg
 | `NTFY_BASE_URL` | não | Base do ntfy (ex. `https://ntfy.dryos.internal`) |
 | `NTFY_TOPICS` | sim | Tópicos separados por vírgula |
 | `NTFY_TOKEN` | não | Token/ACL do ntfy (header `Authorization: Bearer`) |
-| `DELIVERY_NTFY_INGEST_URL` | sim | URL completa do ingest (ex. `https://app.dryos.com.br/api/integrations/ntfy`) |
+| `DELIVERY_NTFY_INGEST_URL` | sim | URL completa do ingest (ex. `https://app.dryos.studio/api/integrations/ntfy`) |
 | `NTFY_INGEST_SECRET` | sim | Mesmo valor de `NTFY_INGEST_SECRET` no Amplify (**não** é token MCP) |
 | `NTFY_WORKER_STATE_FILE` | não | Arquivo local com último `since` (padrão `./ntfy-worker-state.json`) |
 | `NTFY_RECONNECT_MS` | não | Espera entre reconexões (padrão 5000) |

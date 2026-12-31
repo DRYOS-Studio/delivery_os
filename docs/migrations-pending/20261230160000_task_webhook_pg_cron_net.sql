@@ -14,7 +14,7 @@ CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 DO $deliveryos$
 DECLARE
   v_job_name text := 'deliveryos_task_webhook_dispatch';
-  v_app_url text := 'https://app.dryos.com.br/api/cron/task-webhooks';
+  v_app_url text := 'https://app.dryos.studio/api/cron/task-webhooks';
   v_cron_secret text;
   v_sql text;
 BEGIN
