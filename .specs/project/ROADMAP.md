@@ -103,7 +103,7 @@ Removida do MVP: custo de Bitwarden Teams (US$ 4/usuário/mês) evitável agora.
 **discord-notifications** - COMPLETE (#90) — MVP com 2 eventos
 
 - Outbound via n8n: `frente_stale` (cron a cada 30 min, 08:00–19:30 BRT, > 7 dias parado) e `sla_breach` (sync em Server Action + safety net no cron)
-- Coluna `operations.notification_webhook_url` (per-Op) + tabela `notifications_log` (audit + dedup 24h)
+- Coluna `operations.notification_webhook_url` (per-Op) + tabela `notifications_log` (audit + dedup por dia civil)
 - Módulo `src/lib/notifications/` (types/payload/dispatcher/detectors/triggers) + payload canônico versionado (`v: 1`)
 - Cron `/api/cron/notifications` autenticado por `CRON_SECRET` (pg_cron)
 - Os 3 eventos restantes (task overdue, decisão vencendo, status parado op-level) entram em issue futura sem refazer a infra

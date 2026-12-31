@@ -1,56 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Row = Record<string, unknown>;
-
-/** Banco em memória: detectores, dedup e dispatcher são os reais. */
-const db = vi.hoisted(() => ({
-  frentes: [] as Row[],
-  sla_incidents: [] as Row[],
-  notifications_log: [] as Row[],
-}));
-
-vi.mock("@/lib/db/client", () => ({
-  createAdmin: () => ({
-    from(table: keyof typeof db) {
-      let rows = [...db[table]];
-      const isLog = table === "notifications_log";
-      const keep = (fn: (r: Row) => boolean) => {
-        if (isLog) rows = rows.filter(fn);
-        return query;
-      };
-      const val = (v: unknown) =>
-        typeof v === "string" ? new Date(v).getTime() : Number(v);
-      const query = {
-        select: () => query,
-        is: () => query,
-        eq: (c: string, v: unknown) => keep((r) => r[c] === v),
-        in: (c: string, v: unknown[]) => keep((r) => v.includes(r[c])),
-        gt: (c: string, v: unknown) => keep((r) => val(r[c]) > val(v)),
-        gte: (c: string, v: unknown) => keep((r) => val(r[c]) >= val(v)),
-        lt: (c: string, v: unknown) => keep((r) => val(r[c]) < val(v)),
-        or: (expr: string) => {
-          expect(expr).toBe("response_status.lt.200,response_status.gte.300");
-          return keep((r) => val(r.response_status) < 200 || val(r.response_status) >= 300);
-        },
-        order: (c: string) => {
-          rows.sort((a, b) => val(b[c]) - val(a[c]));
-          return query;
-        },
-        limit: (n: number) => {
-          rows = rows.slice(0, n);
-          return query;
-        },
-        insert: async (row: Row) => {
-          db[table].push({ id: "log", sent_at: new Date().toISOString(), ...row });
-          return { error: null };
-        },
-        then: (resolve: (v: { data: Row[]; error: null }) => void) =>
-          resolve({ data: rows, error: null }),
-      };
-      return query;
-    },
-  }),
-}));
+vi.mock("@/lib/db/client", async () => {
+  const { memoryClient } = await import("@/lib/notifications/test-support/memory-db");
+  return { createAdmin: memoryClient };
+});
 vi.mock("@/lib/integrations/task-webhooks/dispatch", () => ({
   TASK_WEBHOOK_START_BUDGET_MS: 35_000,
   dispatchTaskWebhookBatch: async () => ({ claimed: 0, delivered: 0, failed: 0 }),
@@ -65,6 +18,7 @@ vi.mock("@/lib/notifications/detectors/daily-digest", async (original) => ({
   hasDigestContent: () => true,
 }));
 
+import { db } from "@/lib/notifications/test-support/memory-db";
 import { GET } from "./route";
 
 const operation = {
@@ -83,12 +37,16 @@ const frente = (id: string) => ({
   operation,
 });
 
+type Sent = { body: string; headers: Record<string, string> };
+
 let sends: string[] = [];
+let keys: string[] = [];
 let respond: (subject: string) => { status: number; tookMs?: number };
 
 async function runAt(iso: string): Promise<string[]> {
   vi.setSystemTime(new Date(iso));
   sends = [];
+  keys = [];
   const res = await GET(
     new Request("http://localhost/api/cron/notifications", {
       headers: { authorization: "Bearer test-cron-secret" },
@@ -117,7 +75,8 @@ describe("cron de notificações: execuções seguidas", () => {
     ];
     db.notifications_log = [];
     respond = () => ({ status: 200 });
-    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+    vi.stubGlobal("fetch", async (_url: string, init: Sent) => {
+      keys.push(init.headers["Idempotency-Key"] ?? "");
       const body = JSON.parse(init.body);
       const subject = body.event === "daily_digest" ? body.event : body.subject.id;
       sends.push(subject);
@@ -160,5 +119,29 @@ describe("cron de notificações: execuções seguidas", () => {
       s.startsWith("f") ? { status: 504, tookMs: 10_000 } : { status: 200 };
     expect(await runAt("2026-12-30T11:00:00Z")).toEqual(["i1", "f1", "f2", "f3", "daily_digest"]);
     expect(await runAt("2026-12-30T11:30:00Z")).toEqual(["f4", "f1", "f2"]);
+  });
+
+  it("por vários dias seguidos, cada alerta sai uma vez por dia, sempre às 08:00", async () => {
+    respond = () => ({ status: 200, tookMs: 2_000 });
+    for (const day of ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]) {
+      for (let slot = 0; slot < 24; slot++) {
+        const at = new Date(Date.parse(`${day}T11:00:00Z`) + slot * 30 * 60_000).toISOString();
+        expect([at, await runAt(at)]).toEqual([
+          at,
+          slot === 0 ? ["i1", "f1", "daily_digest"] : [],
+        ]);
+      }
+    }
+  });
+
+  it("a chave de idempotência se repete na nova tentativa e muda no dia seguinte", async () => {
+    respond = () => ({ status: 500 });
+    await runAt("2026-12-30T11:00:00Z");
+    const first = keys;
+    expect(first).toContain("sla_breach:i1:2026-12-30");
+    await runAt("2026-12-30T11:30:00Z");
+    expect(keys).toEqual(first);
+    await runAt("2026-12-31T11:00:00Z");
+    expect(keys).toContain("sla_breach:i1:2026-12-31");
   });
 });

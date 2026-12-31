@@ -1,6 +1,5 @@
 -- Aplicar manualmente no Supabase SÓ depois que https://app.dryos.studio estiver no ar.
--- Substitui o cron do vercel.json: a cada 30 min das 11:00 às 22:30 UTC (08:00 às 19:30 BRT), via pg_net.
--- O resumo diário sai uma vez por dia; as demais execuções tentam de novo só o que falhou.
+-- Substitui o cron do vercel.json: todo dia às 11:00 UTC (08:00 BRT), via pg_net.
 -- ⚠️ A primeira execução envia alertas e resumo reais aos webhooks configurados.
 -- Idempotente: remove o job anterior pelo nome antes de agendar.
 -- Desfazer: SELECT cron.unschedule('deliveryos_daily_notifications');
@@ -51,6 +50,6 @@ BEGIN
     );
   $cmd$, v_app_url);
 
-  PERFORM cron.schedule(v_job_name, '*/30 11-22 * * *', v_sql);
+  PERFORM cron.schedule(v_job_name, '0 11 * * *', v_sql);
 END;
 $deliveryos$;

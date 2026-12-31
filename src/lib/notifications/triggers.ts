@@ -1,5 +1,5 @@
 import { createAdmin } from "@/lib/db/client";
-import { alreadySent } from "./dedup";
+import { alreadySent, failedRecently } from "./dedup";
 import { detectSlaBreach } from "./detectors/sla-breach";
 import { dispatch } from "./dispatcher";
 import { buildSlaBreachPayload } from "./payload";
@@ -12,7 +12,7 @@ import { resolveOperationWebhookFromDb } from "./webhook-resolve";
  * Faz tudo:
  * - carrega operation (com SLA hours + webhook url + client)
  * - roda detector
- * - checa dedup
+ * - checa dedup; se falhou há menos de 30 min, deixa para o cron
  * - dispara
  *
  * Sempre retorna void — não lança, não bloqueia.
@@ -51,12 +51,13 @@ export async function maybeNotifySlaBreach(incidentId: string): Promise<void> {
     const breach = detectSlaBreach(incident, op);
     if (!breach) return;
 
-    const recent = await alreadySent(supabase, {
+    const ref = {
       operation_id: op.id,
-      event_type: "sla_breach",
+      event_type: "sla_breach" as const,
       subject_id: incident.id,
-    });
-    if (recent) return;
+    };
+    if (await alreadySent(supabase, ref)) return;
+    if (await failedRecently(supabase, ref)) return;
 
     const payload = buildSlaBreachPayload({
       operation: {

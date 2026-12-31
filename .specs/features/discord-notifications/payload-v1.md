@@ -34,6 +34,7 @@
 - HTTP method: **POST**.
 - HTTP body: **JSON**.
 - `Content-Type: application/json`.
+- `Idempotency-Key: <event>:<subject_id>:<AAAA-MM-DD>`, com a data de São Paulo. É a mesma em toda tentativa do mesmo alerta no dia.
 - Sem autenticação no header — autenticação fica no path/secret da URL do n8n.
 
 ## Roteamento sugerido (n8n)
@@ -154,11 +155,11 @@ Incidente SLA ultrapassou o limite de resposta ou resolução da Operação. Dis
 
 ## Dedup
 
-DRYOS já garante que **o mesmo `(operation_id, event, subject_id)` não é disparado mais de 1× por 24h** — vocês podem assumir que cada POST é único nessa janela.
+DRYOS para de enviar o mesmo `(event, subject_id)` no dia civil de São Paulo assim que recebe uma resposta 2xx. **Um POST pode chegar repetido** se o n8n recebeu mas não respondeu a tempo: descartem pela `Idempotency-Key`.
 
 ## Falhas
 
-DRYOS não tem retry exponencial. Se o n8n cair, o evento se perde pra essa janela; o próximo cron (24h depois) tenta de novo. Configure retry interno no n8n se quiser cobrir blips.
+Sem resposta 2xx, o cron tenta de novo a cada 30 min, das 08:00 às 19:30 (São Paulo).
 
 Timeout do DRYOS: **10 segundos**. Se n8n não responder em 10s, DRYOS aborta e loga `response_status = 0`. Mantenha o handler do n8n leve (idealmente: aceitar + enfileirar + responder 200; processamento pesado em outro nó async).
 

@@ -111,7 +111,7 @@ function pickOne<T>(v: T | T[] | null): T | null {
 
 /**
  * Safety net: lista incidentes abertos (open|responded) em breach que ainda não
- * receberam notificação com sucesso nas últimas 24h. Usado pelo cron.
+ * receberam notificação com sucesso hoje. Usado pelo cron.
  */
 export async function listOpenSlaIncidentsPendingNotification(
   supabase: SupabaseClient<Database>,

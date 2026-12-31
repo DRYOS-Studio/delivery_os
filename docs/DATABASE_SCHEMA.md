@@ -1167,7 +1167,7 @@ RLS:
 
 ### `notifications_log` — audit + dedup de notificações outbound (#90)
 
-Registra cada disparo (sucesso ou falha) pra webhook n8n (por Operação ou global — ver abaixo). O dedup de 24h conta só envio aceito (`response_status` 2xx); falha é tentada de novo na próxima execução do cron. O `daily_digest` sai uma vez por dia civil de São Paulo. O resumo diário (`daily_digest`) usa `operation_id` NULL e `subject_kind` `daily_digest`.
+Registra cada disparo (sucesso ou falha) pra webhook n8n (por Operação ou global — ver abaixo). Dedup: um envio aceito (`response_status` 2xx) por evento e item em cada dia civil de São Paulo. Falha é tentada de novo na próxima execução do cron; o disparo imediato de SLA não tenta se houve falha nos últimos 30 min. O resumo diário (`daily_digest`) usa `operation_id` NULL e `subject_kind` `daily_digest`.
 
 | Coluna | Tipo | Notas |
 |---|---|---|

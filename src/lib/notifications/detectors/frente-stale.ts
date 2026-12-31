@@ -48,7 +48,7 @@ function pickOne<T>(v: T | T[] | null): T | null {
 
 /**
  * Lista frentes paradas (actionable_status_since > 7 dias) cuja Operação tem
- * webhook configurado e que ainda não receberam notificação com sucesso nas últimas 24h.
+ * webhook configurado e que ainda não receberam notificação com sucesso hoje.
  */
 export async function listStaleFrentesPendingNotification(
   supabase: SupabaseClient<Database>,
