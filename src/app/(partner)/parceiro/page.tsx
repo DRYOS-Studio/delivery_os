@@ -1,8 +1,12 @@
 import { PartnerPortalDashboard } from "@/components/domain/PartnerPortalDashboard";
+import { getPartnerReferralWhatsAppUrl } from "@/lib/config/partner-referral-whatsapp";
 import { fetchPartnerPortalSnapshot } from "@/lib/db/queries/partner-portal";
+import { partnerPortalMonthsBack } from "@/lib/utils/partner-portal-months-back";
 
 export default async function PartnerPortalPage() {
-  const snapshot = await fetchPartnerPortalSnapshot(18);
+  const monthsBack = partnerPortalMonthsBack();
+  const snapshot = await fetchPartnerPortalSnapshot(monthsBack);
+  const whatsappReferralUrl = getPartnerReferralWhatsAppUrl();
 
   return (
     <PartnerPortalDashboard
@@ -14,6 +18,7 @@ export default async function PartnerPortalPage() {
           referrals: [],
         }
       }
+      whatsappReferralUrl={whatsappReferralUrl}
     />
   );
 }

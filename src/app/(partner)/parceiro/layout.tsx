@@ -1,8 +1,10 @@
 import { LogOut } from "lucide-react";
 import { DryosBrandMark } from "@/components/brand/DryosBrandMark";
+import { PartnerPortalWhatsAppProvider } from "@/components/domain/PartnerPortalWhatsAppContext";
 import { FinancialPrivacyToggle } from "@/components/financial-privacy/FinancialPrivacyToggle";
 import { signOutAction } from "@/lib/actions/auth";
 import { requirePartner } from "@/lib/auth/server";
+import { getPartnerReferralWhatsAppUrl } from "@/lib/config/partner-referral-whatsapp";
 
 export default async function PartnerLayout({
   children,
@@ -11,8 +13,10 @@ export default async function PartnerLayout({
 }) {
   const profile = await requirePartner();
   const email = profile.user.email ?? "";
+  const whatsappReferralUrl = getPartnerReferralWhatsAppUrl();
 
   return (
+    <PartnerPortalWhatsAppProvider whatsappReferralUrl={whatsappReferralUrl}>
     <div className="min-h-screen bg-bg">
       <header className="sticky top-0 z-10 bg-surface border-b border-line px-4 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -41,5 +45,6 @@ export default async function PartnerLayout({
       </header>
       <main className="mx-auto max-w-lg px-4 py-6">{children}</main>
     </div>
+    </PartnerPortalWhatsAppProvider>
   );
 }
