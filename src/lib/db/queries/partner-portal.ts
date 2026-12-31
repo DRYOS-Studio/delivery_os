@@ -13,12 +13,24 @@ export type PartnerPortalLine = {
   paidAt: string | null;
 };
 
+export type PartnerPortalCommissionRule = {
+  costId: string;
+  label: string;
+  mode: string;
+  commissionPercent: number | null;
+  fixedMonthlyAmount: number | null;
+  headline: string;
+};
+
 export type PartnerPortalReferral = {
   referralId: string;
   clientId: string;
   clientName: string;
   journeyStatus: ClientJourneyStatus;
   lines: PartnerPortalLine[];
+  /** Linha única de resumo (extensão RPC); omitida sem migration. */
+  commissionHeadline?: string | null;
+  commissionRules?: PartnerPortalCommissionRule[];
 };
 
 export type PartnerPortalSnapshot = {
@@ -29,6 +41,8 @@ export type PartnerPortalSnapshot = {
   } | null;
   totals: { due: number; paid: number; pending: number };
   nextPayment: { date: string | null; total: number };
+  /** Soma mensal estimada das regras vigentes (extensão RPC). */
+  recurringCommissionEstimate?: number | null;
   referrals: PartnerPortalReferral[];
 };
 
@@ -40,11 +54,21 @@ export type PartnerPortalRpcPayload = {
   } | null;
   totals: { due: number; paid: number; pending: number };
   nextPayment?: { date: string | null; total: number };
+  recurringCommissionEstimate?: number | null;
   referrals: Array<{
     referralId: string;
     clientId: string;
     clientName: string;
     journeyStatus: string;
+    commissionHeadline?: string | null;
+    commissionRules?: Array<{
+      costId: string;
+      label: string;
+      mode: string;
+      commissionPercent?: number | null;
+      fixedMonthlyAmount?: number | null;
+      headline: string;
+    }>;
     lines: Array<{
       kind: string;
       label: string;
@@ -73,7 +97,7 @@ function num(v: unknown): number {
 }
 
 export function mapPartnerPortalPayload(raw: PartnerPortalRpcPayload): PartnerPortalSnapshot {
-  return {
+  const snapshot: PartnerPortalSnapshot = {
     partner: raw.partner
       ? {
           id: raw.partner.id,
@@ -94,23 +118,51 @@ export function mapPartnerPortalPayload(raw: PartnerPortalRpcPayload): PartnerPo
       date: isoDate(raw.nextPayment?.date),
       total: num(raw.nextPayment?.total),
     },
-    referrals: (raw.referrals ?? []).map((r) => ({
-      referralId: r.referralId,
-      clientId: r.clientId,
-      clientName: r.clientName,
-      journeyStatus: r.journeyStatus as ClientJourneyStatus,
-      lines: (r.lines ?? []).map((l) => ({
-        kind: l.kind,
-        label: l.label,
-        period: l.period,
-        dueAmount: num(l.dueAmount),
-        paidAmount: num(l.paidAmount),
-        pendingAmount: num(l.pendingAmount),
-        dueDate: isoDate(l.dueDate),
-        paidAt: isoDate(l.paidAt),
-      })),
-    })),
+    referrals: (raw.referrals ?? []).map((r) => {
+      const referral: PartnerPortalReferral = {
+        referralId: r.referralId,
+        clientId: r.clientId,
+        clientName: r.clientName,
+        journeyStatus: r.journeyStatus as ClientJourneyStatus,
+        lines: (r.lines ?? []).map((l) => ({
+          kind: l.kind,
+          label: l.label,
+          period: l.period,
+          dueAmount: num(l.dueAmount),
+          paidAmount: num(l.paidAmount),
+          pendingAmount: num(l.pendingAmount),
+          dueDate: isoDate(l.dueDate),
+          paidAt: isoDate(l.paidAt),
+        })),
+      };
+      if (r.commissionHeadline !== undefined) {
+        referral.commissionHeadline = r.commissionHeadline;
+      }
+      if (r.commissionRules) {
+        referral.commissionRules = r.commissionRules.map((rule) => ({
+          costId: rule.costId,
+          label: rule.label,
+          mode: rule.mode,
+          commissionPercent:
+            rule.commissionPercent === null ||
+            rule.commissionPercent === undefined
+              ? null
+              : num(rule.commissionPercent),
+          fixedMonthlyAmount:
+            rule.fixedMonthlyAmount === null ||
+            rule.fixedMonthlyAmount === undefined
+              ? null
+              : num(rule.fixedMonthlyAmount),
+          headline: rule.headline,
+        }));
+      }
+      return referral;
+    }),
   };
+  if (raw.recurringCommissionEstimate !== undefined) {
+    snapshot.recurringCommissionEstimate = num(raw.recurringCommissionEstimate);
+  }
+  return snapshot;
 }
 
 export async function fetchPartnerPortalSnapshot(
