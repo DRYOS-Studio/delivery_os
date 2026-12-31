@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Analytics } from "@vercel/analytics/react";
 import { Funnel_Display, Onest, JetBrains_Mono } from "next/font/google";
 import { FinancialPrivacyInlineScript } from "@/components/financial-privacy/FinancialPrivacyInlineScript";
 import { FinancialPrivacyProvider } from "@/components/financial-privacy/FinancialPrivacyProvider";
@@ -57,7 +56,6 @@ export default async function RootLayout({
         <FinancialPrivacyProvider initialHidden={initialHidden}>
           {children}
         </FinancialPrivacyProvider>
-        <Analytics />
       </body>
     </html>
   );

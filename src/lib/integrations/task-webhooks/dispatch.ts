@@ -35,21 +35,37 @@ export type ClaimedOutboxRow = {
   attempt_count: number;
 };
 
+/**
+ * Janela para INICIAR entregas. O Amplify corta a execução em 60 s e uma entrega
+ * leva até 15 s de HTTP, então a última começa no máximo aos 35 s.
+ */
+export const TASK_WEBHOOK_START_BUDGET_MS = 35_000;
+
+/**
+ * Reivindica uma linha por vez: o claim incrementa `attempt_count` e trava a linha
+ * por 15 min, então só se reivindica o que ainda cabe na janela. O resto continua
+ * `pending` para a próxima execução.
+ */
 export async function dispatchTaskWebhookBatch(
   supabase: SupabaseClient<Database>,
-  options: { appBaseUrl: string; limit?: number },
+  options: { appBaseUrl: string; limit?: number; deadlineMs?: number },
 ): Promise<{ claimed: number; delivered: number; failed: number }> {
   const limit = options.limit ?? 15;
-  const { data: rows, error } = await supabase.rpc(
-    "claim_task_webhook_outbox_batch",
-    { p_limit: limit },
-  );
-  if (error) throw new Error(error.message);
-  const claimed = rows?.length ?? 0;
+  const deadlineMs =
+    options.deadlineMs ?? Date.now() + TASK_WEBHOOK_START_BUDGET_MS;
+  let claimed = 0;
   let delivered = 0;
   let failed = 0;
 
-  for (const row of rows ?? []) {
+  while (claimed < limit && Date.now() < deadlineMs) {
+    const { data: rows, error } = await supabase.rpc(
+      "claim_task_webhook_outbox_batch",
+      { p_limit: 1 },
+    );
+    if (error) throw new Error(error.message);
+    const row = rows?.[0];
+    if (!row) break;
+    claimed += 1;
     const result = await deliverOne(supabase, row, options.appBaseUrl);
     if (result.ok) delivered += 1;
     else failed += 1;

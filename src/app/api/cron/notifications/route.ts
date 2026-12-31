@@ -14,21 +14,26 @@ import {
   buildFrenteStalePayload,
   buildSlaBreachPayload,
 } from "@/lib/notifications/payload";
-import { dispatchTaskWebhookBatch } from "@/lib/integrations/task-webhooks/dispatch";
+import {
+  dispatchTaskWebhookBatch,
+  TASK_WEBHOOK_START_BUDGET_MS,
+} from "@/lib/integrations/task-webhooks/dispatch";
 import { resolveGlobalDigestWebhook } from "@/lib/notifications/webhook-resolve";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * O Amplify corta a execução em 60 s. Frentes e SLA param de iniciar envios aos
+ * 25 s para sobrar tempo ao resumo diário; o que ficar de fora não é gravado em
+ * notifications_log e volta a ser detectado na próxima execução.
+ */
+const ALERTS_START_BUDGET_MS = 25_000;
+
 function isAuthorized(req: Request): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
-  const auth = req.headers.get("authorization");
-  // Vercel Cron envia Authorization: Bearer <CRON_SECRET>
-  if (auth === `Bearer ${secret}`) return true;
-  // Defesa em profundidade: header proprietário do Vercel Cron
-  if (req.headers.get("x-vercel-cron") === "1" && auth === `Bearer ${secret}`)
-    return true;
-  return false;
+  // O job do pg_cron envia Authorization: Bearer <CRON_SECRET>
+  return req.headers.get("authorization") === `Bearer ${secret}`;
 }
 
 export async function GET(req: Request) {
@@ -36,6 +41,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  const startedAt = Date.now();
+  const alertsDeadlineMs = startedAt + ALERTS_START_BUDGET_MS;
   const supabase = createAdmin();
 
   // === 1. Frentes paradas ===
@@ -46,6 +53,7 @@ export async function GET(req: Request) {
     const stale = await listStaleFrentesPendingNotification(supabase);
     staleDetected = stale.length;
     for (const f of stale) {
+      if (Date.now() >= alertsDeadlineMs) break;
       const payload = buildFrenteStalePayload({
         operation: {
           id: f.operation_id,
@@ -87,6 +95,7 @@ export async function GET(req: Request) {
     const breached = await listOpenSlaIncidentsPendingNotification(supabase);
     slaDetected = breached.length;
     for (const b of breached) {
+      if (Date.now() >= alertsDeadlineMs) break;
       const payload = buildSlaBreachPayload({
         operation: {
           id: b.operation_id,
@@ -176,6 +185,7 @@ export async function GET(req: Request) {
     taskWebhooks = await dispatchTaskWebhookBatch(supabase, {
       appBaseUrl,
       limit: 50,
+      deadlineMs: startedAt + TASK_WEBHOOK_START_BUDGET_MS,
     });
   } catch (e) {
     taskWebhooks = {

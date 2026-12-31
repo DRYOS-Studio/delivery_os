@@ -1,6 +1,7 @@
 import { decodeJwt } from "jose";
 import { SignJWT, jwtVerify } from "jose";
 import {
+  GOOGLE_API_TIMEOUT_MS,
   GOOGLE_OAUTH_AUTH_URL,
   GOOGLE_OAUTH_REVOKE_URL,
   GOOGLE_OAUTH_TOKEN_URL,
@@ -104,6 +105,7 @@ export async function exchangeGoogleAuthCode(
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
   if (!res.ok) {
     const text = await res.text();
@@ -132,6 +134,7 @@ export async function refreshGoogleAccessToken(
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
   if (!res.ok) {
     const text = await res.text();
@@ -168,6 +171,7 @@ export async function revokeGoogleOAuthToken(token: string): Promise<void> {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
+    signal: AbortSignal.timeout(GOOGLE_API_TIMEOUT_MS),
   });
   if (!res.ok && res.status !== 400) {
     const text = await res.text();

@@ -4,7 +4,7 @@ import { createServer } from "@/lib/db/client";
 import { TASK_FILES_BUCKET, safeDownloadName } from "@/lib/tasks/task-files";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** URL assinada curta: o arquivo (até 5 MB) não passa pelo corpo da função (limite ~4,5 MB na Vercel). */
+/** URL assinada curta: o arquivo (até 5 MB) não passa pelo corpo da função (limite de corpo no host). */
 const SIGNED_URL_TTL_SECONDS = 60;
 const NO_STORE = { "Cache-Control": "private, no-store" };
 

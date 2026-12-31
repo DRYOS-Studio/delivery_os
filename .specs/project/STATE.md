@@ -26,6 +26,15 @@ Anteriormente: `operation-members` — COMPLETE (issue #80, PRs #81 + #82 + #83)
 
 ## Recent Decisions (Last 60 days)
 
+### AD-021: Hospedagem migra da Vercel para AWS Amplify Gen 3 (2026-12-30)
+
+**Contexto.** Conta da Vercel bloqueada (HTTP 402), app fora do ar. Issue #294, spec em `.specs/features/amplify-migration/`.
+
+**Decisões.**
+1. Build pelo adapter oficial com versão fixa (`amplify.jsonc`). Cabeçalhos seguem em `next.config.ts`.
+2. Crons passam ao `pg_cron` (SQL em `docs/migrations-pending/`). As rotas param de iniciar envios aos 25 s e 35 s porque o host corta em 60 s.
+3. Todos os segmentos dinâmicos de um mesmo nível usam o mesmo nome. `[taskId]` e `[tid]` juntos passavam no build e davam 500 em todas as rotas no `next start` e no artefato do Amplify (`src/app/dynamic-segments.test.ts`).
+
 ### AD-020: Diagnóstico de Gestão em 13 dimensões integrado ao cadastro do cliente (2026-10-16)
 
 **Contexto.** O diagnóstico anterior em `/clients/[id]/diagnostic` era um formulário minimalista de 3 campos (notas, produto recomendado, data). A metodologia operacional canônica da DRYOS conta com um questionário de maturidade completo (Ops & Finance) de 13 dimensões, 61 perguntas, 23 sinais de alerta, notas normalizadas (0 a 100), níveis de maturidade (1 a 5) e plano de ação priorizado (Quick Wins 30d, Estruturação 90d e Consolidação 6-12m), cujo protótipo em HTML existia isolado salvando apenas em localStorage.

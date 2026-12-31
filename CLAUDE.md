@@ -112,7 +112,7 @@ Detalhes completos em `docs/prd.md` seção 04.
 | Ícones | Lucide React |
 | Gráficos | Recharts |
 | Tipografia | Funnel Display + Onest + JetBrains Mono (Google Fonts) |
-| Hospedagem | Vercel |
+| Hospedagem | AWS Amplify Hosting (Gen 3) |
 | Cofre senhas | Bitwarden Teams (API) |
 | Formulários | Tally (webhook) |
 | Notificações | Discord (webhook) |

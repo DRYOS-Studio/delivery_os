@@ -7,7 +7,7 @@ import type {
 } from "./types";
 
 const APP_URL =
-  process.env.NEXT_PUBLIC_APP_URL ?? "https://delivery-os-phi.vercel.app";
+  process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
 
 type OperationLite = {
   id: string;

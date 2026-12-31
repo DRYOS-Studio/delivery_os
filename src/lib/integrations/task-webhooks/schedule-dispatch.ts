@@ -14,7 +14,7 @@ export const TASK_WEBHOOK_DISPATCH_MCP_TOOLS = new Set([
   "register_design_delivery_version",
 ]);
 
-/** Lote padrão: ~15s por entrega HTTP → 15×15s < lease de 15 min no claim. */
+/** Teto de entregas por disparo; o tempo é limitado por TASK_WEBHOOK_START_BUDGET_MS. */
 const DISPATCH_BATCH_LIMIT = 15;
 
 /** Despacho assíncrono pós-resposta (mutação de tarefa/comentário). Não bloqueia a action. */
